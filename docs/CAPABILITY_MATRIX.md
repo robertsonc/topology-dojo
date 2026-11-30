@@ -31,7 +31,9 @@ row was re-checked. On 2026-11-23 (scheduled docs audit, `main` at
 rows that carried "PR #328" now carry its merge commit, `3bd2cf2`; the
 branded login page row was corrected and a guest-entry row added for PR #331;
 and a row was added for the deployed-shell acceptance suite of PR #329. No
-other row was re-checked. Every row cites the code evidence used to classify it.
+other row was re-checked. On 2026-11-30 (scheduled docs audit, `main` at
+`87a795e`), the range from `fcc33ea` changed only docs and no row was
+changed; see the audit log. Every row cites the code evidence used to classify it.
 Classifications:_
 
 - **Shipped-active** — in code, exercised by tests, and live in the current production config (`wrangler.jsonc` top-level).
@@ -233,7 +235,8 @@ This matrix is the evidentiary basis for `docs/ROADMAP.md`'s "Current Production
 One row per scheduled docs audit. The SHA in the last row is the next run's
 base.
 
-| Date       | HEAD audited | Base      | Section deep-audited   | Found                                                                                                                                                                                                                                                   |
-| ---------- | ------------ | --------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-11-16 | `60e5812`    | `e99b012` | Core topology platform | 62 rows (3 added), 5 evidence corrections, 0 status changes; 7 doc drifts corrected in 6 files; 4 register rows raised (17–20), 1 earlier note resolved; 74 tools, 0 flag drifts                                                                        |
-| 2026-11-23 | `fcc33ea`    | `60e5812` | None (sync only)       | 4 rows' placeholder "PR #328" replaced by merge `3bd2cf2`; login row corrected and 2 rows added (PR #331 guest entry, PR #329 deployed-shell suite); 0 broken links in changed docs; 6 stale references outside the matrix listed in the PR, not edited |
+| Date       | HEAD audited | Base      | Section deep-audited   | Found                                                                                                                                                                                                                                                                                                                                                                         |
+| ---------- | ------------ | --------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-16 | `60e5812`    | `e99b012` | Core topology platform | 62 rows (3 added), 5 evidence corrections, 0 status changes; 7 doc drifts corrected in 6 files; 4 register rows raised (17–20), 1 earlier note resolved; 74 tools, 0 flag drifts                                                                                                                                                                                              |
+| 2026-11-23 | `fcc33ea`    | `60e5812` | None (sync only)       | 4 rows' placeholder "PR #328" replaced by merge `3bd2cf2`; login row corrected and 2 rows added (PR #331 guest entry, PR #329 deployed-shell suite); 0 broken links in changed docs; 6 stale references outside the matrix listed in the PR, not edited                                                                                                                       |
+| 2026-11-30 | `87a795e`    | `fcc33ea` | None (sync only)       | Range is docs-only (README quick-start `87a795e`, audit merge #332); 0 matrix rows changed; 0 broken links in README.md or the matrix; README quick-start claims (`/try`, six templates, Tidy, Problems, eight export formats, agent loop tools) match code; 1 stale term outside the matrix (README says "inspector" for the Properties panel), listed in the PR, not edited |
