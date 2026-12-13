@@ -341,6 +341,14 @@ sourcedOnly:true` list what an importer owns; there's no surface yet for
   adds parked one-liners under Later (IaC and cloud importers, BOM and
   power export, policy-aware reachability, a CI action, derived Logical /
   Overlay pages).
+- **Path analysis, change rehearsal and spatial authoring** —
+  [proposal 0015](proposals/0015-topology-analysis-and-spatial-authoring.md)
+  is a draft for discussion. A two-hub outage in a generated fabric motivates
+  separate answers for drawn connections, modeled overlays and observed
+  traffic. The draft records ten product opportunities, three near-term
+  improvements and an experiment comparing flat and isometric views of
+  repeated sites on one screen. It leaves the scope of 0014 and the active
+  implementation plan unchanged.
 
 ## Later
 
