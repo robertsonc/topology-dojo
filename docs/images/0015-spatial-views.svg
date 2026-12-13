@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 480" width="1160" height="480" role="img" aria-labelledby="title desc">
+  <title id="title">One topology in two projections</title>
+  <desc id="desc">Each site has two edge appliances and a switch. X7 links A2 to B1. All six device identities and seven links persist across plan and isometric views. The floor planes are visual guides.</desc>
+  <style>
+    text { font-family: 'DejaVu Sans', Arial, sans-serif; fill: #e8f2f0; }
+    .heading { font-size: 23px; font-weight: bold; }
+    .tag { fill: #96b5ba; font-size: 16px; }
+    .node { font-family: 'DejaVu Sans Mono', monospace; font-weight: bold; font-size: 17px; text-anchor: middle; }
+    .link { fill: none; stroke: #74d7be; stroke-width: 3; stroke-linejoin: round; }
+    .cross { stroke: #f5c276; stroke-width: 4; }
+    .base { fill: #162c33; stroke: #2e4c54; stroke-width: 1.5; }
+    .guide { stroke: #486167; stroke-dasharray: 4 5; stroke-width: 1.4; }
+    .edge { fill: #143731; stroke: #72dfc1; stroke-width: 2; }
+    .switch { fill: #1c3447; stroke: #8cc3f9; stroke-width: 2; }
+  </style>
+  <rect width="1160" height="480" rx="16" fill="#0e1c23"/>
+  <path d="M580 24V456" stroke="#324850"/>
+  <text class="heading" x="32" y="44">Plan view</text>
+  <text class="tag" x="548" y="43" text-anchor="end">6 devices · 7 links</text>
+  <text class="heading" x="612" y="44">Isometric projection</text>
+  <text class="tag" x="1128" y="43" text-anchor="end">6 devices · 7 links</text>
+  <g id="plan">
+    <polygon class="base" points="44,126 241,126 241,365 44,365"/>
+    <text class="tag" x="143" y="402" text-anchor="middle">Site A</text>
+    <polygon class="base" points="339,126 536,126 536,365 339,365"/>
+    <text class="tag" x="438" y="402" text-anchor="middle">Site B</text>
+    <path id="plan-A-ha" class="link" d="M86,177L199,177"/>
+    <path id="plan-A-u1" class="link" d="M86,177L143,314"/>
+    <path id="plan-A-u2" class="link" d="M199,177L143,314"/>
+    <path id="plan-B-ha" class="link" d="M381,177L494,177"/>
+    <path id="plan-B-u1" class="link" d="M381,177L438,314"/>
+    <path id="plan-B-u2" class="link" d="M494,177L438,314"/>
+    <path id="plan-X7" class="link cross" d="M199,177L381,177"/>
+    <g id="plan-A1" transform="translate(86 177)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">A1</text>
+    </g>
+    <g id="plan-A2" transform="translate(199 177)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">A2</text>
+    </g>
+    <g id="plan-AS" transform="translate(143 314)">
+      <rect class="switch" x="-27" y="-18" width="54" height="36" rx="5"/>
+      <text class="node" y="6">SWA</text>
+    </g>
+    <g id="plan-B1" transform="translate(381 177)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">B1</text>
+    </g>
+    <g id="plan-B2" transform="translate(494 177)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">B2</text>
+    </g>
+    <g id="plan-BS" transform="translate(438 314)">
+      <rect class="switch" x="-27" y="-18" width="54" height="36" rx="5"/>
+      <text class="node" y="6">SWB</text>
+    </g>
+    <text class="node" style="fill:#f5c276" x="290" y="148">X7</text>
+  </g>
+  <g id="iso">
+    <polygon class="base" points="753,163 899,247 753,332 607,247"/>
+    <path class="guide" d="M753,102L753,199"/>
+    <path class="guide" d="M837,150L837,247"/>
+    <polygon class="base" points="963,284 1109,369 963,453 817,369"/>
+    <path class="guide" d="M963,223L963,320"/>
+    <path class="guide" d="M1047,272L1047,369"/>
+    <path id="iso-A-ha" class="link" d="M753,102L837,150"/>
+    <path id="iso-A-u1" class="link" d="M753,102L711,272"/>
+    <path id="iso-A-u2" class="link" d="M837,150L711,272"/>
+    <path id="iso-B-ha" class="link" d="M963,223L1047,272"/>
+    <path id="iso-B-u1" class="link" d="M963,223L921,393"/>
+    <path id="iso-B-u2" class="link" d="M1047,272L921,393"/>
+    <path id="iso-X7" class="link cross" d="M837,150L963,223"/>
+    <g id="iso-A1" transform="translate(753 102)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">A1</text>
+    </g>
+    <g id="iso-A2" transform="translate(837 150)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">A2</text>
+    </g>
+    <g id="iso-AS" transform="translate(711 272)">
+      <rect class="switch" x="-27" y="-18" width="54" height="36" rx="5"/>
+      <text class="node" y="6">SWA</text>
+    </g>
+    <g id="iso-B1" transform="translate(963 223)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">B1</text>
+    </g>
+    <g id="iso-B2" transform="translate(1047 272)">
+      <rect class="edge" x="-27" y="-18" width="54" height="36" rx="14"/>
+      <text class="node" y="6">B2</text>
+    </g>
+    <g id="iso-BS" transform="translate(921 393)">
+      <rect class="switch" x="-27" y="-18" width="54" height="36" rx="5"/>
+      <text class="node" y="6">SWB</text>
+    </g>
+    <text class="node" style="fill:#f5c276" x="920" y="155">X7</text>
+  </g>
+  <g transform="translate(38 449)">
+    <rect class="edge" x="0" y="-13" width="26" height="15" rx="7"/>
+    <text class="tag" x="35" y="1">HA member</text>
+    <rect class="switch" x="172" y="-13" width="26" height="15" rx="2"/>
+    <text class="tag" x="207" y="1">Switch</text>
+    <path class="cross" d="M308,-5H344"/>
+    <text class="tag" x="355" y="1">Inter-site link</text>
+  </g>
+</svg>

@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drawing and overlay paths · Topology Dojo proposal 0015</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+        color: #ecf4f2;
+        background: #0d161a;
+        --green: #72dfc1;
+        --muted: #b4c4c9;
+        --line: #395058;
+        --red: #ff9e92;
+        --blue: #8cc3f9;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        width: min(100% - 24px, 740px);
+        margin: 6vh auto;
+      }
+      h1 {
+        margin: 6px 0 12px;
+        font-size: clamp(1.35rem, 4vw, 2rem);
+      }
+      p {
+        color: var(--muted);
+        margin: 12px 0;
+      }
+      small {
+        color: var(--green);
+        letter-spacing: 0.08em;
+      }
+      section {
+        margin: 24px 0;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: #1b262d;
+        overflow: hidden;
+      }
+      fieldset {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+        border: 0;
+        padding: 6px 14px 16px;
+        margin: 12px 0 0;
+      }
+      legend {
+        font-size: 0.875rem;
+        color: var(--muted);
+      }
+      label {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+        padding: 6px 10px;
+        background: #111d23;
+        border-radius: 8px;
+        gap: 7px;
+        cursor: pointer;
+      }
+      input {
+        accent-color: var(--green);
+        margin: 0;
+      }
+      label:has(:checked) {
+        background: #28453f;
+      }
+      label:focus-within {
+        outline: 2px solid var(--green);
+      }
+      .plot {
+        position: relative;
+        background: #0e191b;
+        height: 18rem;
+        border-block: 1px solid var(--line);
+      }
+      svg {
+        position: absolute;
+        width: 100%;
+        height: 100%;
+      }
+      path {
+        fill: none;
+        stroke: var(--green);
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+      }
+      .wan {
+        stroke: #53656a;
+        stroke-dasharray: 2 5;
+      }
+      .site,
+      .via {
+        position: absolute;
+        display: grid;
+        text-align: center;
+        justify-content: center;
+        align-content: center;
+        background: #1b262d;
+        border: 1px solid var(--line);
+        transform: translate(-50%, -50%);
+        border-radius: 9px;
+        font-size: clamp(0.75rem, 2.5vw, 1rem);
+      }
+      .site {
+        top: 50%;
+        width: 24%;
+        max-width: 120px;
+        height: 5rem;
+      }
+      .site span {
+        color: var(--muted);
+        font-size: 0.8em;
+      }
+      .left {
+        left: 14%;
+      }
+      .right {
+        left: 86%;
+      }
+      .via {
+        left: 50%;
+        width: 38%;
+        max-width: 144px;
+        height: 3.25rem;
+      }
+      .hub1 {
+        top: 12.5%;
+      }
+      .hub2 {
+        top: 37.5%;
+      }
+      .cloud {
+        border-radius: 26px;
+        border-style: dashed;
+        color: var(--muted);
+      }
+      .inet {
+        top: 62.5%;
+      }
+      .mpls {
+        top: 87.5%;
+      }
+      .up,
+      .down {
+        font-weight: 600;
+        font-size: 0.875em;
+        color: var(--green);
+      }
+      .down {
+        color: var(--red);
+      }
+      .down,
+      output span {
+        display: none;
+      }
+      section:has(#drawing:checked) .wan {
+        stroke: var(--blue);
+        stroke-dasharray: none;
+      }
+      section:has(#drawing:checked) .cloud {
+        border: 1px solid var(--blue);
+        color: inherit;
+      }
+      section:has(#one:checked, #both:checked) .route1,
+      section:has(#both:checked) .route2 {
+        stroke: var(--red);
+        stroke-dasharray: 6 6;
+        stroke-width: 2;
+      }
+      section:has(#one:checked, #both:checked) .hub1 .up,
+      section:has(#both:checked) .hub2 .up {
+        display: none;
+      }
+      section:has(#one:checked, #both:checked) .hub1 .down,
+      section:has(#both:checked) .hub2 .down {
+        display: block;
+      }
+      output {
+        display: block;
+        padding: 16px 14px 0;
+        font-weight: 600;
+      }
+      output small {
+        display: block;
+        color: var(--muted);
+        font-weight: 400;
+        letter-spacing: 0;
+      }
+      section:has(#drawing:checked):has(#none:checked) .d0,
+      section:has(#drawing:checked):has(#one:checked) .d1,
+      section:has(#drawing:checked):has(#both:checked) .d2,
+      section:has(#overlay:checked):has(#none:checked) .o0,
+      section:has(#overlay:checked):has(#one:checked) .o1,
+      section:has(#overlay:checked):has(#both:checked) .o2 {
+        display: block;
+      }
+      @media (max-width: 460px) {
+        main {
+          margin: 22px auto;
+        }
+        fieldset {
+          padding-inline: 10px;
+        }
+        label {
+          padding: 6px;
+          font-size: 0.8125rem;
+          gap: 4px;
+        }
+      }
+      @supports not selector(:has(*)) {
+        section {
+          display: none;
+        }
+      }
+      @supports selector(:has(*)) {
+        .fallback {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <small>TOPOLOGY DOJO · PROPOSAL 0015</small>
+      <h1>Branch 01 → Branch 02</h1>
+      <p>
+        Both branches use Internet and MPLS. Their overlay tunnels terminate at
+        the regional hubs. There is no direct branch-to-branch tunnel in this
+        sample.
+      </p>
+      <section aria-label="Compare connectivity in a synthetic fabric">
+        <fieldset>
+          <legend>Path type</legend>
+          <label
+            ><input id="drawing" type="radio" name="scope" /> Drawing</label
+          >
+          <label
+            ><input id="overlay" type="radio" name="scope" checked /> SD-WAN
+            overlay</label
+          >
+        </fieldset>
+        <div class="plot">
+          <svg
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path
+              class="route1"
+              d="M14 50 C25 50 21 12.5 43 12.5 H57 C79 12.5 75 50 86 50"
+            />
+            <path
+              class="route2"
+              d="M14 50 C27 50 27 37.5 43 37.5 H57 C73 37.5 73 50 86 50"
+            />
+            <path
+              class="wan"
+              d="M14 50 C27 50 27 62.5 43 62.5 H57 C73 62.5 73 50 86 50"
+            />
+            <path
+              class="wan"
+              d="M14 50 C25 50 21 87.5 43 87.5 H57 C79 87.5 75 50 86 50"
+            />
+          </svg>
+          <div class="site left">Branch 01<span>HA pair</span></div>
+          <div class="site right">Branch 02<span>HA pair</span></div>
+          <div class="via hub1">
+            Hub 1<span class="up">Up</span><span class="down">Down</span>
+          </div>
+          <div class="via hub2">
+            Hub 2<span class="up">Up</span><span class="down">Down</span>
+          </div>
+          <div class="via cloud inet">Internet</div>
+          <div class="via cloud mpls">MPLS</div>
+        </div>
+        <output
+          for="drawing overlay none one both"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <span class="d0"
+            >The drawing connects the branches through two hubs and two shared
+            WAN clouds.</span
+          >
+          <span class="d1"
+            >Hub 2 and both shared WAN clouds still connect the drawing.</span
+          >
+          <span class="d2"
+            >Only the two shared WAN clouds still connect the drawing.</span
+          >
+          <span class="o0">Either hub provides a modeled overlay path.</span>
+          <span class="o1"
+            >Only the modeled overlay path through Hub 2 remains.</span
+          >
+          <span class="o2">No modeled overlay path remains.</span>
+          <small>Actual traffic is unverified in every scenario.</small>
+        </output>
+        <fieldset>
+          <legend>Simulated hub state</legend>
+          <label><input id="none" type="radio" name="fault" /> Both up</label>
+          <label><input id="one" type="radio" name="fault" /> Hub 1 down</label>
+          <label
+            ><input id="both" type="radio" name="fault" checked /> Both
+            down</label
+          >
+        </fieldset>
+      </section>
+      <p class="fallback">
+        With both hubs down, the clouds still connect the drawing and the
+        modeled overlay has no path. Open this file in a browser with CSS :has()
+        support to compare all six states.
+      </p>
+      <p>
+        Switch between Drawing and SD-WAN overlay, then restore a hub. The
+        illustration groups each HA pair into one site. It uses fixed examples
+        and makes no network requests.
+      </p>
+    </main>
+  </body>
+</html>
