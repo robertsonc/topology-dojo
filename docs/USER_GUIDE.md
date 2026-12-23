@@ -1381,6 +1381,17 @@ document.
 SD-WAN fabric from a few choices. A live preview shows the device, tunnel and
 cable counts that will land on the canvas.
 
+**Try a hub outage example** opens a separate EdgeConnect sample. You can
+try it as a guest. Choose **Hub 1**, **Hub 2** or **Both hubs** to simulate
+an outage. Select **Baseline**, **Outage** and **Restored** to compare
+each step. Expand **Drawing** for the actual node sequences on the page.
+
+If both hubs fail, the drawing still connects the branches through the
+Internet and MPLS symbols. Both modeled hub paths are unavailable. Actual
+forwarding stays unknown because this example has no routing, policy or
+traffic evidence. **Close example** or Esc returns to your wizard settings.
+Esc again returns to your diagram without creating anything.
+
 | Choice                    | Options                                                                                                                                                        |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vendor                    | HPE EdgeConnect, Juniper SRX (Mist WAN Assurance)                                                                                                              |

@@ -413,6 +413,22 @@ opened.
 confirmation change nothing; a created template needs no tidying; confidence
 is at least 4/5.
 
+### UAT-RH-01 — Rehearse a synthetic hub outage
+
+1. As a guest with a local draft, open **File → New from template →
+   Generate SD-WAN…**. Set two regions and change one name. Select
+   **Try a hub outage example**.
+2. Pick each hub separately. Only the other hub remains eligible. Pick
+   **Both hubs**, then expand **Drawing**. The two remaining routes use
+   Internet and MPLS, and neither qualifies as an overlay path.
+3. Compare **Baseline**, **Outage** and **Restored** using the keyboard.
+   Expect two, zero and two eligible paths. Forwarding stays unknown.
+4. Press Esc. Confirm focus returns to the launcher and the region name
+   is unchanged. Press Esc again. Reload and confirm the original draft
+   is intact. Repeat in the other theme and at phone width.
+
+**Acceptance:** All four steps work without sign-in or a live provider.
+
 ### UAT-PU-01 — Power user creates a maintainable multi-page network story
 
 **Priority:** P0

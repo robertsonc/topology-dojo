@@ -92,8 +92,9 @@ stories/                scenario stories (initiative T): types.ts (the
                         of changes — and its validator), compile.ts
                         (compileFlowStory: one full page per step), frame.ts
                         (the one layout every page shares), annotate.ts (what
-                        marks a failure on its page). A library with no MCP
-                        tool or GUI yet. See "Scenario stories" below.
+                        marks a failure on its page). The SD-WAN wizard uses
+                        hub-rehearsal.ts for a synthetic example. No MCP tool.
+                        See "Scenario stories" below.
 
 mcp/                    MCP server: tools.ts (pure handlers), export-tools.ts
                         (export_topology / view_topology), hardware-tools.ts,
@@ -203,6 +204,12 @@ document already had: `status` for an unreachable appliance, a `deny` marker
 where a down tunnel leaves, a `redirect` marker on the appliance a rerouted
 flow now leaves through, a stopped red path for a flow that cannot flow, and
 the page's `emphasis` on whatever the step changed.
+
+The wizard loads [the rehearsal](proposals/0015-hub-rehearsal.md) on demand.
+The adapter applies each step's appliance states to a fresh view of the
+generator's device drawing for one search. A second search checks each
+hub on the compiled step, limited to the two branch endpoints and explicit
+tunnels on the same overlay. No step reaches the editor's document loader.
 
 Every element carries a stable string `id` (unique within its page). `customNodes`
 are user-designed node types stored **as data** (`CustomNodeSpec`), not generated

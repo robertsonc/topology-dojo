@@ -200,3 +200,184 @@
   font: 400 12px/1.5 var(--font);
   white-space: nowrap;
 }
+
+/* SD-WAN rehearsal. The two branch endpoints stay put across all steps. */
+.rh-dialog {
+  width: 680px;
+}
+.rh-dialog p {
+  margin: 6px 0 12px;
+}
+.rh-controls,
+.rh-forwarding,
+.rh-steps,
+.rh-map,
+.rh-cable,
+.rh-route {
+  display: flex;
+  align-items: center;
+}
+.rh-controls,
+.rh-forwarding {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.rh-controls {
+  justify-content: space-between;
+}
+.rh-steps {
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+.rh-steps .btn {
+  flex: 1;
+  height: 42px;
+  padding: 0 4px;
+}
+.rh-steps .btn[aria-pressed='true'] {
+  border-color: var(--accent-fg);
+}
+.rh-steps strong {
+  font: 500 12px var(--font);
+}
+.rh-result,
+.rh-drawing summary {
+  font: 600 14px/1.5 var(--font-ui);
+  color: var(--fg-strong);
+}
+.rh-map {
+  background: var(--surface-back);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  margin-top: 8px;
+  padding: 14px;
+}
+.rh-end,
+.rh-route span,
+.rh-cable span {
+  border: 1px solid var(--line-strong);
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-front);
+  text-align: center;
+}
+.rh-end,
+.rh-cable {
+  font: 500 12px/1.5 var(--font);
+}
+.rh-end b {
+  display: block;
+  font-size: 14px;
+  color: var(--fg-strong);
+}
+.rh-vias {
+  flex: 1;
+  display: grid;
+  gap: 12px;
+}
+.rh-route {
+  color: var(--accent-fg);
+}
+.rh-route span {
+  width: 144px;
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.rh-route b {
+  margin-left: 8px;
+}
+.rh-route::before,
+.rh-route::after {
+  content: '';
+  flex: 1;
+  border-top: 2px solid;
+}
+.rh-down {
+  color: var(--status-error-fg);
+}
+.rh-down span {
+  border-color: var(--status-error-fg);
+  background: var(--status-error-soft);
+}
+.rh-down::before,
+.rh-down::after {
+  border-top-style: dashed;
+}
+.rh-drawing {
+  border-top: 1px solid var(--line);
+  padding: 12px 0 0;
+}
+.rh-drawing summary {
+  cursor: pointer;
+}
+.rh-drawing ol {
+  max-height: 132px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.8;
+}
+.rh-clouds {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rh-cable {
+  justify-content: space-between;
+  position: relative;
+  isolation: isolate;
+}
+.rh-cable::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line-strong);
+  z-index: 0;
+}
+.rh-cable span {
+  position: relative;
+  padding: 3px 8px;
+}
+.rh-cable .rh-transport {
+  color: var(--status-warn-fg);
+  width: 110px;
+  border-radius: var(--radius-full);
+}
+.rh-forwarding {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.rh-forwarding strong {
+  color: var(--status-warn-fg);
+}
+@media (max-width: 520px) {
+  .rh-map {
+    padding: 8px;
+  }
+  .rh-end {
+    padding: 6px;
+  }
+  .rh-route span {
+    width: 92px;
+    padding: 4px;
+  }
+  .rh-route b {
+    display: block;
+    margin: 0;
+  }
+  .rh-cable span {
+    padding: 3px 4px;
+  }
+  .rh-cable .rh-transport {
+    width: 76px;
+  }
+  .rh-steps .btn {
+    flex-direction: column;
+    border-radius: var(--radius-sm);
+    height: 50px;
+  }
+  .rh-steps {
+    gap: 4px;
+  }
+}

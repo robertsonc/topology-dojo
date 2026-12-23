@@ -173,8 +173,10 @@ packet-level ordering and what can run in parallel):
    states. Packets: T1–T7. **T1–T3 done** (2026-11-14) as a library in
    `src/stories/`: a `FlowScenario` (a base fabric plus named steps of
    changes) compiles to one full page per step, with nodes held in place
-   across pages and the failure marked on the page. Nothing calls it yet:
-   T4 (the MCP tool) is deliberately held, T5–T7 are not started.
+   across pages and the failure marked on the page. The SD-WAN wizard's
+   [hub outage prototype](proposals/0015-hub-rehearsal.md) uses this library
+   for a fixed, read-only example. T4 (the MCP tool) remains on hold.
+   T5–T7, including general scenario authoring, are still open.
 
 Items 4–6 can be scoped and start in parallel (see the
 dependency graph); none of them share a Durable Object or migration, so they
@@ -356,8 +358,9 @@ sourcedOnly:true` list what an importer owns; there's no surface yet for
   separate answers for drawn connections, modeled overlays and observed
   traffic. The draft records ten product opportunities, three near-term
   improvements and an experiment comparing flat and isometric views of
-  repeated sites on one screen. It leaves the scope of 0014 and the active
-  implementation plan unchanged.
+  repeated sites on one screen. The [hub outage prototype](proposals/0015-hub-rehearsal.md)
+  evaluates the two-hub example in isolation. Decisions on general path
+  scopes, proposal 0014 and the active implementation plan remain open.
 
 ## Later
 
