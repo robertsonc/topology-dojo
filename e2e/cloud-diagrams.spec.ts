@@ -90,6 +90,14 @@ test('a signed-in local draft needs consent once and stays editable without a le
   page,
 }) => {
   const { rows, writes } = await hosted(page);
+  await page.locator('#tHelp').click();
+  await expect(
+    page
+      .locator('.help-row')
+      .filter({ has: page.getByText('Ctrl/Cmd+S', { exact: true }) })
+      .locator('.help-what'),
+  ).toHaveText('Save to cloud');
+  await page.keyboard.press('Escape');
   const key = 'Control+s';
   const label = page.locator('#workspaceLabel');
   page.once('dialog', (dialog) => void dialog.dismiss());
@@ -188,6 +196,14 @@ test('a public snapshot cannot restore or update the parked workspace', async ({
   await page.goto('/v/example');
   await expect(page.locator('#docTitle')).toHaveValue('Shared snapshot');
   await expect(page.locator('#workspaceLabel')).toHaveText('Local only');
+  await page.locator('#tHelp').click();
+  await expect(
+    page
+      .locator('.help-row')
+      .filter({ has: page.getByText('Ctrl/Cmd+S', { exact: true }) })
+      .locator('.help-what'),
+  ).toHaveText('Download as JSON');
+  await page.keyboard.press('Escape');
   await page.locator('#docTitle').fill('Private changes to snapshot');
   await expect(page.locator('#saved')).toContainText('shared copy');
   await page.reload();

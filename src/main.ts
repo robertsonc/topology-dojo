@@ -5715,7 +5715,12 @@ function openHelp(): void {
   }
   helpEl = document.createElement('div');
   helpEl.className = 'help-backdrop';
-  const cols = [...commands.helpSections(), ...HELP_GESTURES]
+  const sections = commands.helpSections({
+    'file.save': cloudAvailable()
+      ? 'Save to cloud'
+      : commands.get('file.download')!.title,
+  });
+  const cols = [...sections, ...HELP_GESTURES]
     .map(
       (s) =>
         `<div class="help-col"><h4 class="section-label">${esc(s.title)}</h4>` +

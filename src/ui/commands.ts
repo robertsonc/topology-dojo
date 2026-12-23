@@ -1522,8 +1522,9 @@ export interface CommandRegistry<Id extends string = string> {
    * is not a command.
    */
   titleWithShortcut(id: Id, label?: string): string;
-  /** The shortcut sheet: every command that has a binding, by group. */
-  helpSections(): HelpSection[];
+  /** Every bound shortcut by group. Use the current session's label when
+   * the same shortcut performs different actions in different contexts. */
+  helpSections(labels?: Partial<Record<Id, string>>): HelpSection[];
   /** The commands nothing is bound to yet. */
   unbound(): Id[];
 }
@@ -1578,14 +1579,17 @@ export function createCommandRegistry<Id extends string>(
       const title = label ?? spec.title;
       return shortcut === undefined ? title : `${title} (${shortcut})`;
     },
-    helpSections() {
+    helpSections(labels) {
       const sections: HelpSection[] = [];
       for (const group of COMMAND_GROUPS) {
         const rows = specs
           .filter((s) => s.group === group.id && s.bindings?.length)
           .map((s) => {
             const keys = [...new Set(s.bindings!.map((b) => b.display))];
-            return [keys.join(KEYS_SEPARATOR), s.help ?? s.title] as const;
+            return [
+              keys.join(KEYS_SEPARATOR),
+              labels?.[s.id] ?? s.help ?? s.title,
+            ] as const;
           });
         if (rows.length) sections.push({ title: group.title, rows });
       }
