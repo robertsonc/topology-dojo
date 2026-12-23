@@ -44,7 +44,7 @@ export function openHubRehearsal(mount: HTMLElement): void {
           <ol class="data" tabindex="0" aria-label="Paths on the drawing"></ol>
         </details>
         <div class="rh-clouds"></div>
-        <p class="hint">Two paths cross shared WAN symbols. The MPLS path also crosses both HA links. These connections alone cannot establish an overlay tunnel.</p>
+        <p class="hint">Two paths cross shared WAN symbols without passing through a hub. The MPLS path also crosses both HA links. These connections alone cannot establish an overlay tunnel.</p>
         <div class="rh-forwarding">Actual forwarding <strong></strong><span class="hint">No routes, policies or traffic observations were collected.</span></div>
       </div>
       <footer class="dialog-foot"><button type="button" class="btn" data-close>Close example</button></footer>
