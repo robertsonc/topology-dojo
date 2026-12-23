@@ -98,7 +98,7 @@ test('a change over the commit limit syncs as several commits', async ({
 
   await page.locator('#workspaceChip').click();
   await page.locator('#wsHandoff').click();
-  await expect(page.locator('#workspaceLabel')).toHaveText('agent · r0');
+  await expect(page.locator('#workspaceLabel')).toHaveText('Cloud · r0');
 
   await page.keyboard.press('Escape');
   await page.mouse.click(800, 450);
@@ -113,7 +113,7 @@ test('a change over the commit limit syncs as several commits', async ({
     .toBeGreaterThan(250);
   await expect.poll(() => commits.length).toBeGreaterThan(1);
   await expect(page.locator('#workspaceLabel')).toHaveText(
-    `agent · r${commits.length}`,
+    `Cloud · r${commits.length}`,
   );
   expect(commits.every((c) => c.operations <= 250)).toBe(true);
   expect(commits.map((c) => c.baseRevision)).toEqual(commits.map((_, i) => i));
@@ -127,7 +127,7 @@ test('a commit the server refuses stops retrying and shows the reason', async ({
   await bootEditor(page);
   await page.locator('#workspaceChip').click();
   await page.locator('#wsHandoff').click();
-  await expect(page.locator('#workspaceLabel')).toHaveText('agent · r0');
+  await expect(page.locator('#workspaceLabel')).toHaveText('Cloud · r0');
 
   await page.keyboard.press('Escape');
   await page.mouse.click(800, 450);

@@ -79,14 +79,15 @@ function affectedPageIds(operations: WorkspaceOperation[]): string[] {
  */
 function targetElementId(parts: string[]): string | null {
   if (parts[0] !== 'page') return null;
-  if (parts[2] === 'element' && parts[4] && parts[4] !== '**') return parts[4];
+  if (parts[2] === 'element' && parts[4] && parts[4] !== '**')
+    return decodeURIComponent(parts[4]);
   if (
     parts[2] === 'collection' &&
     parts[4] === 'order' &&
     parts[5] &&
     parts[5] !== '**'
   )
-    return parts[5];
+    return decodeURIComponent(parts[5]);
   return null;
 }
 
@@ -100,7 +101,7 @@ function elementIdsForPage(
   for (const operation of relevant)
     for (const target of operationTargets(operation)) {
       const parts = target.split('/');
-      if (parts[1] !== pageId) continue;
+      if (!parts[1] || decodeURIComponent(parts[1]) !== pageId) continue;
       const id = targetElementId(parts);
       if (id) ids.add(id);
     }

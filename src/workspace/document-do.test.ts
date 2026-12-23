@@ -130,6 +130,80 @@ afterAll(async () => {
 });
 
 describe('TopologyDocument Durable Object', () => {
+  it('returns the original success after the request cache evicts it (#305)', async () => {
+    const workspace = 'late-retry';
+    await call({
+      action: 'initialize',
+      workspace,
+      document: {
+        title: 'Cache rollover',
+        customNodes: [],
+        pages: [page('p1', 'router')],
+      },
+    });
+    const commit = (
+      operationId: string,
+      baseRevision: number,
+      set: Record<string, unknown>,
+    ) =>
+      call({
+        action: 'user',
+        workspace,
+        commit: {
+          operationId,
+          baseRevision,
+          operations: [patch('p1', 'router', set)],
+        },
+      });
+    const retry = () => commit('first', 0, { x: 55 });
+    const first = await retry();
+    expect(first).toMatchObject({ ok: true, revision: 1 });
+    // This second write originally rebased. Its retry must say so, too.
+    const second = await commit('second', 0, { label: 'core' });
+    expect(second).toMatchObject({ ok: true, revision: 2, rebased: true });
+    for (let rev = 2; rev < 202; rev++) {
+      await commit('tick-' + rev, rev, { y: rev + 100 });
+    }
+    const before = await call({ action: 'snapshot', workspace });
+    expect(before).toMatchObject({ revision: 202 });
+    expect(await retry()).toEqual(first);
+    expect(await commit('second', 0, { label: 'core' })).toEqual(second);
+    expect(await call({ action: 'snapshot', workspace })).toEqual(before);
+  }, 30_000);
+
+  it('merges distinct IDs containing a slash but rejects a real collision (#306)', async () => {
+    const workspace = 'escaped-node-ids';
+    await call({
+      action: 'initialize',
+      workspace,
+      document: {
+        title: 'Interfaces',
+        customNodes: [],
+        pages: [page('p1', 'core1/eth0')],
+      },
+    });
+    const edit = (operationId: string, op: unknown) =>
+      call({
+        action: 'user',
+        workspace,
+        commit: { operationId, baseRevision: 0, operations: [op] },
+      });
+    expect(await edit('add', addNode('p1', 'core1'))).toMatchObject({
+      ok: true,
+      revision: 1,
+    });
+    expect(
+      await edit('port', patch('p1', 'core1/eth0', { x: 35 })),
+    ).toMatchObject({ ok: true, revision: 2, rebased: true });
+    expect(
+      await edit('collision', patch('p1', 'core1/eth0', { x: 50 })),
+    ).toMatchObject({
+      ok: false,
+      code: 'conflict',
+      conflictingTargets: ['page/p1/element/nodes/core1%2Feth0/field/x'],
+    });
+  });
+
   it('serializes revisions, rebases disjoint fields, enforces proposals/leases, and is idempotent', async () => {
     const document = {
       title: 'Integration',

@@ -287,7 +287,7 @@ describe('matchKey', () => {
       CANVAS,
       hit('edit.pasteInPlace', true),
     ],
-    ['K3 Ctrl+S', ctrl('s'), CANVAS, hit('file.download', true)],
+    ['K3 Ctrl+S', ctrl('s'), CANVAS, hit('file.save', true)],
     ['K3 Cmd+O', cmd('o'), CANVAS, hit('file.open', true)],
     [
       'K3 Shift+0',
@@ -737,7 +737,7 @@ const LEGACY_CANVAS_COMMANDS: Record<string, CommandId> = {
   'zoom-selection': 'view.zoomToSelection',
   rename: 'edit.rename',
   'paste-in-place': 'edit.pasteInPlace',
-  save: 'file.download',
+  save: 'file.save',
   open: 'file.open',
 };
 

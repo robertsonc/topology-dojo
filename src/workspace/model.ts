@@ -264,7 +264,13 @@ export interface PresenceUpdateMessage {
   pageId?: string;
 }
 
-export interface WorkspaceListItem {
+/** Owner browser directory metadata. Never included in MCP or admin listings. */
+export interface DiagramMetadata {
+  archived?: boolean;
+  thumbnail?: string;
+}
+
+export interface WorkspaceListItem extends DiagramMetadata {
   id: string;
   title: string;
   pages: number;
@@ -273,7 +279,7 @@ export interface WorkspaceListItem {
   updatedAt?: string;
 }
 
-export interface WorkspaceDirectoryRecord {
+export interface WorkspaceDirectoryRecord extends DiagramMetadata {
   id: string;
   title: string;
   pages: number;

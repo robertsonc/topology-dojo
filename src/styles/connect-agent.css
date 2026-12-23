@@ -1,0 +1,70 @@
+/* The editor's shared dialog and controls carry theme, size and focus. */
+.connect-agent .dialog {
+  width: 748px;
+  max-height: 92dvh;
+}
+.connect-agent p,
+.connect-agent h3 {
+  margin: 0;
+}
+.connect-agent h3:not(.section-label) {
+  font-size: var(--text-sm);
+}
+.connect-agent a:not(.btn) {
+  color: var(--accent-fg);
+  text-underline-offset: 3px;
+}
+.connect-agent code {
+  display: block;
+  overflow-wrap: anywhere;
+  user-select: all;
+  font-size: var(--text-xs);
+}
+.connect-agent .dialog-body,
+.connect-instructions,
+.connect-verify {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.connect-agent .dialog-body > * {
+  flex: none;
+}
+.connect-endpoint,
+.connect-clients,
+.connect-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.connect-endpoint {
+  justify-content: space-between;
+}
+.connect-endpoint > div {
+  min-width: 0;
+}
+.connect-verify {
+  align-items: flex-start;
+}
+.connect-agent .dialog-foot {
+  justify-content: space-between;
+}
+.connect-agent .dialog-foot a {
+  flex: none;
+}
+.connect-agent [hidden] {
+  display: none;
+}
+@media (max-width: 640px) {
+  .connect-agent.help-backdrop {
+    padding: 8px;
+  }
+  .connect-agent .btn,
+  .connect-agent .icon-btn {
+    min-height: 38px;
+  }
+  .connect-clients .btn {
+    flex: 1 1 auto;
+  }
+}

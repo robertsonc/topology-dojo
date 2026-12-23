@@ -85,6 +85,7 @@ import { registerBackdrops } from './render/backdrops.js';
 import { openNodeDesigner } from './nodes/designer.js';
 import { sanitizeCustomNode } from './nodes/sanitize.js';
 import type { CustomNodeSpec } from './nodes/spec.js';
+import { openConnectAgent } from './ui/connect-agent.js';
 import { mountWorkspacePanel } from './ui/workspace-panel.js';
 import { mountProfilePanel } from './ui/profile-panel.js';
 import { mountAdminDashboard } from './ui/admin-dashboard.js';
@@ -390,7 +391,7 @@ app.innerHTML = `
     <button type="button" class="btn" id="fExportBtn" title="Export the page or the document" aria-label="Export">${icon('export')}<span class="btn-label">Export</span>${icon('chevron-down', { size: 12, className: 'btn-caret' })}</button>
     <button type="button" class="btn btn-primary" id="fShare" title="Publish a public share link / manage published links" aria-label="Share" hidden>${icon('share')}<span class="btn-label">Share</span></button>
     <span class="vr" id="workspaceDiv" hidden></span>
-    <button class="chip workspace-chip" id="workspaceChip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Agent Workspace" hidden><span class="ws-dot" aria-hidden="true"></span><span id="workspaceLabel">agent · local</span></button>
+    <button class="chip workspace-chip" id="workspaceChip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Workspace" hidden><span class="ws-dot" aria-hidden="true"></span><span id="workspaceLabel">Local only</span></button>
     <span class="vr" id="userDiv" hidden></span>
     <button class="chip user-chip" id="userChip" type="button" aria-haspopup="menu" aria-expanded="false" title="Account" aria-label="Account menu" hidden><span class="uc-dot" aria-hidden="true">${icon('account')}</span><span class="uc-name" id="userName"></span><span class="uc-caret" aria-hidden="true">${icon('chevron-down')}</span></button>
     <input type="file" id="fInput" accept="application/json,.json,.drawio,.xml,.mmd,.mermaid,.csv,.txt" hidden />
@@ -549,6 +550,9 @@ docTitleEl.addEventListener('keydown', (e) => {
  * colleague's document can never replace the user's own local autosave or
  * workspace without an explicit adoption. */
 let activeSlot: DocSlot = 'local';
+const shareMatch = location.pathname.match(/^\/v\/([\w-]+)\/?$/);
+let loadingShare = !!shareMatch;
+const localSlot = () => activeSlot === 'local' && !loadingShare;
 /** Share id from the current /v/:id load; used for owner-only unpublish. */
 let activeShareId: string | undefined;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1465,7 +1469,7 @@ function loadDoc(
   else
     reportSave(
       writeAutosave(),
-      activeSlot === 'shared' ? '👁 shared copy' : '✓ synced',
+      activeSlot === 'shared' ? '👁 shared copy' : undefined,
     );
 }
 
@@ -1479,11 +1483,31 @@ function loadDoc(
  * the beforeunload recovery write). */
 const workspacePanelHandle = mountWorkspacePanel({
   getDoc: () => doc,
+  localSlot,
+  connect: () => commands.run('file.connect'),
+  getOwner: () => signedInLogin ?? '',
+  blank: (title) => blankDocument(title),
   loadDoc: (next, sync, sameDocument) =>
     loadDoc(next, sync, 'local', sameDocument),
   getCurrentPageId: () => editor.page.id,
   takePendingOperations: () => editor.takePendingOperations(),
-  savedEl,
+  persist: (next) => {
+    const json = serializeDoc(next);
+    if (!saveSerialized(json, 'local')) return false;
+    autosave.record(json);
+    clearTimeout(saveTimer);
+    return true;
+  },
+  cloudStatus: (saved) => {
+    if (savedEl.matches('.save-failed,.save-stale')) return;
+    const chip = saveChip('saved', {
+      okText: saved ? 'Saved to cloud' : 'Saving…',
+    });
+    showSaveChip({
+      ...chip,
+      title: saved ? 'Saved to cloud' : 'Waiting for cloud confirmation',
+    });
+  },
   chip: app.querySelector<HTMLButtonElement>('#workspaceChip')!,
   chipLabel: app.querySelector<HTMLElement>('#workspaceLabel')!,
   chipDivider: app.querySelector<HTMLElement>('#workspaceDiv')!,
@@ -1542,6 +1566,7 @@ function keepSharedCopy(): void {
     )
   )
     return;
+  if (!closeWorkspaceForDocumentReplacement()) return;
   activeSlot = 'local';
   activeShareId = undefined;
   clearLocal('shared');
@@ -1551,7 +1576,8 @@ function keepSharedCopy(): void {
 }
 function backToMyDocument(): void {
   activeShareId = undefined;
-  loadDoc(loadLocal() ?? sampleDocument());
+  loadDoc(loadLocal() ?? sampleDocument(), false);
+  workspacePanelHandle.resumeLocal();
 }
 function unpublishSharedLink(): void {
   if (!activeShareId) return;
@@ -1598,7 +1624,6 @@ sharedUnpublish.addEventListener('click', () =>
   commands.run('shared.unpublish'),
 );
 
-const shareMatch = location.pathname.match(/^\/v\/([\w-]+)\/?$/);
 if (shareMatch) {
   void (async () => {
     try {
@@ -1616,6 +1641,9 @@ if (shareMatch) {
       history.replaceState({}, '', '/');
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Could not load shared link.');
+    } finally {
+      loadingShare = false;
+      if (localSlot()) workspacePanelHandle.resumeLocal();
     }
   })();
 }
@@ -1627,18 +1655,20 @@ function newDocument(): void {
   if (!confirm('Start a new document? Unsaved changes to this one are lost.'))
     return;
   if (!closeWorkspaceForDocumentReplacement()) return;
-  loadDoc({
-    title: 'Untitled',
+  loadDoc(blankDocument('Untitled'));
+  promptSignIn();
+}
+
+function blankDocument(title: string): TopologyDocument {
+  return {
+    title,
     // A new document starts with the link anchor box on, like one an agent
     // creates (DEFAULT_LINK_ATTACH); the page's Properties turn it off.
     pages: [
       { ...blankPage('Frame 1'), linkAttach: { ...DEFAULT_LINK_ATTACH } },
     ],
     customNodes: [],
-  });
-  // An anonymous visitor (a guest, or in from a share link) has just started a document
-  // of their own: say, without blocking, what signing in would add.
-  promptSignIn();
+  };
 }
 
 /* Image export: SVG (vector, honors calm) and PNG (always a static raster).
@@ -5685,7 +5715,12 @@ function openHelp(): void {
   }
   helpEl = document.createElement('div');
   helpEl.className = 'help-backdrop';
-  const cols = [...commands.helpSections(), ...HELP_GESTURES]
+  const sections = commands.helpSections({
+    'file.save': cloudAvailable()
+      ? 'Save to cloud'
+      : commands.get('file.download')!.title,
+  });
+  const cols = [...sections, ...HELP_GESTURES]
     .map(
       (s) =>
         `<div class="help-col"><h4 class="section-label">${esc(s.title)}</h4>` +
@@ -6352,6 +6387,31 @@ const pageIndexArg = (args: unknown): number =>
 bind('file.new', { run: newDocument });
 bind('file.open', { run: () => fileInput.click() });
 bind('file.download', { run: downloadDocJSON });
+const cloudAvailable = () => !!signedInLogin && localSlot();
+bind('file.save', {
+  run: () => {
+    if (!cloudAvailable()) return downloadDocJSON();
+    workspacePanelHandle.save();
+  },
+});
+bind('file.newCloud', {
+  enabled: cloudAvailable,
+  run: () => workspacePanelHandle.newCloud(),
+});
+bind('file.diagrams', {
+  enabled: cloudAvailable,
+  run: () => workspacePanelHandle.diagrams(),
+});
+bind('file.saveAs', {
+  enabled: cloudAvailable,
+  run: () => workspacePanelHandle.saveAs(),
+});
+bind('file.connect', {
+  run: () =>
+    openConnectAgent(() =>
+      activeSlot === 'local' ? workspacePanelHandle.target() : null,
+    ),
+});
 bind('file.loadOtherTab', { run: loadFromOtherTab });
 bind('file.share', {
   run: openShare,

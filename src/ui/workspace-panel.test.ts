@@ -127,8 +127,8 @@ describe('computeWorkspaceChipState', () => {
     expect(computeWorkspaceChipState(null)).toEqual({
       on: false,
       conflict: false,
-      label: 'agent · local',
-      title: 'Hand this local document to an agent workspace',
+      label: 'Local only',
+      title: 'Workspace · Save to cloud or open My diagrams',
     });
   });
 
@@ -139,7 +139,7 @@ describe('computeWorkspaceChipState', () => {
     expect(state).toEqual({
       on: true,
       conflict: false,
-      label: 'agent · r3',
+      label: 'Cloud · r3',
       title: 'ws_xyz · synced',
     });
   });
@@ -158,12 +158,12 @@ describe('computeWorkspaceChipState', () => {
       computeWorkspaceChipState(
         activeWorkspace({ manifest: manifest({ pendingProposals: 2 }) }),
       ).label,
-    ).toBe('agent · 2 proposals');
+    ).toBe('Cloud · 2 proposals');
     expect(
       computeWorkspaceChipState(
         activeWorkspace({ manifest: manifest({ pendingProposals: 1 }) }),
       ).label,
-    ).toBe('agent · 1 proposal');
+    ).toBe('Cloud · 1 proposal');
   });
 
   it('labels a conflict as text, taking precedence over pending proposals', () => {
@@ -173,7 +173,7 @@ describe('computeWorkspaceChipState', () => {
         manifest: manifest({ pendingProposals: 2 }),
       }),
     );
-    expect(state.label).toBe('agent · conflict');
+    expect(state.label).toBe('Cloud · needs review');
     expect(state.conflict).toBe(true);
   });
 
@@ -189,9 +189,9 @@ describe('computeWorkspaceChipState', () => {
     };
     expect(
       computeWorkspaceChipState(activeWorkspace({ pending }), false).label,
-    ).toBe('agent · offline · 3 pending');
+    ).toBe('Offline · 3 pending');
     expect(computeWorkspaceChipState(activeWorkspace(), false).label).toBe(
-      'agent · r7',
+      'Offline',
     );
   });
 
@@ -201,7 +201,7 @@ describe('computeWorkspaceChipState', () => {
         activeWorkspace({ manifest: manifest({ pendingProposals: 0 }) }),
         true,
       ).label,
-    ).toBe('agent · r7');
+    ).toBe('Cloud · r7');
   });
 });
 
@@ -303,7 +303,7 @@ describe('renderWorkspaceDisabledHtml', () => {
 describe('renderWorkspaceChoicesHtml', () => {
   it('renders the handoff card with no existing-workspaces section when empty', () => {
     const html = renderWorkspaceChoicesHtml([]);
-    expect(html).toContain('Hand this document to the canonical workspace');
+    expect(html).toContain('A workspace saves this diagram');
     expect(html).toContain('id="wsHandoff"');
     expect(html).toContain('id="wsRefreshList"');
     expect(html).not.toContain('Existing workspaces');
@@ -338,7 +338,7 @@ describe('renderWorkspaceChoicesHtml', () => {
     expect(html).toContain('1 page ·');
   });
 
-  it('caps the rendered list at 20 entries', () => {
+  it('keeps the quick list short while My diagrams searches all entries', () => {
     const choices: WorkspaceListItem[] = Array.from({ length: 25 }, (_, i) => ({
       id: `ws_${i}`,
       title: `Workspace ${i}`,
@@ -347,7 +347,7 @@ describe('renderWorkspaceChoicesHtml', () => {
       migrated: true,
     }));
     const html = renderWorkspaceChoicesHtml(choices);
-    expect((html.match(/ws-open/g) ?? []).length).toBe(20);
+    expect((html.match(/ws-open/g) ?? []).length).toBe(5);
   });
 });
 

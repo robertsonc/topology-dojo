@@ -528,10 +528,11 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     let lastRevision = sinceRevision;
     let responseBytes = 0;
     for (let revision = sinceRevision + 1; revision <= end; revision++) {
-      const change = await this.ctx.storage.get<WorkspaceChange>(
-        this.changeKey(revision),
-      );
-      if (!change) continue;
+      const record = await this.ctx.storage.get<
+        WorkspaceChange & { superseded?: string[] }
+      >(this.changeKey(revision));
+      if (!record) continue;
+      const { superseded: _replayTargets, ...change } = record;
       if (includeOperations) {
         const changeBytes = bytes(change);
         if (changes.length && responseBytes + changeBytes > MAX_BATCH_BYTES)
@@ -1128,44 +1129,58 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     requireLease: boolean,
   ): Promise<CommitResult> {
     assertRequestShape(request);
-    const result = await this.ctx.storage.transaction(async (tx) => {
-      const meta = await this.requiredMeta(tx, ownerId);
-      const duplicate = await tx.get<CommitResult>(
-        REQUEST_PREFIX + request.operationId,
-      );
-      if (duplicate) return duplicate;
-      if (requireLease) {
-        const lease = activeLease(meta);
-        if (!lease) {
-          const expired = Boolean(meta.lease);
-          const result: CommitResult = {
-            ok: false,
-            code: expired ? 'lease-expired' : 'lease-required',
-            revision: meta.revision,
-            message: expired
-              ? 'the UI-granted agent lease has expired'
-              : 'suggest-only mode is active; submit a proposal or request a UI-granted lease',
-          };
-          await this.rememberRequest(tx, meta, request.operationId, result);
-          return result;
+    const { result, created } = await this.ctx.storage.transaction(
+      async (tx) => {
+        const meta = await this.requiredMeta(tx, ownerId);
+        const duplicate = await tx.get<CommitResult>(
+          REQUEST_PREFIX + request.operationId,
+        );
+        if (duplicate) return { result: duplicate, created: false };
+        if (requireLease) {
+          const lease = activeLease(meta);
+          if (!lease) {
+            const expired = Boolean(meta.lease);
+            const result: CommitResult = {
+              ok: false,
+              code: expired ? 'lease-expired' : 'lease-required',
+              revision: meta.revision,
+              message: expired
+                ? 'the UI-granted agent lease has expired'
+                : 'suggest-only mode is active; submit a proposal or request a UI-granted lease',
+            };
+            await this.rememberRequest(tx, meta, request.operationId, result);
+            return { result, created: false };
+          }
+          if (
+            !request.operations.every((operation) =>
+              pageScoped(operation, lease.scope.pageId),
+            )
+          ) {
+            const result: CommitResult = {
+              ok: false,
+              code: 'out-of-scope',
+              revision: meta.revision,
+              message: `agent lease is limited to page "${lease.scope.pageId}"`,
+            };
+            await this.rememberRequest(tx, meta, request.operationId, result);
+            return { result, created: false };
+          }
         }
-        if (
-          !request.operations.every((operation) =>
-            pageScoped(operation, lease.scope.pageId),
-          )
-        ) {
-          const result: CommitResult = {
-            ok: false,
-            code: 'out-of-scope',
-            revision: meta.revision,
-            message: `agent lease is limited to page "${lease.scope.pageId}"`,
-          };
-          await this.rememberRequest(tx, meta, request.operationId, result);
-          return result;
-        }
-      }
-      return this.commitWithin(tx, meta, actor, request, source, {});
-    });
+        const previous = meta.revision;
+        const result = await this.commitWithin(
+          tx,
+          meta,
+          actor,
+          request,
+          source,
+          {},
+        );
+        return { result, created: result.ok && result.revision > previous };
+      },
+    );
+    // A retry acknowledged from the cache or log must not emit another
+    // notice or teach the profile learner a second time.
+    if (!created) return result;
     // Broadcast only after the transaction commits, and only when a revision
     // was actually created — a conflict/lease rejection changes no state.
     if (result.ok) await this.broadcast();
@@ -1217,12 +1232,14 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       await this.rememberRequest(tx, meta, request.operationId, result);
       return result;
     }
-    const { targets, conflicts } = await this.conflictsSince(
+    const { targets, conflicts, replay } = await this.conflictsSince(
       tx,
       request.baseRevision,
       meta.revision,
       request.operations,
+      proposalId ? undefined : { operationId: request.operationId, source },
     );
+    if (replay) return replay;
     const conflictResult = (message: string): CommitResult => ({
       ok: false,
       code: 'conflict',
@@ -1276,7 +1293,10 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       ...revisionActivity(actor, options),
     };
     await this.saveDocument(tx, meta, current, next, revision, timestamp);
-    await tx.put(this.changeKey(revision), change);
+    await tx.put(this.changeKey(revision), {
+      ...change,
+      ...(superseded ? { superseded } : {}),
+    });
     await this.compactHistory(tx, meta, revision);
     const result: CommitResult = {
       ok: true,
@@ -1398,17 +1418,43 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     baseRevision: number,
     currentRevision: number,
     incoming: WorkspaceOperation[],
-  ): Promise<{ targets: string[]; conflicts: ConflictAttribution[] }> {
+    directCommit?: Pick<WorkspaceChange, 'operationId' | 'source'>,
+  ): Promise<{
+    targets: string[];
+    conflicts: ConflictAttribution[];
+    replay?: CommitResult;
+  }> {
     const committed: CommittedChange[] = [];
     for (
       let revision = baseRevision + 1;
       revision <= currentRevision;
       revision++
     ) {
-      const change = await storage.get<WorkspaceChange>(
-        this.changeKey(revision),
-      );
+      const change = await storage.get<
+        WorkspaceChange & { superseded?: string[] }
+      >(this.changeKey(revision));
       if (!change) continue;
+      // The request cache can expire before retained history (#305). A
+      // repeated commit must be in this already-bounded scan, even when it
+      // originally rebased. Older bases were refused at the history floor.
+      if (
+        directCommit &&
+        change.operationId === directCommit.operationId &&
+        change.source === directCommit.source &&
+        change.baseRevision === baseRevision
+      ) {
+        return {
+          targets: [],
+          conflicts: [],
+          replay: {
+            ok: true,
+            revision: change.revision,
+            rebased: change.baseRevision < change.revision - 1,
+            summary: change.summary,
+            ...(change.superseded ? { superseded: change.superseded } : {}),
+          },
+        };
+      }
       const author = await this.changeAuthor(storage, change);
       committed.push({
         revision: change.revision,

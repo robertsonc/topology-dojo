@@ -88,7 +88,25 @@ export class TopologyRegistry
   }
 
   async markWorkspace(record: WorkspaceDirectoryRecord): Promise<void> {
-    await this.ctx.storage.put(WORKSPACE_PREFIX + record.id, record);
+    const key = WORKSPACE_PREFIX + record.id;
+    await this.ctx.storage.transaction(async (tx) => {
+      const current = await tx.get<WorkspaceDirectoryRecord>(key);
+      if (current && current.revision > record.revision) return;
+      await tx.put(key, {
+        ...record,
+        ...(current?.archived ? { archived: true } : {}),
+      });
+    });
+  }
+
+  /** Archiving changes the owner's directory, never the coordinator or grants. */
+  async setArchived(id: string, archived: boolean): Promise<void> {
+    const key = WORKSPACE_PREFIX + id;
+    await this.ctx.storage.transaction(async (tx) => {
+      const current = await tx.get<WorkspaceDirectoryRecord>(key);
+      if (!current) throw new Error('unknown workspace');
+      await tx.put(key, { ...current, archived });
+    });
   }
 
   async workspaceIds(): Promise<string[]> {
@@ -268,7 +286,7 @@ export class TopologyRegistry
    * metadata key, so their title/page count is read defensively in-place; the
    * full JSON never leaves this registry RPC merely to produce a listing.
    */
-  async listWorkspaceSources(): Promise<WorkspaceListItem[]> {
+  async listWorkspaceSources(browser = false): Promise<WorkspaceListItem[]> {
     const [workspaces, legacy] = await Promise.all([
       this.ctx.storage.list<WorkspaceDirectoryRecord>({
         prefix: WORKSPACE_PREFIX,
@@ -286,6 +304,8 @@ export class TopologyRegistry
         revision: record.revision,
         migrated: true,
         updatedAt: record.updatedAt,
+        ...(browser && record.archived ? { archived: true } : {}),
+        ...(browser && record.thumbnail ? { thumbnail: record.thumbnail } : {}),
       }),
     );
     for (const [key, json] of legacy) {

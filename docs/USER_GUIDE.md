@@ -35,7 +35,9 @@ edit a diagram directly on the canvas, or an MCP-capable agent can author the
 same document model through tools. The browser and agent paths use the same
 nodes, links, annotations, pages, validation rules, layouts, and renderers.
 
-This guide describes the behavior implemented in this repository. A hosted
+This guide describes the behavior implemented in this repository. The
+[cloud diagram changes](proposals/0016-cloud-diagrams.md) are under review.
+The menus on a deployed editor may differ until release. A hosted
 deployment can disable workspaces, authoring preferences, analytics, or live
 fabric connectivity. If a control or tool described here is absent, first check
 whether the deployment has enabled that feature.
@@ -51,12 +53,12 @@ Topology Dojo has several related but distinct surfaces.
 
 | Audience                    | Surface                 | Best for                                                                    | Important distinction                                                                                                                                                              |
 | --------------------------- | ----------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Diagram author              | Hosted browser editor   | Interactive drawing, review, export, and shared-workspace ownership         | Drawing and export work as a guest; the workspace, sharing, MCP and API keys need GitHub sign-in. A browser draft autosaves locally until it is handed off to a workspace.         |
+| Diagram author              | Hosted browser editor   | Drawing, review, export and optional cloud storage                          | Guests can draw and export. Signing in keeps your draft local until you choose Save to cloud.                                                                                      |
 | Diagram author or developer | Local browser editor    | Local editing and development                                               | Runs through Vite without hosted authentication or Worker-backed workspace, profile, admin, and share services.                                                                    |
 | Link recipient              | Public shared-copy view | Reviewing or adapting an agent-published snapshot                           | No sign-in is required. The link is public, and edits go to a separate browser-local copy.                                                                                         |
 | Agent operator              | Local MCP server        | Local or development-time agent authoring                                   | Uses stdio. Its private draft state is process-local, and it cannot publish hosted share links.                                                                                    |
 | Agent operator              | Hosted MCP endpoint     | Durable private drafts, public snapshot publishing, and authenticated tools | Uses OAuth with GitHub at the deployment's **/mcp** endpoint.                                                                                                                      |
-| Human owner and agent       | Agent Workspace         | Revisioned collaboration on one canonical document                          | Agents are **Suggest only** by default. The browser owner reviews proposals and controls direct-write leases.                                                                      |
+| Diagram owner               | Workspace               | Saving a diagram, reviewing revisions and optional agent collaboration      | Authorized clients can read cloud diagrams and propose edits. Only the owner can grant direct edits for one page.                                                                  |
 | Deployment owner            | Admin dashboard         | Login, workspace, and MCP-session metadata                                  | Available only when analytics is enabled and the signed-in GitHub numeric ID matches the configured administrator. It never displays diagram contents, prompts, or tool arguments. |
 
 ### The document model
@@ -95,7 +97,7 @@ whose server routes refuse requests) until you do:
 
 | Needs sign-in                     | Why                                         |
 | --------------------------------- | ------------------------------------------- |
-| Shared workspace (human + agent)  | Server-side document owned by your account  |
+| Cloud diagrams and history        | Each diagram has its own workspace          |
 | **Share** links                   | Published snapshots are owned and revocable |
 | Hosted MCP server (`/mcp`)        | OAuth grant tied to your GitHub identity    |
 | **API keys** and **/connections** | Credentials and grants issued to you        |
@@ -111,8 +113,13 @@ To sign in:
    chip shows the GitHub login. Open it to see **Signed in as**, **API keys**,
    **Authoring preferences**, **Theme** and **Sign out**.
 
-Signing out clears the hosted browser session but does not intentionally erase
-the document autosaved in that browser.
+To keep your current diagram across devices, choose **File → Save to cloud**
+and confirm. Open **File → My diagrams…** on another device signed in to
+the same account. [Cloud diagrams and workspaces](#14-cloud-diagrams-and-workspaces)
+explains how to start a new diagram, recover a local draft and review edits.
+
+Signing out ends the hosted session. Local autosave and recovery copies
+can remain in the browser profile.
 
 Sign-in is open to GitHub accounts unless a particular deployment adds an
 external access policy.
@@ -125,8 +132,9 @@ From the repository root:
     npm run dev
 
 Open **http://localhost:5173**. Local Vite development bypasses the Worker login.
-The account, Agent Workspace, Authoring Preferences, Admin dashboard, remote
-MCP, and public-share services are not available through Vite alone.
+Vite alone provides no hosted account, cloud storage, preferences, admin,
+remote MCP or public sharing. **File → Connect an agent…** displays setup
+instructions for the hosted server. It cannot verify a local diagram.
 
 Useful local commands are:
 
@@ -216,14 +224,18 @@ shared, or public.
 | Shared-link working copy                  | A separate browser localStorage slot                                           | The person who opened the public link                                 | It does not overwrite the normal local draft. Refresh resumes the shared copy. Choose **Keep this copy** to adopt it or **Back to my document** to discard it from the canvas.                                                                                                   |
 | Downloaded JSON                           | A file chosen by the browser                                                   | Anyone who receives the file                                          | Full portable document backup under the user's control.                                                                                                                                                                                                                          |
 | Local MCP private draft                   | Memory in the local MCP process                                                | The connected local MCP client                                        | Treat as temporary. Export or retrieve the JSON before stopping the process.                                                                                                                                                                                                     |
-| Hosted MCP private draft                  | Per-user hosted registry                                                       | The authenticated GitHub owner and that owner's MCP session           | No user-facing automatic expiry is documented. The browser owner can open or hand the draft into a canonical workspace.                                                                                                                                                          |
-| Canonical Agent Workspace                 | Hosted per-document coordinator                                                | The authenticated owner and authorized tools operating for that owner | Revisioned and server-backed. Recent history can be compacted. Named checkpoints are capped at 12.                                                                                                                                                                               |
+| Hosted MCP private draft                  | Per-user hosted registry                                                       | The authenticated GitHub owner and that owner's MCP session           | No user-facing automatic expiry is documented. Use My diagrams → Open and migrate to convert the draft to a workspace.                                                                                                                                                           |
+| Cloud diagram (workspace)                 | Hosted per-document coordinator                                                | The authenticated owner and authorized tools operating for that owner | Revisioned and server-backed. Recent history can be compacted. Named checkpoints are capped at 12.                                                                                                                                                                               |
 | Workspace offline cache and pending queue | IndexedDB in the current browser plus a lightweight local workspace pointer    | The person using that browser profile                                 | Supports reload and reconnection recovery. Do not clear site data while operations are pending.                                                                                                                                                                                  |
 | Public share snapshot                     | Hosted KV and public **/v/<id>** URL                                           | Anyone with the URL; no login to view                                 | Each URL expires 30 days after publication. Publishing again creates a new URL; it does not renew the old one. The publisher can revoke with **unpublish_topology** or **Unpublish link** (signed-in `DELETE /api/topology/<id>`). Public GETs may be cached for about a minute. |
 | Exported file (SVG, PNG, PDF, flipbook…)  | Downloaded file or MCP result                                                  | Anyone who receives the artifact                                      | Outside Topology Dojo after export. Handle it according to the content's sensitivity.                                                                                                                                                                                            |
 | Authoring preferences                     | Hosted profile store, when enabled                                             | The owner; agents can read confirmed guidance only                    | The owner can confirm, pause, reject, or forget rules.                                                                                                                                                                                                                           |
 | Login analytics                           | Hosted analytics store, when enabled                                           | The configured deployment administrator                               | Login and workspace metadata only; no diagram contents. Collection is going-forward and best-effort.                                                                                                                                                                             |
 | MCP-session activity                      | Per-session `TopologyMcp` trail plus the analytics session index, when enabled | The configured deployment administrator                               | Tool name, timestamp, and coarse success/error only — never prompts or arguments. Bounded and ephemeral with the session Durable Object; going-forward, best-effort, never blocks a tool call.                                                                                   |
+
+When you switch from a local draft to another cloud diagram, a recovery
+copy stays in that browser profile under **My diagrams → Browser drafts**.
+Clearing site data can remove it. Download JSON for a portable backup.
 
 The active page number is view state, not part of the document contract. A
 reloaded document normally opens on its first page.
@@ -426,8 +438,8 @@ library and the properties panel open and close.
 7. Review **Problems** and resolve errors or relevant warnings.
 8. Add pages, captions, emphasis, and playback timing if the diagram tells a
    sequence.
-9. Wait for **✓ saved**, then choose **File → Download JSON** for a portable
-   JSON backup.
+9. Check the save status. Use **File → Save to cloud** to keep your work in
+   your account or **File → Download JSON** to keep a file.
 10. Export the current page from the top bar's **Export** menu (SVG, PNG and
     the other formats; see
     [Save, import, export, and share](#11-save-import-export-and-share)), or
@@ -727,7 +739,7 @@ command has a key name its first shortcut in the tooltip or beside the item.
 | 0 or Shift+1                       | Fit view                                                                          |
 | Shift+0                            | Zoom to 100% (one page unit per pixel)                                            |
 | Shift+2                            | Zoom to the selection (fit to content when nothing is selected)                   |
-| Ctrl/Cmd+S                         | Download the document as JSON                                                     |
+| Ctrl/Cmd+S                         | Save to cloud when signed in. Guests, Vite and shared copies download JSON.       |
 | Ctrl/Cmd+O                         | Open a file                                                                       |
 | Ctrl/Cmd+F                         | Find a node, link or zone on any page and jump to it                              |
 | Ctrl/Cmd+K                         | Open the command palette                                                          |
@@ -1318,8 +1330,8 @@ templates:
 - **Hub and spoke**.
 
 Starting from a template replaces the active canvas after confirmation. Download
-the current JSON first if it must be retained. A connected Agent Workspace must
-be closed before replacing the document.
+the current JSON first if it must be retained. If a cloud diagram is open,
+finish syncing before closing its workspace and replacing the document.
 
 ### Template parameters
 
@@ -1429,6 +1441,7 @@ same generator through the **generate_sdwan_topology** MCP tool.
 Browser edits save after a short debounce. The status area reports:
 
 - **✓ saved** for the normal browser-local draft;
+- **Saving…** while a cloud save is pending and **Saved to cloud** on confirmation;
 - **✓ saved · shared copy** for an opened public snapshot;
 - **⚠ not saved — download JSON** if browser storage is full or unavailable.
 
@@ -1437,9 +1450,11 @@ the full JSON immediately.
 
 Use the **File** menu:
 
-- **New** creates a blank one-page document after confirmation, and **New from
-  template** starts one of the starter templates or **Generate SD-WAN…**;
-- **Download JSON** saves the full document as JSON;
+- **New local diagram** (**New** for guests) starts a local document.
+  **New from template** offers the starter templates and **Generate SD-WAN…**.
+- **New cloud diagram…**, **Save to cloud**, **Save as a cloud copy…** and
+  **My diagrams…** are available on your own document when signed in.
+- **Download JSON** always saves a full copy to a file.
 - **Export** holds every export format, and **Share…** (hosted deployments)
   opens the share dialog; **Present** plays the document full-screen;
 - **Open…** loads a Topology Dojo JSON file, a recognized legacy Topology
@@ -1612,6 +1627,10 @@ autosave separately. They can:
 - choose **Back to my document** to return to their prior local draft;
 - choose **File → Download JSON** first to keep both as files.
 
+While the shared copy is open, **Ctrl/Cmd+S** downloads JSON even if you
+are signed in. To save it to your account, first choose **Keep this copy**,
+then **File → Save to cloud**. Check the replacement prompt before continuing.
+
 A recipient does not need an account. Without one, a **Sign in** chip sits at
 the right end of the top bar, and starting a **new** document or choosing
 **Keep this copy** opens a prompt: _Sign in to save to your workspace, share
@@ -1741,29 +1760,76 @@ Validate keyboard, screen-reader, contrast, and device requirements in the
 actual deployment environment before declaring a broader accessibility or
 browser-support commitment.
 
-## 14. Agent Workspace collaboration
+## 14. Cloud diagrams and workspaces
 
-Agent Workspace is the canonical, revisioned collaboration mode. It is
-different from a browser-local draft, a private MCP draft, and a public share
-snapshot. See the [workspace design](proposals/0002-shared-human-agent-workspace.md)
-for the underlying operation and conflict model.
+A **workspace** holds one cloud diagram, all of its pages and its revision
+history. It belongs to your account. You can draw, save, reopen and restore
+versions without connecting an agent. Saving creates no public link or lease.
+An MCP client you already authorized can read your cloud workspaces and
+suggest edits. Review access in **Connected apps**.
 
-### Hand off or open a workspace
+### Save or open a cloud diagram
 
-1. Sign in to the hosted browser editor.
-2. Open **Agent Workspace** from its chip in the top bar.
-3. To promote the open browser document, choose
-   **Hand off current document**.
-4. To open an existing workspace, choose **open** beside it. The list shows up
-   to 20 recent choices.
+Sign in to the hosted editor with GitHub. Use **File** to choose where your
+diagram lives.
 
-The default policy is **Suggest only**. Handoff creates the canonical server
-document and connects browser edits to it. It does not publish the document.
+- **New cloud diagram…** asks for a title and opens a blank cloud diagram.
+- **Save to cloud** asks before uploading your current local draft. Once
+  connected, the browser syncs edits automatically. **Ctrl/Cmd+S** performs
+  the same save or requests a sync. For guests, local Vite and public shared
+  copies this shortcut downloads JSON.
+- **Save as a cloud copy…** names and opens an independent copy with its
+  own ID and history.
+- **My diagrams…** lets you find and open another diagram even while one
+  is connected. You can also open it from the **Workspace** panel.
 
-A legacy hosted MCP draft appears as **legacy · migrates on open**. Migration is
-an explicit browser-owner action. Agent workspace calls do not silently migrate
-a legacy ID; they reject it with guidance. After migration, the retained legacy
-snapshot is rollback material, and stale legacy mutations are refused.
+The top bar's **Local only** or **Cloud · rN** chip opens **Workspace**.
+The number is the revision. Check the panel if you see **Offline** or
+**Cloud · needs review**. Wait for **Saved to cloud** before switching
+devices. If the canvas changes during a switch, keep the open document and
+check **My diagrams** for any new cloud copy before creating another.
+
+### Organize and recover diagrams
+
+In **My diagrams**, **Recent** shows the most recently updated items first.
+Search by title or ID across the selected list. **Show more** reveals another
+20 matches. Cards show the page count, revision or legacy status and, when
+available, a sketch of the first page.
+
+- Edit the current title in the top bar. Use **Rename** on another cloud
+  diagram. **Duplicate** copies the last cloud revision and leaves the current
+  canvas open. Sync first if the copy should include recent changes.
+- **Archive** moves the listing out of **Recent**. Choose **Archived →
+  Restore** to bring it back. Archiving preserves history and existing
+  access, including agent permissions. It does not revoke public links.
+- Choose **Open and migrate** on a **Legacy draft** to convert a hosted MCP
+  draft. Confirm the conversion. Agent reads cannot migrate a draft.
+- If you open cloud diagram B over local draft A, choose **Browser drafts →
+  Restore draft** on the original browser to resume A, even after reload.
+  **Remove** permanently deletes that recovery copy after confirmation.
+  Finish pending syncs before restoring. If local storage is full, download
+  JSON and free space before switching.
+
+### Connect an agent
+
+1. Choose **File → Connect an agent…** or **Connect an agent…** in
+   **Workspace**. Choose your client and follow its setup instructions.
+   You can also copy the server URL. Opening the dialog grants no access.
+2. Review the client's permissions and sign in with the same GitHub account.
+   **Connected apps** lets you review or revoke a grant.
+3. Open the desired cloud diagram and page on the hosted editor. Let it sync,
+   then reopen the dialog and review **Verify the current page**. Choose
+   **Copy verification prompt** and paste it into your client. If clipboard
+   access fails, copy the selected text manually.
+4. Verify the reported title, page and revision before requesting an edit.
+   Ask for a proposal. Stop on a mismatch and check the account and target.
+   The prompt identifies one page but does not restrict account permissions.
+
+The prompt is available for a synced target on the recognized hosted
+production and staging sites. If the target changes, review the new prompt
+before copying. Unusual identifiers may require manual verification. See
+[client setup](proposals/0016-connect.md) and the
+[workspace protocol](proposals/0002-shared-human-agent-workspace.md).
 
 ### Understand the workspace card
 
@@ -1884,10 +1950,12 @@ record.
 The browser caches the last confirmed workspace baseline and any
 unacknowledged operation batch in IndexedDB. While offline:
 
-- the chip can show **agent · offline · N pending**;
+- the chip can show **Offline · N pending**;
 - edits remain in the local document;
 - pending operations retry after reconnection;
-- replay is idempotent and either rebases safely or reports a conflict.
+- the server checks retries against the recent request cache and retained
+  revision history. If the original base is too old to reconcile, recovery
+  may require review.
 
 Do not clear browser site data or replace the document while work is pending.
 Download JSON as an additional backup.
@@ -1908,11 +1976,11 @@ workspace synchronization pauses:
 - **File → Download JSON** before reloading if the local version might be
   needed.
 
-Ordinary disjoint changes can rebase automatically. Same-field edits and
-delete/edit overlap become explicit conflicts; the system does not silently
-choose a winner. Every conflict is attributed to the committed write it
-collided with, and setting a field to the value already committed is not a
-conflict.
+After merging independent edits, the browser fetches the current cloud
+version and keeps compatible edits made during the save. It pauses for
+review if those edits overlap or the original state cannot be established.
+A server conflict can identify the earlier write. Setting a field to its
+already committed value does not create a conflict.
 
 ## 15. Authoring Preferences and Admin dashboard
 
@@ -1969,7 +2037,7 @@ feature is first enabled. Session trails are bounded and ephemeral with the
 session Durable Object; they are not a long-term audit log.
 
 The guidance-consulted marker on a workspace timeline is not shown here; it
-appears on the Agent Workspace revision timeline for the document owner.
+appears on the Workspace revision timeline for the document owner.
 
 If the dashboard says it is disabled or unauthorized, editing and workspaces
 continue normally; contact the deployment owner rather than attempting to
@@ -2015,9 +2083,9 @@ Agents should target pages explicitly in multi-page work.
 
 ### Golden workflow for a shared workspace
 
-For an existing browser-owned document, the owner should first hand it off or
-open/migrate it in **Agent Workspace**. An agent can also use
-**create_workspace** for a new canonical document.
+Use **File → Save to cloud** for a browser draft or **My diagrams → Open
+and migrate** for a legacy hosted draft. An agent can also use
+**create_workspace** to start a new cloud diagram.
 
 Then:
 
@@ -2236,13 +2304,13 @@ lossless fallback and verify the current page renders. If the browser still
 cannot create the raster, an MCP agent can render the same page server-side
 with **export_topology** `format: "png"`.
 
-### Agent Workspace is missing or disabled
+### Cloud diagrams are missing or disabled
 
 Workspace controls require the hosted Worker, a signed-in account, and a
 deployment where workspaces are enabled. Local Vite editing still autosaves,
 but it cannot emulate the hosted workspace service by itself.
 
-### Agent Workspace shows a conflict
+### Workspace shows a conflict
 
 Open the chip and read the error before choosing a side. Download JSON first if
 there is any doubt. Use **Sync local copy** to preserve and reapply browser work,
@@ -2252,7 +2320,7 @@ version. Same-field and delete/edit conflicts require an explicit decision.
 ### The browser is offline with pending changes
 
 Keep the tab/profile data intact. The pending batch is cached and retries after
-reconnection. If the pending count does not clear, open Agent Workspace and
+reconnection. If the pending count does not clear, open **Workspace** and
 choose **Sync now**. Download JSON before clearing site data or switching
 devices.
 
@@ -2264,9 +2332,8 @@ smaller independent proposals.
 
 ### A workspace tool rejects a legacy topology ID
 
-This is intentional. Open the private draft in the browser's Agent Workspace
-list and approve migration there, or create a new canonical workspace. Agent
-tools do not perform owner migration implicitly.
+Choose **File → My diagrams… → Open and migrate** and approve the conversion.
+Only the browser owner can migrate a legacy draft.
 
 ### Preferences or admin are unavailable
 
@@ -2321,9 +2388,8 @@ KV bindings, and authenticated readiness checks using the
   hardware catalog and draws those pages as logical pages.
 - **Clipboard and selection-only exports are browser-only**, and the cable
   schedule is MCP-only.
-- **Local browser autosave is not cloud backup.** It is tied to the browser
-  profile/device until the document is handed off, downloaded, or otherwise
-  exported.
+- **Local autosave stays in the browser.** Save to cloud for another device,
+  or download JSON for a portable backup.
 - **Local MCP drafts are temporary.** Preserve JSON before ending the stdio
   process.
 - **Workspaces are owner-scoped.** The current model does not provide
