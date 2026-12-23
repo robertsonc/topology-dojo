@@ -837,6 +837,11 @@ Use two browser profiles, two test accounts and an owner with over 20 diagrams.
    drafts → Restore draft** to recover A. Compare with its original JSON.
 5. Repeat with storage writes blocked, then with an edit during a delayed
    open. In both cases the original canvas stays open with the latest edit.
+6. Start two local tabs in one profile. Interrupt a cloud save in the first
+   and edit a private draft in the second. Close the local tab first, then
+   the cloud tab. Reopen online. The private draft stays local, and the
+   displaced edit is in Browser drafts. Check the cloud revision and confirm
+   no operation uploaded the private draft.
 
 **Acceptance:** The owner can locate both versions and recover local work
 without an agent. Attach redacted IDs, revisions and before/after comparisons.

@@ -74,7 +74,7 @@ import type {
 import { recentDiagrams, keepDraft, readDraft } from '../workspace/library.js';
 import { openMyDiagrams, diagramTitle } from './my-diagrams.js';
 import type { ConnectAgentTarget } from './connect-agent.js';
-import { serializeDoc } from '../pages/persist.js';
+import { autosaveKey, parseDoc, serializeDoc } from '../pages/persist.js';
 import { registerOverlay } from './overlay.js';
 import { icon } from './icons.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
@@ -106,6 +106,8 @@ interface StoredWorkspaceLink {
   syncedFingerprint: string;
   pending?: CommitRequest;
   sentFingerprint?: string;
+  /** The actual canvas in this tab, including gestures after sending. */
+  canvasFingerprint?: string;
 }
 export interface ActiveWorkspace {
   id: string;
@@ -1124,7 +1126,10 @@ export function mountWorkspacePanel(
   }
 
   function workspaceFingerprint(value: TopologyDocument): string {
-    const source = serializeDoc(value);
+    return serializedFingerprint(serializeDoc(value));
+  }
+
+  function serializedFingerprint(source: string): string {
     let hash = 0x811c9dc5;
     for (let i = 0; i < source.length; i++) {
       hash ^= source.charCodeAt(i);
@@ -1152,6 +1157,7 @@ export function mountWorkspacePanel(
   function writeWorkspaceLink(
     pending?: CommitRequest,
     workspace = activeWorkspace,
+    canvas = host.getDoc(),
   ): boolean {
     if (!workspace || !host.localSlot()) return false;
     const value: StoredWorkspaceLink = {
@@ -1159,6 +1165,7 @@ export function mountWorkspacePanel(
       id: workspace.id,
       revision: workspace.revision,
       syncedFingerprint: workspaceFingerprint(workspace.lastSynced),
+      canvasFingerprint: workspaceFingerprint(canvas),
       ...(pending ? { pending } : {}),
       ...(pending && workspace.pendingTarget
         ? { sentFingerprint: workspaceFingerprint(workspace.pendingTarget) }
@@ -1662,13 +1669,13 @@ export function mountWorkspacePanel(
       // Install the pointer and autosave together before changing the canvas.
       // On quota failure, roll back the pointer while the old canvas is intact.
       const oldLink = localStorage.getItem(WORKSPACE_LINK_KEY);
-      if (!writeWorkspaceLink(undefined, next))
+      const destination =
+        mode === 'promote' ? host.getDoc() : snapshot.document;
+      if (!writeWorkspaceLink(undefined, next, destination))
         throw new Error(
           'Cannot store the workspace link. Your diagram is still open. Check My diagrams for the cloud copy.',
         );
-      if (
-        !host.persist(mode === 'promote' ? host.getDoc() : snapshot.document)
-      ) {
+      if (!host.persist(destination)) {
         if (oldLink === null) localStorage.removeItem(WORKSPACE_LINK_KEY);
         else localStorage.setItem(WORKSPACE_LINK_KEY, oldLink);
         throw new Error(
@@ -1820,6 +1827,21 @@ export function mountWorkspacePanel(
     }, 'replace');
   }
 
+  function matchesCanvas(expected: string | null): boolean {
+    const live = serializeDoc(host.getDoc());
+    if (serializedFingerprint(live) === expected) return true;
+    // Loading a diagram normalizes optional fields and property order.
+    // Accept the original bytes only if they normalize to this exact canvas.
+    try {
+      const raw = localStorage.getItem(autosaveKey());
+      if (!raw || serializedFingerprint(raw) !== expected) return false;
+      const parsed = parseDoc(raw);
+      return !!parsed && serializeDoc(parsed) === live;
+    } catch {
+      return false;
+    }
+  }
+
   async function restoreWorkspace(): Promise<void> {
     const saved = readWorkspaceLink();
     if (!saved || !host.localSlot()) return;
@@ -1829,24 +1851,54 @@ export function mountWorkspacePanel(
     // even fully offline — no server round-trip required. The editor's live
     // document is already restored by `main.ts`'s own autosave and may hold
     // unsynced edits, so we never clobber it here; the cache supplies only the
-    // workspace baseline and any unacknowledged batch to replay. The cache is
-    // authoritative for the heavy pending batch; the localStorage link remains
-    // the lightweight pointer (which id to reopen) and a pending fallback.
-    const cached = await readCachedWorkspace(saved.id);
+    // workspace baseline. An asynchronous cache write can lag behind the
+    // link, so use only a matching baseline and the link's current batch.
+    const record = await readCachedWorkspace(saved.id);
+    const cached =
+      record &&
+      record.revision === saved.revision &&
+      workspaceFingerprint(record.document) === saved.syncedFingerprint
+        ? record
+        : null;
     if (
       !host.localSlot() ||
       activeWorkspace ||
-      readWorkspaceLink()?.id !== saved.id
+      JSON.stringify(readWorkspaceLink()) !== JSON.stringify(saved)
     )
       return;
-    const pending = saved.pending ?? cached?.pending ?? null;
+    const pending =
+      saved.pending ??
+      (saved.canvasFingerprint === undefined ? cached?.pending : null) ??
+      null;
     const sent =
       pending && cached
         ? recoverSentTarget(cached.document, cached.revision, pending)
         : null;
+    // Tabs share a single autosave. Confirm its provenance BEFORE installing
+    // any cached session: online events, polling and replay can all write.
+    // An older link can prove only its sent target or a clean baseline.
+    const expected =
+      saved.canvasFingerprint ??
+      (pending
+        ? (saved.sentFingerprint ?? (sent && workspaceFingerprint(sent)))
+        : saved.syncedFingerprint);
+    if (!matchesCanvas(expected)) {
+      // Keep a displaced batch available for manual recovery without ever
+      // associating the unlinked local draft with this cloud workspace.
+      if (sent && saved.owner === host.getOwner()) {
+        try {
+          keepDraft(localStorage, saved.owner, sent);
+        } catch {
+          announce(
+            'Could not copy unsynced work to Browser drafts. Free browser storage before switching.',
+          );
+        }
+      }
+      return;
+    }
     const pendingTarget =
       sent ??
-      (pending && saved.sentFingerprint === workspaceFingerprint(host.getDoc())
+      (pending && saved.sentFingerprint === expected
         ? structuredClone(host.getDoc())
         : null);
     if (cached) {
@@ -1916,9 +1968,7 @@ export function mountWorkspacePanel(
         const recovering = activeWorkspace;
         await syncWorkspace();
         if (activeWorkspace !== recovering) return;
-      } else if (
-        workspaceFingerprint(host.getDoc()) === saved.syncedFingerprint
-      ) {
+      } else if (matchesCanvas(saved.syncedFingerprint)) {
         adoptWorkspaceSnapshot(snapshot);
       } else {
         activeWorkspace.paused = true;
@@ -2391,6 +2441,18 @@ export function mountWorkspacePanel(
   function flushBeforeUnload(): void {
     const workspace = activeWorkspace;
     if (!workspace || !host.localSlot()) return;
+    // main.ts just flushed this tab's dirty canvas. A different stored
+    // value belongs to another tab (or our flush failed). Preserve our work
+    // separately instead of replacing the other tab's recovery pointer.
+    try {
+      if (localStorage.getItem(autosaveKey()) !== serializeDoc(host.getDoc())) {
+        if (workspace.pending || workspaceHasLocalChanges(workspace))
+          preserveLocal();
+        return;
+      }
+    } catch {
+      return; // Keep the previous link and IndexedDB recovery record.
+    }
     if (workspace.pending) writeWorkspaceLink(workspace.pending);
     else {
       const operations = diffDocuments(workspace.lastSynced, host.getDoc());
