@@ -59,3 +59,7 @@ routes and rejection of invalid overlay candidates. The wizard test in
 `e2e/sdwan-wizard.spec.ts` compares the stored draft byte for byte before
 and after a rehearsal and verifies the original title, node count and region
 name. Run it with `npx playwright test e2e/sdwan-wizard.spec.ts`.
+
+## Example
+
+![Dual hub outage with surviving drawing paths expanded](../images/hub-outage.png)
