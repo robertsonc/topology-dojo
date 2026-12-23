@@ -93,12 +93,25 @@ export function createWorkspace(
   });
 }
 
+export function archiveWorkspace(
+  id: string,
+  archived: boolean,
+): Promise<{ archived: boolean }> {
+  return request(`/api/workspaces/${encodeURIComponent(id)}/archive`, {
+    method: 'PUT',
+    body: JSON.stringify({ archived }),
+  });
+}
+
 export function listWorkspaces(): Promise<WorkspaceListItem[]> {
   return request('/api/workspaces');
 }
 
-export function getWorkspace(id: string): Promise<WorkspaceSnapshot> {
-  return request(`/api/workspaces/${encodeURIComponent(id)}`);
+export function getWorkspace(
+  id: string,
+  signal?: AbortSignal,
+): Promise<WorkspaceSnapshot> {
+  return request(`/api/workspaces/${encodeURIComponent(id)}`, { signal });
 }
 
 export function getWorkspaceManifest(id: string): Promise<WorkspaceManifest> {

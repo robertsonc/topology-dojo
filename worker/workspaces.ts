@@ -1,4 +1,5 @@
 /** Shared owner workspace facade used by browser routes and remote MCP tools. */
+import { diagramThumbnail } from '../src/workspace/thumbnail.js';
 import { DEFAULT_LINK_ATTACH } from '../src/api/builder.js';
 import type { SessionUser } from '../src/server/session.js';
 import { parseDoc } from '../src/pages/persist.js';
@@ -171,10 +172,14 @@ export class WorkspaceService {
     this.mcpSession = options.mcpSession;
   }
 
-  async list(): Promise<WorkspaceListItem[]> {
+  async setArchived(id: string, archived: boolean): Promise<void> {
+    await this.directory().setArchived(id, archived);
+  }
+
+  async list(browser = false): Promise<WorkspaceListItem[]> {
     await this.pullLegacyDrafts();
     const [current, legacy] = await Promise.all([
-      this.directory().listWorkspaceSources(),
+      this.directory().listWorkspaceSources(browser),
       this.legacyRegistry().listWorkspaceSources(),
     ]);
     const byId = new Map(current.map((item) => [item.id, item]));
@@ -562,6 +567,7 @@ export class WorkspaceService {
       pages: document.pages.length,
       revision,
       updatedAt: now(),
+      thumbnail: diagramThumbnail(document),
       migratedFromLegacy,
     };
     await this.directory().markWorkspace(record);

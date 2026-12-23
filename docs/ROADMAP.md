@@ -94,6 +94,15 @@ register's closure note, `src/share/snapshot.ts`, and `worker/share.ts`).
 
 ## Now
 
+**Under review · Proposal 0016.** Make a workspace useful to a solo author
+from the first save. [Cloud diagrams](proposals/0016-cloud-diagrams.md)
+cover creating and syncing a diagram, finding it in My diagrams and
+recovering displaced browser drafts. [Connect an agent](proposals/0016-connect.md)
+is optional and separates setup and target verification from write authority.
+[Sync and recovery](proposals/0016-sync.md) addresses edits made during a
+merge (#304), retries after a lost response (#305) and distinct element IDs
+(#306). Two-profile staging checks and live client verification remain open.
+
 The active initiatives, roughly in the order a blocking-prerequisite analysis
 suggests (see the dependency graph in `IMPLEMENTATION_PLAN.md` for the full
 packet-level ordering and what can run in parallel):

@@ -410,7 +410,7 @@ describe('the chrome sources', () => {
    * signal and which the next phase redesigns.
    */
   const KEPT_GLYPHS: Readonly<Record<string, string[]>> = {
-    'main.ts': ['👁 shared copy', '✓ synced'],
+    'main.ts': ['👁 shared copy'],
     // Each warning with the shorter forms the chip shows in a short bar.
     'ui/save-status.ts': [
       '⚠ not saved — download JSON',
@@ -422,7 +422,6 @@ describe('the chrome sources', () => {
       '✓ saved · shared copy',
       '✓ saved',
     ],
-    'ui/workspace-panel.ts': ['✓ synced'],
   };
 
   /** Labels that are a symbol and no words, and are text all the same. */

@@ -18,7 +18,7 @@ const CANVAS_KEY_COMMANDS: ReadonlySet<CommandId> = new Set<CommandId>([
   'view.zoomToSelection',
   'edit.rename',
   'edit.pasteInPlace',
-  'file.download',
+  'file.save',
   'file.open',
 ]);
 
@@ -110,7 +110,7 @@ describe('the canvas shortcuts in the key table', () => {
     // The other commands do not depend on where focus is.
     expect(canvasKeyCommand({ key: '+' }, false)).toBe('view.zoomIn');
     expect(canvasKeyCommand({ key: 's', ctrlKey: true }, false)).toBe(
-      'file.download',
+      'file.save',
     );
   });
 
@@ -125,7 +125,7 @@ describe('the canvas shortcuts in the key table', () => {
 
   it('Ctrl / Cmd + S saves and + O opens, without Shift', () => {
     for (const mod of ['ctrlKey', 'metaKey'] as const) {
-      expect(canvasKeyCommand({ key: 's', [mod]: true })).toBe('file.download');
+      expect(canvasKeyCommand({ key: 's', [mod]: true })).toBe('file.save');
       expect(canvasKeyCommand({ key: 'O', [mod]: true })).toBe('file.open');
       expect(
         canvasKeyCommand({ key: 's', [mod]: true, shiftKey: true }),

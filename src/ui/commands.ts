@@ -219,7 +219,37 @@ const FILE = [
     id: 'file.download',
     title: 'Download as JSON',
     group: 'file',
-    keywords: ['save', 'export'],
+    keywords: ['backup', 'export'],
+  },
+  {
+    id: 'file.newCloud',
+    title: 'New cloud diagram…',
+    group: 'file',
+    keywords: ['workspace'],
+  },
+  {
+    id: 'file.diagrams',
+    title: 'My diagrams…',
+    group: 'file',
+    keywords: ['open', 'cloud', 'workspace', 'restore'],
+  },
+  {
+    id: 'file.saveAs',
+    title: 'Save as a cloud copy…',
+    group: 'file',
+    keywords: ['duplicate', 'workspace'],
+  },
+  {
+    id: 'file.connect',
+    title: 'Connect an agent…',
+    group: 'file',
+    keywords: ['mcp', 'harness', 'codex', 'claude', 'cursor', 'copilot'],
+  },
+  {
+    id: 'file.save',
+    title: 'Save',
+    group: 'file',
+    keywords: ['cloud', 'workspace'],
     bindings: [
       { key: 's', mod: true, preventDefault: true, display: 'Ctrl/Cmd+S' },
     ],

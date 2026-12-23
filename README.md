@@ -21,9 +21,8 @@ browser.
 
 **Hosted editor:** <https://topology-dojo.harnessed.cloud> — no sign-up
 needed to draw, template, validate and export (the document stays in your
-browser). Sign in with GitHub for the per-user features: the shared
-human/agent workspace, share links, the hosted MCP server, API keys and
-authoring preferences.
+browser). Sign in with GitHub for cloud diagrams, sharing, hosted MCP,
+authoring preferences and API keys where enabled.
 
 **Hosted MCP server:** add `https://topology-dojo.harnessed.cloud/mcp` to your
 MCP client as a remote (Streamable HTTP) server. Sign-in is GitHub OAuth in the
@@ -52,7 +51,17 @@ Tool reference, local stdio setup and auth details:
 4. Use **Tidy** to snap and de-overlap the layout, then open **Problems** to check the page.
 5. Choose **Export** for SVG, PNG, PDF, PowerPoint, a self-playing HTML flipbook, draw.io, Visio, or Mermaid.
 
-The editor is deliberately usable before sign-in: your draft stays in that browser. Sign in when you want a persistent workspace, sharing, or an agent on the same document.
+### Save and reopen a diagram
+
+The [cloud diagram changes under review](docs/proposals/0016-cloud-diagrams.md)
+let you sign in and choose **File → Save to cloud** for your current draft or
+**File → New cloud diagram…** for a blank one. A workspace holds one diagram,
+all its pages and its revision history. Use **File → My diagrams…** to reopen it
+on another device. You can save and sync without an agent or a page lease.
+
+**Ctrl/Cmd+S** asks before the first upload and syncs an open cloud diagram.
+Guests, local development builds and shared copies download JSON instead.
+**File → Download JSON** always creates a portable backup.
 
 ### Agent: request → inspect → refine
 
@@ -125,11 +134,12 @@ publishes its layout rules, `validate_topology` reports overlaps,
 `tidy_topology` fixes spacing. The loop an agent follows is discover, build, validate,
 tidy, render.
 
-**Lets a person and an agent work on one diagram.** In the hosted editor's
-Agent Workspace, an agent proposes changes that you review and accept in whole
-or in part. It can write directly only under a page-scoped lease you grant from
-the browser, which lasts ten minutes and can be revoked. Checkpoints, a
-revision timeline, presence and offline recovery are included.
+**Optional agent collaboration.** Use **File → Connect an agent…** for
+client setup and a prompt to verify the current cloud diagram, page and
+revision. An authorized client can read your workspaces and propose changes.
+You can accept a whole proposal or selected edits. Direct writes require a
+separate, revocable ten-minute lease for the current page. Saving a diagram
+does not grant a lease or publish a share link.
 
 Task-by-task instructions for all of this are in the
 **[User Guide](docs/USER_GUIDE.md)**.

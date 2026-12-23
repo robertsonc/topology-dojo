@@ -176,6 +176,47 @@ describe('workspace semantic operations', () => {
     ]);
   });
 
+  it('keeps page, element and field path components literal (#306)', () => {
+    const remove = (elementId: string): WorkspaceOperation => ({
+      type: 'element.remove',
+      kind: 'nodes',
+      pageId: 'fabric/1',
+      elementId,
+    });
+    const patch = (elementId: string, field = 'x'): WorkspaceOperation => ({
+      type: 'element.patch',
+      kind: 'nodes',
+      pageId: 'fabric/1',
+      elementId,
+      patch: { set: { [field]: 30 } },
+    });
+    expect(
+      conflictingTargets([patch('core1/eth0')], [remove('core1')]),
+    ).toEqual([]);
+    expect(
+      conflictingTargets([patch('core1/eth0')], [remove('core1%2Feth0')]),
+    ).toEqual([]);
+    expect(
+      conflictingTargets([patch('core1/eth0')], [remove('core1/eth0')]),
+    ).toEqual(['page/fabric%2F1/element/nodes/core1%2Feth0/field/x']);
+    expect(conflictingTargets([remove('**')], [remove('core1')])).toEqual([]);
+    expect(
+      conflictingTargets([patch('core1', '**')], [patch('core1')]),
+    ).toEqual([]);
+    expect(
+      conflictingTargets(
+        [patch('core1')],
+        [{ type: 'page.remove', pageId: 'fabric' }],
+      ),
+    ).toEqual([]);
+    expect(
+      conflictingTargets(
+        [patch('core1')],
+        [{ type: 'page.remove', pageId: 'fabric/1' }],
+      ),
+    ).toHaveLength(1);
+  });
+
   it('conflicts on the same source identity even when element ids differ', () => {
     const source = { system: 'netbox', kind: 'device', id: 'core/1' };
     const addX: WorkspaceOperation[] = [

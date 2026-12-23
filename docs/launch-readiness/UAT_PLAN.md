@@ -59,7 +59,7 @@ interaction state and are not part of MCP parity acceptance.
 | New author                       | Create, edit, save, and deliver a first topology with understandable in-product guidance.                     | UAT-NA-01, UAT-NA-02, UAT-NA-03 |
 | Power user / network architect   | Build a rich multi-page story efficiently and preserve document semantics through advanced edits and exports. | UAT-PU-01 through UAT-PU-05     |
 | Public recipient / reviewer      | Open a public snapshot without signing in, navigate it, and avoid replacing unrelated local work.             | UAT-PR-01, UAT-PR-02            |
-| Human-agent workspace owner      | Hand off a document, review proposals, resolve conflicts, manage authority, and recover work.                 | UAT-WS-01 through UAT-WS-04     |
+| Human-agent workspace owner      | Save diagrams, review proposals, resolve conflicts, manage authority and recover drafts.                      | UAT-WS-01 through UAT-WS-06     |
 | MCP operator                     | Configure an MCP client and guide an agent through efficient, bounded topology authoring.                     | UAT-MCP-01 through UAT-MCP-06   |
 | Preference manager               | Review, scope, pause, reject, and forget adaptive authoring preferences.                                      | UAT-PM-01                       |
 | Deployment owner / administrator | Review access and usage metadata without access to document content.                                          | UAT-AD-01                       |
@@ -129,7 +129,7 @@ untested.
 - Public snapshot viewing and safe separation from the recipient's local work.
 - Document-semantic round trips between browser, JSON, MCP, and supported
   exports.
-- Human-agent handoff, proposal review, authority, conflict, checkpoint, and
+- Cloud save, client setup, proposal review, authority, conflict, checkpoint and
   offline workflows when the workspace flag is on.
 - Efficient MCP discovery, bounded reads, `edit_topology`, validation, layout,
   `inspect_render`, render, and error recovery.
@@ -667,7 +667,7 @@ in the browser.
 **Acceptance:** Errors are actionable, no saved document is lost, and snapshot
 immutability/new-link semantics match the user guide.
 
-### UAT-WS-01 — Handoff, proposal preview, and selective acceptance
+### UAT-WS-01 — Cloud save, proposal preview, and selective acceptance
 
 **Priority:** P0 when workspace is enabled
 **Capability state:** Feature-gated — `WORKSPACE_ENABLED`
@@ -679,9 +679,9 @@ recorded starting revision; workspace flag on.
 
 **Steps and expected results:**
 
-1. Hand the local document into a workspace. The panel shows a stable workspace
-   id, page/revision summary, active sync state, and an understandable agent chip
-   state. The local result equals the canonical starting revision.
+1. Choose **File → Save to cloud** and confirm. The workspace panel shows
+   a stable ID, revision and sync state. Compare all pages with the starting
+   revision. The owner has granted no page lease.
 2. Have the agent propose a mixed change set: move and relabel a node, add a
    link, update an annotation, and delete a separate element. The canonical
    revision does not change before human acceptance.
@@ -692,7 +692,7 @@ recorded starting revision; workspace flag on.
    incoherent subset with missing dependencies. The accepted operations create
    one attributable revision; rejected operations do not appear.
 5. Reject the remaining proposal and verify it no longer changes canonical
-   state. The agent chip and live status announcement communicate the result.
+   state. The workspace chip and live status announcement communicate the result.
 6. Refresh both browser and MCP views; hydrate the affected elements through
    bounded workspace reads. Both surfaces agree on revision and accepted state.
 
@@ -766,8 +766,15 @@ controls; enough disposable checkpoints to exercise the documented cap.
 6. Create a deliberate same-field server change while the offline client holds
    a pending edit. Reconnect; the product surfaces recovery/conflict choices
    rather than discarding either side.
-7. Exercise `sync local`, `reload server`, and `detach` using disposable edits.
-   Each action explains which authority wins and matches the resulting state.
+7. Exercise **Sync local copy**, **Reload server** and **Close workspace**
+   using disposable edits. Check which copy remains after each action.
+8. Open the same revision in two profiles. Change independent fields and
+   delay the first profile's save while editing a third field. On sync,
+   both profiles show all three changes. Repeat with overlapping changes.
+   The editor pauses for review and preserves the local work.
+9. Drop one save response, then reconnect. Verify that the retry creates
+   no duplicate revision. Switch documents and confirm a late response
+   cannot replace the new canvas.
 
 **Acceptance:** Restore/fork/delete semantics are clear; offline operations do
 not duplicate or vanish; conflicts and recovery choices are explicit; timeline,
@@ -802,13 +809,59 @@ MCP agent; a node the agent may relabel; no active lease.
    refused when submitted, the message names the operation, the element, and
    the field, and no proposal appears.
 6. Generate an SD-WAN fabric with three regions, three WAN links per branch,
-   and HA branch edges, and hand it off as a new workspace. Select everything,
+   and HA branch edges, then save it to the cloud. Select everything,
    copy, and paste. The sync completes without an error and the workspace
    revision advances by more than one.
 
 **Acceptance:** Every conflict is attributed; supersede is offered only for the
 agent's own earlier writes; identical writes do not conflict; overlong text
 never becomes a proposal; a large change syncs in full.
+
+### UAT-WS-05 — Save and resume a diagram without an agent
+
+**Priority:** P0 for proposal 0016, pending hosted staging
+**Persona:** Diagram author
+**Business outcome:** BO-02
+
+Use two browser profiles, two test accounts and an owner with over 20 diagrams.
+
+1. As a guest, use **Ctrl/Cmd+S** and inspect the downloaded JSON. Repeat
+   on a public shared copy. Neither action uploads a diagram.
+2. Sign in and edit a local draft. Decline the first upload, then confirm it.
+   Edit and save again. Reopen from the second profile with the same account.
+   Compare all pages and verify one ID, no lease and no public link.
+3. Create a blank cloud diagram and save a cloud copy. Check distinct IDs.
+   Search for an older diagram, inspect its preview, rename it, duplicate it,
+   archive it and restore it. Confirm the other account cannot list it.
+4. Open cloud B over local A. Reload, then use **My diagrams → Browser
+   drafts → Restore draft** to recover A. Compare with its original JSON.
+5. Repeat with storage writes blocked, then with an edit during a delayed
+   open. In both cases the original canvas stays open with the latest edit.
+
+**Acceptance:** The owner can locate both versions and recover local work
+without an agent. Attach redacted IDs, revisions and before/after comparisons.
+
+### UAT-WS-06 — Connect an agent and verify a page
+
+**Priority:** P0 for proposal 0016, pending live client checks
+**Persona:** Human-agent workspace owner
+**Business outcome:** BO-04
+
+1. Open **File → Connect an agent…** by keyboard. Check focus, narrow
+   layouts and manual copy when clipboard access fails. Escape returns focus.
+   Local setup offers no verification prompt.
+2. On staging, follow setup with a test account for each supported client.
+   Record the client version, endpoint and consent result. No page lease
+   or public link appears. Do not record tokens or private content.
+3. Sync a cloud diagram and review the prompt. Change the target before
+   copying and verify the owner must review the new target. The prompt
+   identifies the workspace, page and revision without diagram text.
+4. Ask the client to verify. Compare the returned manifest with the editor.
+   Try a stale revision and confirm the client stops. Request a proposal
+   with a fresh target, review it and revoke access in **Connected apps**.
+
+**Acceptance:** Setup and verification leave the document unchanged. Record
+any unsupported client or mismatch separately before claiming compatibility.
 
 ### UAT-MCP-01 — Compact MCP authoring loop with batch edit and render inspection
 
@@ -867,8 +920,9 @@ on.
 1. Through MCP, create a two-page document containing an anchor, manual
    waypoint, annotation, layer settings, captions/emphasis, duration/transition,
    legend, palette, and custom node type.
-2. Hand it into a workspace and open it in the browser. Compare against the MCP
-   representation and final SVG; no document-semantic field is lost.
+2. In **File → My diagrams…**, choose **Open and migrate** and confirm.
+   Compare with the MCP representation and final SVG. All document fields
+   are preserved.
 3. In the browser, edit one element of each major kind and add a page. The agent
    reads the compact manifest/change summary and hydrates only affected
    elements, then accurately explains the changes.
@@ -1206,7 +1260,7 @@ recorded as residual operational risk rather than assumed to work.
    appropriate, and Enter/Space work; canvas shortcuts do not fire through an
    open overlay.
 3. With a screen reader, confirm controls have meaningful names; save failure,
-   agent chip/proposal state, errors, and completed actions are announced without
+   workspace chip/proposal state, errors, and completed actions are announced without
    excessive repetition.
 4. Review proposal preview and Problems indicators. Added/changed/deleted and
    warning states remain understandable without color alone.

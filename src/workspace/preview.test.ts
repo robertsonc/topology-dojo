@@ -42,6 +42,20 @@ function doc(pages: Page[]): TopologyDocument {
 }
 
 describe('computeProposalPreview', () => {
+  it('resolves escaped page and element IDs to the actual geometry (#306)', () => {
+    const frame = page('fabric/1', 'Fabric');
+    const operation: WorkspaceOperation = {
+      type: 'element.add',
+      pageId: frame.id,
+      kind: 'nodes',
+      element: { id: 'core1/eth0%2F**', type: 'ec', x: 10, y: 20 },
+    };
+    expect(operationElementIds(operation)).toEqual(['core1/eth0%2F**']);
+    expect(computeProposalPreview([frame], [operation])[0]?.changes).toEqual([
+      { elementId: 'core1/eth0%2F**', kind: 'nodes', change: 'added' },
+    ]);
+  });
+
   it('returns no entries for a document.patch-only batch', () => {
     const operations: WorkspaceOperation[] = [
       { type: 'document.patch', patch: { set: { title: 'Renamed' } } },

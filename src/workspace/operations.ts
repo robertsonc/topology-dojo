@@ -538,33 +538,40 @@ export function diffDocuments(
 
 function patchTargets(prefix: string, patch: FieldPatch): string[] {
   return [...Object.keys(patch.set ?? {}), ...(patch.unset ?? [])].map(
-    (field) => `${prefix}/${field}`,
+    (field) => `${prefix}/${targetSegment(field)}`,
   );
 }
 
-/** Field-granular targets used for optimistic rebase/conflict detection. */
+/**
+ * Targets are paths. Escape each dynamic segment independently so an ID like
+ * "core1/eth0" cannot match "core1/**" (#306). Only syntax added here may
+ * introduce a wildcard. The stored operation retains its literal IDs.
+ */
 export function operationTargets(operation: WorkspaceOperation): string[] {
   switch (operation.type) {
     case 'document.patch':
       return patchTargets('document/field', operation.patch);
     case 'page.add':
       return [
-        `page/${operation.page.id}/**`,
-        `document/pages/order/${operation.page.id}`,
+        `page/${targetSegment(operation.page.id)}/**`,
+        `document/pages/order/${targetSegment(operation.page.id)}`,
       ];
     case 'page.patch':
-      return patchTargets(`page/${operation.pageId}/field`, operation.patch);
+      return patchTargets(
+        `page/${targetSegment(operation.pageId)}/field`,
+        operation.patch,
+      );
     case 'page.remove':
       return [
-        `page/${operation.pageId}/**`,
-        `document/pages/order/${operation.pageId}`,
+        `page/${targetSegment(operation.pageId)}/**`,
+        `document/pages/order/${targetSegment(operation.pageId)}`,
       ];
     case 'page.reorder':
       return ['document/pages/order/**'];
     case 'element.add':
       return [
-        `page/${operation.pageId}/element/${operation.kind}/${String(operation.element.id)}/**`,
-        `page/${operation.pageId}/collection/${operation.kind}/order/${String(operation.element.id)}`,
+        `page/${targetSegment(operation.pageId)}/element/${targetSegment(operation.kind)}/${targetSegment(String(operation.element.id))}/**`,
+        `page/${targetSegment(operation.pageId)}/collection/${targetSegment(operation.kind)}/order/${targetSegment(String(operation.element.id))}`,
         ...sourceTargets(
           operation.pageId,
           operation.kind,
@@ -574,7 +581,7 @@ export function operationTargets(operation: WorkspaceOperation): string[] {
     case 'element.patch':
       return [
         ...patchTargets(
-          `page/${operation.pageId}/element/${operation.kind}/${operation.elementId}/field`,
+          `page/${targetSegment(operation.pageId)}/element/${targetSegment(operation.kind)}/${targetSegment(operation.elementId)}/field`,
           operation.patch,
         ),
         ...sourceTargets(
@@ -585,11 +592,13 @@ export function operationTargets(operation: WorkspaceOperation): string[] {
       ];
     case 'element.remove':
       return [
-        `page/${operation.pageId}/element/${operation.kind}/${operation.elementId}/**`,
-        `page/${operation.pageId}/collection/${operation.kind}/order/${operation.elementId}`,
+        `page/${targetSegment(operation.pageId)}/element/${targetSegment(operation.kind)}/${targetSegment(operation.elementId)}/**`,
+        `page/${targetSegment(operation.pageId)}/collection/${targetSegment(operation.kind)}/order/${targetSegment(operation.elementId)}`,
       ];
     case 'element.reorder':
-      return [`page/${operation.pageId}/collection/${operation.kind}/order/**`];
+      return [
+        `page/${targetSegment(operation.pageId)}/collection/${targetSegment(operation.kind)}/order/**`,
+      ];
   }
 }
 
@@ -622,7 +631,7 @@ function sourceTargets(
   )
     return [];
   return [
-    `page/${pageId}/source/${kind}/${targetSegment(ref.system)}/${targetSegment(ref.kind)}/${targetSegment(ref.id)}`,
+    `page/${targetSegment(pageId)}/source/${targetSegment(kind)}/${targetSegment(ref.system)}/${targetSegment(ref.kind)}/${targetSegment(ref.id)}`,
   ];
 }
 
@@ -680,7 +689,7 @@ function patchSetValue(
     return null;
   const at = target.lastIndexOf(FIELD_MARKER);
   if (at < 0) return null;
-  const field = target.slice(at + FIELD_MARKER.length);
+  const field = decodeURIComponent(target.slice(at + FIELD_MARKER.length));
   const set = operation.patch.set;
   if (!set || !Object.prototype.hasOwnProperty.call(set, field)) return null;
   return { value: set[field] };
@@ -950,13 +959,13 @@ export function describeOperation(operation: WorkspaceOperation): string {
   switch (operation.type) {
     case 'document.patch':
       return `Document: ${operationTargets(operation)
-        .map((t) => t.split('/').at(-1))
+        .map((t) => decodeURIComponent(t.split('/').at(-1)!))
         .join(', ')}`;
     case 'page.add':
       return `Add page "${operation.page.name}" (${operation.page.id})`;
     case 'page.patch':
       return `Update page ${operation.pageId}: ${operationTargets(operation)
-        .map((t) => t.split('/').at(-1))
+        .map((t) => decodeURIComponent(t.split('/').at(-1)!))
         .join(', ')}`;
     case 'page.remove':
       return `Remove page ${operation.pageId}`;
@@ -968,7 +977,7 @@ export function describeOperation(operation: WorkspaceOperation): string {
       return `Update ${operation.elementId} on ${operation.pageId}: ${operationTargets(
         operation,
       )
-        .map((t) => t.split('/').at(-1))
+        .map((t) => decodeURIComponent(t.split('/').at(-1)!))
         .join(', ')}`;
     case 'element.remove':
       return `Remove ${operation.elementId} from ${operation.pageId}`;

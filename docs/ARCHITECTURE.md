@@ -382,6 +382,28 @@ See
 
 ## Shared workspace protocol
 
+[Proposal 0016](proposals/0016-cloud-diagrams.md) maps one cloud diagram,
+including all its pages, to one owner-scoped workspace. The following
+changes are under review.
+
+- The document coordinator owns content and revisions. Rename is a document
+  edit. A copy gets a fresh ID. The owner directory (`worker/registry.ts`)
+  keeps archive state and an optional first-page sketch of up to 64 node
+  centers and 64 links. Only browser listings include these fields.
+  Archiving changes visibility in My diagrams and preserves access.
+- `src/ui/workspace-panel.ts` guards document switches against pending sync,
+  storage failures and edits that arrive during the switch. Displaced local
+  drafts use separate owner-keyed browser storage (`src/workspace/library.ts`),
+  independent of live autosave, public snapshots and IndexedDB sync recovery.
+- [Client setup](proposals/0016-connect.md) builds instructions locally. A
+  synced target on the matching hosted origin supplies the workspace ID, page
+  ID and revision for verification. OAuth grants and page leases stay separate.
+- After a rebase, `src/workspace/reconcile.ts` carries disjoint edits made in
+  flight onto the authoritative snapshot or pauses for review. Conflict paths
+  escape each ID segment. After a commit leaves the 200-result request cache,
+  `worker/document.ts` checks retained changes for its operation ID before
+  applying it again. See [sync and recovery](proposals/0016-sync.md).
+
 The canonical document is stored as metadata plus one `page:<id>` value per
 page, never one whole-document value. Each accepted batch supplies a
 `baseRevision`, idempotency id and semantic operations. The coordinator rebases
@@ -425,9 +447,9 @@ refused. See
 
 - Custom node types render as static art (no morph-tween) — the flipbook model
   has no tweening by design.
-- Local stdio and pre-handoff remote authoring remain private draft workflows.
-  Once handed off, the canonical workspace survives MCP transport/session
-  turnover; legacy tools are intentionally rejected for that document.
+- Local stdio and legacy remote authoring use private drafts. After the
+  owner migrates a remote draft, the workspace survives MCP session turnover
+  and rejects legacy mutations.
 - The first workspace slice is single-owner. Multi-human presence, visual
   proposal diffs, and IndexedDB offline recovery have since shipped (Packets
   S1, R1, S3 — see `ROADMAP.md`'s "Completed historical milestones").

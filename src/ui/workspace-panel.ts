@@ -1,6 +1,5 @@
 /**
- * Agent Workspace panel (Packet R0 — extracted from `src/main.ts` verbatim,
- * behavior-preserving).
+ * Cloud diagram storage and optional agent collaboration (proposal 0016).
  *
  * The browser already has both the last-synced and edited snapshots, so this
  * compatibility adapter computes semantic operations locally. Only that small
@@ -44,6 +43,12 @@ import {
   WorkspaceRequestError,
   type WorkspaceSocketHandle,
 } from '../workspace/client.js';
+import {
+  captureCanvas,
+  grantPageAfterSync,
+  reconcileCanvas,
+  recoverSentTarget,
+} from '../workspace/reconcile.js';
 import { exceedsCommitLimits, firstCommitBatch } from '../workspace/batch.js';
 import {
   cacheWorkspace,
@@ -66,6 +71,9 @@ import type {
   WorkspaceOperation,
   WorkspacePresence,
 } from '../workspace/model.js';
+import { recentDiagrams, keepDraft, readDraft } from '../workspace/library.js';
+import { openMyDiagrams, diagramTitle } from './my-diagrams.js';
+import type { ConnectAgentTarget } from './connect-agent.js';
 import { serializeDoc } from '../pages/persist.js';
 import { registerOverlay } from './overlay.js';
 import { icon } from './icons.js';
@@ -92,10 +100,12 @@ const WORKSPACE_LINK_KEY = 'topology-dojo:workspace-link';
 /** How many recent revisions the timeline requests (server caps summaries at 50). */
 const TIMELINE_LIMIT = 30;
 interface StoredWorkspaceLink {
+  owner?: string;
   id: string;
   revision: number;
   syncedFingerprint: string;
   pending?: CommitRequest;
+  sentFingerprint?: string;
 }
 export interface ActiveWorkspace {
   id: string;
@@ -121,6 +131,10 @@ export interface ActiveWorkspace {
 export interface WorkspacePanelHost {
   /** The live, mutable document instance (never reassigned by main.ts). */
   getDoc(): TopologyDocument;
+  getOwner(): string;
+  localSlot(): boolean;
+  blank(title: string): TopologyDocument;
+  connect(): void;
   /**
    * Replace the whole document (open / new / adopt a workspace snapshot).
    * `sameDocument`: this is the open workspace document at another revision,
@@ -136,8 +150,8 @@ export interface WorkspacePanelHost {
    * otherwise. Returns [] when the editor emitted nothing.
    */
   takePendingOperations(): WorkspaceOperation[];
-  /** The toolbar's autosave status text node. */
-  savedEl: HTMLElement;
+  persist(next: TopologyDocument): boolean;
+  cloudStatus(saved: boolean): void;
   /** The `#workspaceChip` toolbar button. */
   chip: HTMLButtonElement;
   /** The `#workspaceLabel` span inside the chip. */
@@ -170,12 +184,18 @@ export interface WorkspacePanelState {
 
 /** The call sites `main.ts` still needs into workspace behavior. */
 export interface WorkspacePanelHandle {
+  save(): void;
+  saveAs(): void;
+  newCloud(): void;
+  diagrams(): void;
+  target(): ConnectAgentTarget | null;
   /** Confirms/tears down an active workspace before New/Open replace `doc`. */
   closeForDocumentReplacement(): boolean;
   /** The autosave hook — schedules a debounced sync of local edits. */
   notifyDocChanged(): void;
   /** Reveals the toolbar chip and reconnects once sign-in is confirmed. */
   enable(): void;
+  resumeLocal(): void;
   /** Best-effort recovery write on `beforeunload`. */
   flushBeforeUnload(): void;
   /** The browser navigated to a different page — report it as presence. */
@@ -205,26 +225,29 @@ export interface WorkspaceChipState {
 
 /** Pure: the toolbar chip's visual state for a given workspace (or none).
  * The label surfaces what needs attention as explicit text (issue #212), the
- * dot color only reinforces it: conflict wins, then pending proposals, then
- * offline-with-queued-ops; quiet workspaces keep the plain `agent · rN`. */
+ * dot color reinforces it. Offline status includes queued edits, while a
+ * connected workspace shows conflict, sync, proposal or revision state. */
 export function computeWorkspaceChipState(
   workspace: ActiveWorkspace | null,
   online = true,
 ): WorkspaceChipState {
   const title = workspace
     ? `${workspace.id} · ${workspace.status}`
-    : 'Hand this local document to an agent workspace';
+    : 'Workspace · Save to cloud or open My diagrams';
   const on = Boolean(workspace);
   const conflict = Boolean(workspace?.error);
-  let label = 'agent · local';
+  let label = 'Local only';
   if (workspace) {
     const state = computeWorkspacePanelState(workspace, online);
-    if (state.conflict) label = 'agent · conflict';
+    if (state.offline)
+      label = state.pendingOps
+        ? 'Offline · ' + state.pendingOps + ' pending'
+        : 'Offline';
+    else if (state.conflict) label = 'Cloud · needs review';
+    else if (workspace.syncing || workspace.pending) label = 'Saving…';
     else if (state.pendingProposals > 0)
-      label = `agent · ${state.pendingProposals} proposal${state.pendingProposals === 1 ? '' : 's'}`;
-    else if (state.offline && state.pendingOps > 0)
-      label = `agent · offline · ${state.pendingOps} pending`;
-    else label = `agent · r${workspace.revision}`;
+      label = `Cloud · ${state.pendingProposals} proposal${state.pendingProposals === 1 ? '' : 's'}`;
+    else label = `Cloud · r${workspace.revision}`;
   }
   return { on, conflict, label, title };
 }
@@ -289,10 +312,10 @@ export function renderWorkspaceDisabledHtml(): string {
 export function renderWorkspaceChoicesHtml(
   choices: WorkspaceListItem[],
 ): string {
-  const choicesHtml = choices.length
+  const choicesHtml = choices.some((item) => !item.archived)
     ? `<h4 class="section-label">Existing workspaces</h4>` +
-      choices
-        .slice(0, 20)
+      recentDiagrams(choices)
+        .slice(0, 5)
         .map(
           (item) =>
             `<div class="card"><div class="ws-row"><span class="ws-v">${esc(item.title)}</span>` +
@@ -302,10 +325,10 @@ export function renderWorkspaceChoicesHtml(
         .join('')
     : '';
   return (
-    `<div class="hint">Hand this document to the canonical workspace so the browser and your agent share revisions—not copies.</div>` +
+    `<div class="hint">A workspace saves this diagram and its history to your account. Open it on another device or keep working here. No agent or public link required.</div>` +
     `<div class="card"><div class="ws-row"><span class="ws-k">Default</span><span class="ws-v ws-policy">Suggest only</span></div>` +
-    `<div class="hint">Agent edits arrive as reviewable proposals. Browser synchronization does not consume model tokens.</div>` +
-    `<div class="ws-actions"><button class="btn btn-sm btn-primary" id="wsHandoff">Hand off current document</button><button class="btn btn-sm" id="wsRefreshList">Refresh list</button></div></div>` +
+    `<div class="hint">Connected agents can read cloud diagrams and suggest changes. Only a page lease allows direct edits.</div>` +
+    `<div class="ws-actions"><button class="btn btn-sm btn-primary" id="wsHandoff">Save to cloud</button><button class="btn btn-sm" id="wsRefreshList">Refresh list</button></div></div>` +
     choicesHtml
   );
 }
@@ -808,6 +831,8 @@ export function mountWorkspacePanel(
 ): WorkspacePanelHandle {
   let activeWorkspace: ActiveWorkspace | null = null;
   let workspaceAuthenticated = false;
+  let switching = false;
+  let restoringLink = false;
   let workspacePanel: HTMLElement | null = null;
   let workspaceChoices: WorkspaceListItem[] = [];
   // Set from the empty-state `listWorkspaces()` call in refreshWorkspaceChoices;
@@ -1068,8 +1093,17 @@ export function mountWorkspacePanel(
   }
 
   function closeWorkspaceForDocumentReplacement(): boolean {
+    if (switching || restoringLink) {
+      alert('Wait for the workspace operation to finish.');
+      return false;
+    }
     const workspace = activeWorkspace;
-    if (!workspace) return true;
+    if (!workspace) {
+      // Explicitly replacing a shared copy must not attach the new document
+      // to a workspace parked before the public link opened.
+      if (!host.localSlot()) localStorage.removeItem(WORKSPACE_LINK_KEY);
+      return true;
+    }
     const unsynced = workspaceHasLocalChanges(workspace) || workspace.pending;
     if (
       !confirm(
@@ -1104,7 +1138,8 @@ export function mountWorkspacePanel(
       const raw = localStorage.getItem(WORKSPACE_LINK_KEY);
       if (!raw) return null;
       const parsed = JSON.parse(raw) as Partial<StoredWorkspaceLink>;
-      return typeof parsed.id === 'string' &&
+      return (!parsed.owner || parsed.owner === host.getOwner()) &&
+        typeof parsed.id === 'string' &&
         typeof parsed.revision === 'number' &&
         typeof parsed.syncedFingerprint === 'string'
         ? (parsed as StoredWorkspaceLink)
@@ -1114,20 +1149,28 @@ export function mountWorkspacePanel(
     }
   }
 
-  function writeWorkspaceLink(pending?: CommitRequest): void {
-    const workspace = activeWorkspace;
-    if (!workspace) return;
+  function writeWorkspaceLink(
+    pending?: CommitRequest,
+    workspace = activeWorkspace,
+  ): boolean {
+    if (!workspace || !host.localSlot()) return false;
     const value: StoredWorkspaceLink = {
+      owner: host.getOwner(),
       id: workspace.id,
       revision: workspace.revision,
       syncedFingerprint: workspaceFingerprint(workspace.lastSynced),
       ...(pending ? { pending } : {}),
+      ...(pending && workspace.pendingTarget
+        ? { sentFingerprint: workspaceFingerprint(workspace.pendingTarget) }
+        : {}),
     };
     try {
       localStorage.setItem(WORKSPACE_LINK_KEY, JSON.stringify(value));
+      return true;
     } catch {
       workspace.error =
         'Could not save workspace recovery state in this browser. Export JSON before closing.';
+      return false;
     }
   }
 
@@ -1268,21 +1311,31 @@ export function mountWorkspacePanel(
     host.chip.classList.toggle('conflict', state.conflict);
     host.chipLabel.textContent = state.label;
     host.chip.title = state.title;
+    host.chip.setAttribute('aria-label', 'Workspace · ' + state.label);
     emitPanelState();
   }
 
   function scheduleWorkspaceSync(): void {
     const workspace = activeWorkspace;
-    if (!workspace || workspace.paused || !workspaceAuthenticated) return;
+    if (
+      !host.localSlot() ||
+      !workspace ||
+      workspace.paused ||
+      !workspaceAuthenticated
+    )
+      return;
+    if (workspaceHasLocalChanges(workspace)) host.cloudStatus(false);
     clearTimeout(workspaceSaveTimer);
     workspaceSaveTimer = setTimeout(() => void syncWorkspace(), 300);
   }
 
   async function syncWorkspace(force = false): Promise<boolean> {
     const workspace = activeWorkspace;
-    if (!workspace || workspace.paused) return false;
+    if (!host.localSlot() || !workspace || workspace.paused) return false;
     if (workspace.syncing) return false;
 
+    // A replay may return an old success even after the server has moved on.
+    const replay = Boolean(workspace.pending);
     let request = workspace.pending;
     let target = workspace.pendingTarget;
     if (force) {
@@ -1303,6 +1356,7 @@ export function mountWorkspacePanel(
       target = structuredClone(host.getDoc());
       let operations = chooseCommitOperations(workspace.lastSynced, target);
       if (!operations.length) {
+        host.cloudStatus(true);
         workspace.status = 'synced';
         workspace.error = null;
         updateWorkspaceChip();
@@ -1327,6 +1381,15 @@ export function mountWorkspacePanel(
       workspace.pendingTarget = target;
     }
 
+    if (!target) {
+      workspace.paused = true;
+      workspace.status = 'local recovery paused';
+      workspace.error =
+        'Cannot verify the pending save against this browser copy. Download JSON before reloading the server or choosing Sync local copy.';
+      updateWorkspaceChip();
+      renderWorkspacePanel();
+      return false;
+    }
     workspace.syncing = true;
     workspace.status = `syncing ${request.operations.length} change${request.operations.length === 1 ? '' : 's'}…`;
     workspace.error = null;
@@ -1338,17 +1401,42 @@ export function mountWorkspacePanel(
     renderWorkspacePanel();
     try {
       const result = await commitWorkspaceOperations(workspace.id, request);
+      if (activeWorkspace !== workspace || workspace.pending !== request)
+        return false;
       if (!result.ok) {
         workspace.status = 'needs review';
         workspace.error = result.message;
-        workspace.revision = result.revision;
+        // Keep the base revision paired with the actual confirmed snapshot.
         workspace.paused = true;
         writeWorkspaceLink(request);
         cacheActiveWorkspace(request);
         return false;
       }
-      workspace.revision = result.revision;
-      workspace.lastSynced = target ?? structuredClone(host.getDoc());
+      // A rebased result is an acknowledgement, not the merged document
+      // (#304). Keep the pending id and original baseline until the fetch and
+      // reconciliation succeed, so network failures retry the same request.
+      let revision = result.revision;
+      if (result.rebased || replay) {
+        const snapshot = await getWorkspace(workspace.id);
+        if (activeWorkspace !== workspace || workspace.pending !== request)
+          return false;
+        const next =
+          snapshot.id === workspace.id && snapshot.revision >= result.revision
+            ? reconcileCanvas(target, host.getDoc(), snapshot.document)
+            : null;
+        if (!next) {
+          workspace.status = 'needs review';
+          workspace.error =
+            'Could not safely merge newer browser edits. Download JSON to keep a copy before reloading the server.';
+          workspace.paused = true;
+          return false;
+        }
+        host.loadDoc(next, false, true);
+        target = snapshot.document;
+        revision = snapshot.revision;
+      }
+      workspace.revision = revision;
+      workspace.lastSynced = target;
       workspace.pending = null;
       workspace.pendingTarget = null;
       workspace.status = result.rebased ? 'synced · rebased' : 'synced';
@@ -1356,10 +1444,18 @@ export function mountWorkspacePanel(
       syncRefusals = 0;
       writeWorkspaceLink();
       cacheActiveWorkspace();
-      host.savedEl.textContent = '✓ synced';
-      if (workspaceHasLocalChanges(workspace)) scheduleWorkspaceSync();
+      if (workspaceHasLocalChanges(workspace)) {
+        workspace.status = 'changes pending';
+        host.cloudStatus(false);
+        scheduleWorkspaceSync();
+        // Callers such as Close must wait for the remaining edits too.
+        return false;
+      }
+      host.cloudStatus(true);
       return true;
     } catch (error) {
+      if (activeWorkspace !== workspace || workspace.pending !== request)
+        return false;
       workspace.error = error instanceof Error ? error.message : String(error);
       writeWorkspaceLink(request);
       cacheActiveWorkspace(request);
@@ -1399,7 +1495,13 @@ export function mountWorkspacePanel(
     sameDocument = true,
   ): void {
     const workspace = activeWorkspace;
-    if (!workspace) return;
+    if (
+      !host.localSlot() ||
+      !workspace ||
+      snapshot.id !== workspace.id ||
+      snapshot.revision < workspace.revision
+    )
+      return;
     workspace.revision = snapshot.revision;
     workspace.lastSynced = structuredClone(snapshot.document);
     workspace.pending = null;
@@ -1408,6 +1510,7 @@ export function mountWorkspacePanel(
     workspace.status = status;
     workspace.error = null;
     host.loadDoc(snapshot.document, false, sameDocument);
+    host.cloudStatus(true);
     writeWorkspaceLink();
     cacheActiveWorkspace();
     updateWorkspaceChip();
@@ -1415,7 +1518,7 @@ export function mountWorkspacePanel(
 
   async function refreshWorkspaceState(autoPull = true): Promise<void> {
     const workspace = activeWorkspace;
-    if (!workspace) return;
+    if (!workspace || !host.localSlot()) return;
     try {
       const [manifest, proposals, checkpoints] = await Promise.all([
         getWorkspaceManifest(workspace.id),
@@ -1437,6 +1540,12 @@ export function mountWorkspacePanel(
       } catch {
         // A timeline fetch failure is non-fatal — leave the last-known log.
       }
+      if (
+        activeWorkspace !== workspace ||
+        workspace.syncing ||
+        !host.localSlot()
+      )
+        return;
       const action = decideCanvasRefresh({
         pullCanvas: autoPull,
         serverRevision: manifest.revision,
@@ -1446,10 +1555,17 @@ export function mountWorkspacePanel(
         paused: workspace.paused,
       });
       if (action === 'adopt') {
-        adoptWorkspaceSnapshot(
-          await getWorkspace(workspace.id),
-          'synced · agent update received',
-        );
+        const snapshot = await getWorkspace(workspace.id);
+        if (
+          activeWorkspace !== workspace ||
+          workspace.syncing ||
+          workspace.pending ||
+          workspace.paused ||
+          workspaceHasLocalChanges(workspace) ||
+          snapshot.revision <= workspace.revision
+        )
+          return;
+        adoptWorkspaceSnapshot(snapshot, 'synced · agent update received');
       } else if (action === 'rebase') {
         await syncWorkspace(); // coordinator rebases disjoint work or reports conflict
       }
@@ -1460,13 +1576,74 @@ export function mountWorkspacePanel(
     renderWorkspacePanel();
   }
 
-  async function handOffCurrentDocument(): Promise<void> {
-    if (!workspaceAuthenticated) return;
-    const chip = host.chip;
-    chip.disabled = true;
+  function target(): ConnectAgentTarget | null {
+    const w = activeWorkspace;
+    if (
+      !w ||
+      restoringLink ||
+      switching ||
+      !isOnline() ||
+      !host.localSlot() ||
+      w.paused ||
+      w.pending ||
+      w.syncing ||
+      w.error ||
+      workspaceHasLocalChanges(w)
+    )
+      return null;
+    return {
+      workspaceId: w.id,
+      pageId: host.getCurrentPageId(),
+      revision: w.revision,
+    };
+  }
+
+  function reportFailure(error: unknown) {
+    alert(error instanceof Error ? error.message : String(error));
+  }
+
+  // The old canvas remains in place until the destination has loaded. If
+  // another edit wins the race, leave the destination in My diagrams.
+  async function switchDiagram(
+    load: () => Promise<Awaited<ReturnType<typeof getWorkspace>>>,
+    mode: 'promote' | 'replace',
+  ): Promise<boolean> {
+    if (switching || restoringLink)
+      throw new Error('Wait for the workspace operation to finish.');
+    if (!workspaceAuthenticated || !host.localSlot())
+      throw new Error('Return to your own document first.');
+    switching = true;
+    host.chip.disabled = true;
     try {
-      const snapshot = await createWorkspace(structuredClone(host.getDoc()));
-      activeWorkspace = {
+      const previous = activeWorkspace;
+      if (
+        previous &&
+        (previous.syncing ||
+          previous.paused ||
+          previous.pending ||
+          workspaceHasLocalChanges(previous))
+      ) {
+        if (!(await syncWorkspace()) || activeWorkspace !== previous)
+          throw new Error(
+            'Finish syncing the current workspace before switching. Your diagram is still open.',
+          );
+      }
+      const before = serializeDoc(host.getDoc());
+      if (!previous && mode === 'replace') preserveLocal();
+      host.chipLabel.textContent = mode === 'promote' ? 'Saving…' : 'Opening…';
+      const snapshot = await load();
+      if (
+        previous !== activeWorkspace ||
+        !host.localSlot() ||
+        before !== serializeDoc(host.getDoc()) ||
+        previous?.pending ||
+        previous?.syncing
+      ) {
+        throw new Error(
+          'The canvas changed while loading. It is still open. Check My diagrams for the cloud copy.',
+        );
+      }
+      const next: ActiveWorkspace = {
         id: snapshot.id,
         revision: snapshot.revision,
         lastSynced: structuredClone(snapshot.document),
@@ -1479,22 +1656,135 @@ export function mountWorkspacePanel(
         pendingTarget: null,
         syncing: false,
         paused: false,
-        status: 'handed off · suggest only',
+        status: 'synced',
         error: null,
       };
-      writeWorkspaceLink();
-      cacheActiveWorkspace();
+      // Install the pointer and autosave together before changing the canvas.
+      // On quota failure, roll back the pointer while the old canvas is intact.
+      const oldLink = localStorage.getItem(WORKSPACE_LINK_KEY);
+      if (!writeWorkspaceLink(undefined, next))
+        throw new Error(
+          'Cannot store the workspace link. Your diagram is still open. Check My diagrams for the cloud copy.',
+        );
+      if (
+        !host.persist(mode === 'promote' ? host.getDoc() : snapshot.document)
+      ) {
+        if (oldLink === null) localStorage.removeItem(WORKSPACE_LINK_KEY);
+        else localStorage.setItem(WORKSPACE_LINK_KEY, oldLink);
+        throw new Error(
+          'Cannot save this diagram in browser storage. Your current diagram is still open.',
+        );
+      }
+      clearTimeout(workspaceSaveTimer);
+      closeWorkspaceSocket();
+      resetProposalPreviews();
+      syncRefusals = 0;
+      activeWorkspace = next;
+      if (mode === 'promote') {
+        cacheActiveWorkspace();
+        if (workspaceHasLocalChanges(activeWorkspace)) scheduleWorkspaceSync();
+        else host.cloudStatus(true);
+      } else adoptWorkspaceSnapshot(snapshot, 'synced', false);
       updateWorkspaceChip();
       connectWorkspaceSocket();
-      await refreshWorkspaceState(false);
-    } catch (error) {
-      alert(
-        error instanceof Error ? error.message : 'Workspace handoff failed.',
-      );
+      void refreshWorkspaceState(false);
+      return true;
     } finally {
-      chip.disabled = false;
+      switching = false;
+      host.chip.disabled = false;
+      updateWorkspaceChip();
       renderWorkspacePanel();
     }
+  }
+
+  function preserveLocal() {
+    try {
+      keepDraft(localStorage, host.getOwner(), host.getDoc());
+    } catch {
+      throw new Error(
+        'Could not protect this browser draft. Download JSON and free browser storage before switching.',
+      );
+    }
+  }
+
+  async function create(mode: 'new' | 'copy' | 'promote') {
+    if (switching || !host.localSlot()) return;
+    try {
+      const title =
+        mode === 'promote'
+          ? host.getDoc().title
+          : diagramTitle(
+              mode === 'new' ? 'New cloud diagram' : 'Save a cloud copy as',
+              mode === 'new' ? 'Untitled' : host.getDoc().title + ' copy',
+            );
+      if (title === null) return;
+      await switchDiagram(
+        () =>
+          createWorkspace(
+            mode === 'new'
+              ? host.blank(title)
+              : { ...structuredClone(host.getDoc()), title },
+          ),
+        mode === 'promote' ? 'promote' : 'replace',
+      );
+    } catch (error) {
+      reportFailure(error);
+    }
+  }
+
+  function save() {
+    if (activeWorkspace) {
+      if (activeWorkspace.paused) {
+        openToConflict();
+        return;
+      }
+      void syncWorkspace(true).then((ok) => {
+        if (ok) void refreshWorkspaceState(true);
+        else if (activeWorkspace?.error) openToConflict();
+      });
+    } else if (
+      confirm(
+        'Save this diagram to your cloud workspace? Connected agents can read it and suggest changes. No public link or edit lease will be created.',
+      )
+    )
+      void create('promote');
+  }
+
+  function diagrams() {
+    if (!host.localSlot()) {
+      alert('Return to your own document before opening My diagrams.');
+      return;
+    }
+    closeWorkspacePanel();
+    openMyDiagrams({
+      owner: host.getOwner(),
+      current: () => activeWorkspace?.id,
+      open: openExistingWorkspace,
+      newCloud: () => void create('new'),
+      recover: (key) => {
+        if (switching || restoringLink || !host.localSlot())
+          throw new Error('Wait for the current operation to finish.');
+        const draft = readDraft(localStorage, key);
+        const w = activeWorkspace;
+        if (
+          w &&
+          (w.pending || w.syncing || w.paused || workspaceHasLocalChanges(w))
+        )
+          throw new Error('Sync your changes before restoring a local draft.');
+        if (!w) preserveLocal();
+        if (!host.persist(draft))
+          throw new Error(
+            'Cannot restore this diagram in browser storage. Your current diagram is still open.',
+          );
+        localStorage.removeItem(WORKSPACE_LINK_KEY);
+        clearTimeout(workspaceSaveTimer);
+        closeWorkspaceSocket();
+        resetProposalPreviews();
+        activeWorkspace = null;
+        host.loadDoc(draft, false, false);
+        updateWorkspaceChip();
+      },
+    });
   }
 
   async function refreshWorkspaceChoices(): Promise<void> {
@@ -1509,39 +1799,30 @@ export function mountWorkspacePanel(
     renderWorkspacePanel();
   }
 
-  async function openExistingWorkspace(id: string): Promise<void> {
+  async function openExistingWorkspace(
+    item: WorkspaceListItem,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
     if (
+      !item.migrated &&
       !confirm(
-        'Open this canonical workspace? Your current local document remains in browser autosave but will leave the canvas.',
+        'Convert this legacy draft to a cloud workspace? Future edits will use the workspace.',
       )
     )
-      return;
-    const snapshot = await getWorkspace(id);
-    activeWorkspace = {
-      id,
-      revision: snapshot.revision,
-      lastSynced: structuredClone(snapshot.document),
-      manifest: null,
-      proposals: [],
-      checkpoints: [],
-      timeline: null,
-      presence: [],
-      pending: null,
-      pendingTarget: null,
-      syncing: false,
-      paused: false,
-      status: 'opened · suggest only',
-      error: null,
-    };
-    // Opening a workspace replaces whatever was on the canvas.
-    adoptWorkspaceSnapshot(snapshot, 'opened · synced', false);
-    connectWorkspaceSocket();
-    await refreshWorkspaceState(false);
+      return false;
+    return switchDiagram(async () => {
+      signal?.throwIfAborted();
+      const snapshot = await getWorkspace(item.id, signal);
+      signal?.throwIfAborted();
+      if (snapshot.id !== item.id)
+        throw new Error('Unexpected workspace response.');
+      return snapshot;
+    }, 'replace');
   }
 
   async function restoreWorkspace(): Promise<void> {
     const saved = readWorkspaceLink();
-    if (!saved) return;
+    if (!saved || !host.localSlot()) return;
 
     // Packet S3: reconstruct the workspace from the IndexedDB cache *first*, so
     // the chip/panel and the confirmed baseline (lastSynced + revision) come up
@@ -1552,8 +1833,23 @@ export function mountWorkspacePanel(
     // authoritative for the heavy pending batch; the localStorage link remains
     // the lightweight pointer (which id to reopen) and a pending fallback.
     const cached = await readCachedWorkspace(saved.id);
+    if (
+      !host.localSlot() ||
+      activeWorkspace ||
+      readWorkspaceLink()?.id !== saved.id
+    )
+      return;
+    const pending = saved.pending ?? cached?.pending ?? null;
+    const sent =
+      pending && cached
+        ? recoverSentTarget(cached.document, cached.revision, pending)
+        : null;
+    const pendingTarget =
+      sent ??
+      (pending && saved.sentFingerprint === workspaceFingerprint(host.getDoc())
+        ? structuredClone(host.getDoc())
+        : null);
     if (cached) {
-      const pending = cached.pending ?? saved.pending ?? null;
       activeWorkspace = {
         id: saved.id,
         revision: cached.revision,
@@ -1564,7 +1860,7 @@ export function mountWorkspacePanel(
         timeline: null,
         presence: [],
         pending,
-        pendingTarget: pending ? structuredClone(host.getDoc()) : null,
+        pendingTarget,
         syncing: false,
         paused: false,
         status: isOnline() ? 'reconnecting…' : 'offline · cached',
@@ -1575,7 +1871,17 @@ export function mountWorkspacePanel(
     }
 
     try {
+      const restoring = activeWorkspace;
       const snapshot = await getWorkspace(saved.id);
+      if (
+        !host.localSlot() ||
+        snapshot.id !== saved.id ||
+        activeWorkspace !== restoring ||
+        readWorkspaceLink()?.id !== saved.id ||
+        restoring?.syncing ||
+        (restoring && restoring.revision !== cached?.revision)
+      )
+        return;
       // No cache (feature absent / first run on this browser) — reconstruct from
       // the server exactly as before, preserving the original recovery behavior.
       if (!activeWorkspace) {
@@ -1588,8 +1894,12 @@ export function mountWorkspacePanel(
           checkpoints: [],
           timeline: null,
           presence: [],
-          pending: saved.pending ?? null,
-          pendingTarget: saved.pending ? structuredClone(host.getDoc()) : null,
+          pending,
+          pendingTarget:
+            pendingTarget ??
+            (pending
+              ? recoverSentTarget(snapshot.document, snapshot.revision, pending)
+              : null),
           syncing: false,
           paused: false,
           status: 'reconnecting…',
@@ -1601,12 +1911,11 @@ export function mountWorkspacePanel(
       // the coordinator). A stale cached baseRevision rebases or reports a
       // conflict through the existing commit path; no new conflict path here.
       if (activeWorkspace.pending) {
-        const ok = await syncWorkspace();
-        if (ok)
-          adoptWorkspaceSnapshot(
-            await getWorkspace(saved.id),
-            'recovered · synced',
-          );
+        // syncWorkspace fetches and reconciles replays itself. A second
+        // unconditional adoption here would discard edits made in flight.
+        const recovering = activeWorkspace;
+        await syncWorkspace();
+        if (activeWorkspace !== recovering) return;
       } else if (
         workspaceFingerprint(host.getDoc()) === saved.syncedFingerprint
       ) {
@@ -1623,6 +1932,7 @@ export function mountWorkspacePanel(
       // Offline (server unreachable). When we have a cached workspace, keep it
       // live and wait for reconnect (the online listener + retry timer replay
       // any pending batch); otherwise fall back to today's give-up behavior.
+      if (readWorkspaceLink()?.id !== saved.id) return;
       if (activeWorkspace && cached) {
         activeWorkspace.status = 'offline · cached';
         renderWorkspacePanel();
@@ -1651,6 +1961,11 @@ export function mountWorkspacePanel(
     const body = workspacePanel.querySelector<HTMLElement>('#wsBody');
     if (!body) return;
     if (!workspace) {
+      if (!host.localSlot()) {
+        body.innerHTML =
+          '<p class="hint">This shared copy is separate from your diagrams. Return to your document or keep the copy before saving to the cloud.</p>';
+        return;
+      }
       if (workspaceDisabled) {
         body.innerHTML = renderWorkspaceDisabledHtml();
         body
@@ -1661,13 +1976,17 @@ export function mountWorkspacePanel(
       body.innerHTML = renderWorkspaceChoicesHtml(workspaceChoices);
       body
         .querySelector('#wsHandoff')
-        ?.addEventListener('click', () => void handOffCurrentDocument());
+        ?.addEventListener('click', () => void create('promote'));
       body
         .querySelector('#wsRefreshList')
         ?.addEventListener('click', () => void refreshWorkspaceChoices());
       body.querySelectorAll<HTMLButtonElement>('.ws-open').forEach((button) => {
         button.addEventListener('click', () => {
-          void openExistingWorkspace(button.dataset.wid!).catch((error) =>
+          const item = workspaceChoices.find(
+            (choice) => choice.id === button.dataset.wid,
+          );
+          if (!item) return;
+          void openExistingWorkspace(item).catch((error) =>
             alert(
               error instanceof Error
                 ? error.message
@@ -1698,23 +2017,75 @@ export function mountWorkspacePanel(
       workspace.pendingTarget = null;
       void syncWorkspace(true).then(() => refreshWorkspaceState(true));
     });
-    body.querySelector('#wsReload')?.addEventListener('click', () => {
+    // The panel can re-render or the owner can open another diagram while
+    // an action is in flight. Never apply the old response to a new session.
+    const isCurrent = () =>
+      activeWorkspace === workspace &&
+      host.localSlot() &&
+      !switching &&
+      !restoringLink;
+    const syncBeforeAction = async () =>
+      isCurrent() &&
+      (await syncWorkspace()) &&
+      isCurrent() &&
+      !workspace.pending &&
+      !workspaceHasLocalChanges(workspace);
+    const actionFailure = (error: unknown) => {
+      if (!isCurrent()) return;
+      workspace.error = error instanceof Error ? error.message : String(error);
+      updateWorkspaceChip();
+      renderWorkspacePanel();
+    };
+    // If edits appeared during an accepted proposal or a checkpoint restore,
+    // let the normal conflict-aware sync path reconcile the newer server head.
+    const loadActionResult = async (
+      unchanged: () => boolean,
+      revision: number,
+      status: string,
+    ) => {
+      if (!isCurrent()) return;
+      const snapshot = await getWorkspace(workspace.id);
+      if (!isCurrent()) return;
       if (
-        workspaceHasLocalChanges(workspace) &&
+        unchanged() &&
+        snapshot.revision >= revision &&
+        !workspace.syncing &&
+        !workspace.paused
+      ) {
+        adoptWorkspaceSnapshot(snapshot, status);
+        await refreshWorkspaceState(false);
+      } else await refreshWorkspaceState(true);
+    };
+    body.querySelector('#wsReload')?.addEventListener('click', () => {
+      if (!isCurrent()) return;
+      if (
+        (workspaceHasLocalChanges(workspace) || workspace.pending) &&
         !confirm(
           'Discard this browser’s unsynced edits and reload the canonical workspace?',
         )
       )
         return;
-      void getWorkspace(workspace.id).then((snapshot) => {
-        adoptWorkspaceSnapshot(snapshot, 'reloaded · synced');
-        void refreshWorkspaceState(false);
-      });
+      const unchanged = captureCanvas(workspace, isCurrent, () =>
+        host.getDoc(),
+      );
+      void getWorkspace(workspace.id)
+        .then((snapshot) => {
+          if (!unchanged()) return;
+          adoptWorkspaceSnapshot(snapshot, 'reloaded · synced');
+          void refreshWorkspaceState(false);
+        })
+        .catch(actionFailure);
     });
     body.querySelector('#wsDetach')?.addEventListener('click', () => {
       void (async () => {
-        if (workspaceHasLocalChanges(workspace) && !(await syncWorkspace()))
+        if (!isCurrent() || workspace.syncing) return;
+        if (
+          (workspace.pending || workspaceHasLocalChanges(workspace)) &&
+          !(await syncBeforeAction())
+        )
           return;
+        if (!isCurrent()) return;
+        clearTimeout(workspaceSaveTimer);
         closeWorkspaceSocket();
         void clearCachedWorkspace(workspace.id);
         activeWorkspace = null;
@@ -1727,15 +2098,15 @@ export function mountWorkspacePanel(
       })();
     });
     body.querySelector('#wsLease')?.addEventListener('click', () => {
-      void (async () => {
-        if (!(await syncWorkspace())) return;
-        await grantWorkspaceLease(workspace.id, host.getCurrentPageId(), 600);
-        await refreshWorkspaceState(false);
-      })().catch((error) => {
-        workspace.error =
-          error instanceof Error ? error.message : String(error);
-        renderWorkspacePanel();
-      });
+      void grantPageAfterSync(
+        () => (isCurrent() ? host.getCurrentPageId() : null),
+        syncBeforeAction,
+        (pageId) => grantWorkspaceLease(workspace.id, pageId, 600),
+      )
+        .then((granted) => {
+          if (granted && isCurrent()) return refreshWorkspaceState(false);
+        })
+        .catch(actionFailure);
     });
     body.querySelector('#wsRevoke')?.addEventListener('click', () => {
       void revokeWorkspaceLease(workspace.id)
@@ -1752,8 +2123,10 @@ export function mountWorkspacePanel(
       supersede?: boolean,
     ): void => {
       void (async () => {
-        if (workspaceHasLocalChanges(workspace) && !(await syncWorkspace()))
-          return;
+        if (!(await syncBeforeAction()) || !isCurrent()) return;
+        const unchanged = captureCanvas(workspace, isCurrent, () =>
+          host.getDoc(),
+        );
         const result = await acceptWorkspaceProposal(
           workspace.id,
           proposalId,
@@ -1761,6 +2134,7 @@ export function mountWorkspacePanel(
           selectedOperationIndices,
           supersede,
         );
+        if (!isCurrent()) return;
         if (!result.ok) {
           workspace.error = result.message;
           workspace.status =
@@ -1772,18 +2146,14 @@ export function mountWorkspacePanel(
         }
         previewOpen.delete(proposalId);
         previewState.delete(proposalId);
-        adoptWorkspaceSnapshot(
-          await getWorkspace(workspace.id),
+        await loadActionResult(
+          unchanged,
+          result.revision,
           selectedOperationIndices
             ? 'proposal partially accepted · synced'
             : 'proposal accepted · synced',
         );
-        await refreshWorkspaceState(false);
-      })().catch((error) => {
-        workspace.error =
-          error instanceof Error ? error.message : String(error);
-        renderWorkspacePanel();
-      });
+      })().catch(actionFailure);
     };
 
     body.querySelectorAll<HTMLButtonElement>('.ws-accept').forEach((button) => {
@@ -1894,25 +2264,28 @@ export function mountWorkspacePanel(
           )
             return;
           void (async () => {
-            if (workspaceHasLocalChanges(workspace) && !(await syncWorkspace()))
-              return;
+            if (!(await syncBeforeAction()) || !isCurrent()) return;
+            const unchanged = captureCanvas(workspace, isCurrent, () =>
+              host.getDoc(),
+            );
             const result = await restoreWorkspaceCheckpoint(
               workspace.id,
               checkpointId,
               operationId('ui_restore'),
             );
+            if (!isCurrent()) return;
             if (!result.ok) {
               workspace.error = result.message;
               workspace.status = 'restore conflict';
               renderWorkspacePanel();
               return;
             }
-            adoptWorkspaceSnapshot(
-              await getWorkspace(workspace.id),
+            await loadActionResult(
+              unchanged,
+              result.revision,
               'checkpoint restored · synced',
             );
-            await refreshWorkspaceState(false);
-          })().catch(checkpointFailure);
+          })().catch(actionFailure);
         });
       });
     body
@@ -1954,11 +2327,21 @@ export function mountWorkspacePanel(
     workspacePanel = document.createElement('div');
     workspacePanel.className = 'workspace-panel';
     workspacePanel.setAttribute('role', 'dialog');
-    workspacePanel.setAttribute('aria-label', 'Agent Workspace');
+    workspacePanel.setAttribute('aria-label', 'Workspace');
     workspacePanel.innerHTML =
-      `<div class="panel-head"><h3 class="panel-title">Agent Workspace</h3><button class="icon-btn" id="wsClose" title="Close" aria-label="Close">${icon('x')}</button></div>` +
+      `<div class="panel-head"><h3 class="panel-title">Workspace</h3><button class="icon-btn" id="wsClose" title="Close" aria-label="Close">${icon('x')}</button></div>` +
+      `<div class="ws-actions ws-navigation"><button class="btn" id="wsLibrary">My diagrams</button><button class="btn" id="wsConnect">Connect an agent…</button></div>` +
       `<div id="wsBody" class="ws-body scroll-slim"></div>`;
     document.body.appendChild(workspacePanel);
+    workspacePanel
+      .querySelector('#wsLibrary')
+      ?.addEventListener('click', diagrams);
+    workspacePanel
+      .querySelector('#wsConnect')
+      ?.addEventListener('click', () => {
+        closeWorkspacePanel();
+        host.connect();
+      });
     workspacePanel
       .querySelector('#wsClose')
       ?.addEventListener('click', () => closeWorkspacePanel());
@@ -1970,7 +2353,7 @@ export function mountWorkspacePanel(
     dismissProposalToast(); // the panel itself now shows the proposals
     renderWorkspacePanel();
     if (activeWorkspace) void refreshWorkspaceState(true);
-    else void refreshWorkspaceChoices();
+    else if (host.localSlot()) void refreshWorkspaceChoices();
   }
 
   function enableWorkspaceUi(): void {
@@ -1988,12 +2371,26 @@ export function mountWorkspacePanel(
       else openWorkspacePanel();
     });
     updateWorkspaceChip();
-    void restoreWorkspace();
+    resumeLocal();
+  }
+
+  function resumeLocal() {
+    if (
+      !workspaceAuthenticated ||
+      !host.localSlot() ||
+      restoringLink ||
+      activeWorkspace
+    )
+      return;
+    restoringLink = true;
+    void restoreWorkspace().finally(() => {
+      restoringLink = false;
+    });
   }
 
   function flushBeforeUnload(): void {
     const workspace = activeWorkspace;
-    if (!workspace) return;
+    if (!workspace || !host.localSlot()) return;
     if (workspace.pending) writeWorkspaceLink(workspace.pending);
     else {
       const operations = diffDocuments(workspace.lastSynced, host.getDoc());
@@ -2078,9 +2475,15 @@ export function mountWorkspacePanel(
   }
 
   return {
+    target,
+    save,
+    saveAs: () => void create('copy'),
+    newCloud: () => void create('new'),
+    diagrams,
     closeForDocumentReplacement: closeWorkspaceForDocumentReplacement,
     notifyDocChanged: scheduleWorkspaceSync,
     enable: enableWorkspaceUi,
+    resumeLocal,
     flushBeforeUnload,
     notifyPageChanged,
     onStateChange(listener) {

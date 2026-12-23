@@ -135,6 +135,8 @@ describe('the menus', () => {
     const ctx = context();
     expect(shape(fileMenu(ctx))).toEqual([
       'file.new',
+      'file.newCloud',
+      'file.diagrams',
       {
         'New from template': [
           ...TEMPLATES.map((t) => `file.template.${t.id}`),
@@ -142,7 +144,10 @@ describe('the menus', () => {
         ],
       },
       'file.open',
+      'file.save',
+      'file.saveAs',
       'file.download',
+      'file.connect',
       '—',
       { Export: EXPORT_SHAPE },
       'file.share',
@@ -432,7 +437,9 @@ describe('what the context decides', () => {
       ...COMMAND_SPECS,
       ...templateCommandSpecs(templates),
     ]);
-    const entry = fileMenu(context({ commands, templates }))[1] as MenuItem;
+    const entry = fileMenu(context({ commands, templates })).find(
+      (e) => isMenuItem(e) && e.label === 'New from template',
+    ) as MenuItem;
     expect(entry.label).toBe('New from template');
     expect(
       submenuOf(entry).map((e) => (isMenuItem(e) ? [e.id, e.label] : e.kind)),
@@ -452,7 +459,9 @@ describe('what the context decides', () => {
       ...COMMAND_SPECS,
       ...templateCommandSpecs(templates),
     ]);
-    const entry = fileMenu(context({ commands, templates }))[1] as MenuItem;
+    const entry = fileMenu(context({ commands, templates })).find(
+      (e) => isMenuItem(e) && e.label === 'New from template',
+    ) as MenuItem;
     expect(
       submenuOf(entry).map((e) => (isMenuItem(e) ? e.title : e.kind)),
     ).toEqual([

@@ -1,0 +1,68 @@
+.my-diagrams .dialog {
+  width: min(630px, calc(100vw - 24px));
+}
+.my-diagrams .dialog-head {
+  flex-wrap: wrap;
+}
+.my-diagrams .dialog-title {
+  min-width: 95px;
+}
+.diagrams-tools {
+  display: flex;
+  gap: 8px;
+  padding: 8px 16px;
+  flex-wrap: wrap;
+}
+.diagrams-tools input {
+  flex: 1 1 150px;
+}
+.diagrams-tools select {
+  width: 145px;
+}
+.my-diagrams p {
+  margin: 0 16px 8px;
+  overflow-wrap: anywhere;
+}
+.my-diagrams .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diagram-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+}
+.diagram-item svg {
+  width: 112px;
+  flex: none;
+  color: var(--accent-fg);
+  background: var(--surface-field);
+  border-radius: var(--radius-sm);
+}
+.diagram-description {
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.diagram-description strong {
+  font-weight: 600;
+  color: var(--fg-strong);
+}
+@media (max-width: 490px) {
+  .diagram-item {
+    gap: 8px;
+  }
+  .diagram-item svg {
+    width: 62px;
+  }
+  .my-diagrams .dialog-head .btn {
+    order: 3;
+    width: 100%;
+  }
+}
+.ws-navigation {
+  padding: 8px 16px 0;
+}

@@ -137,10 +137,15 @@ const THEMES: Def[] = [
 
 function fileDefs(ctx: MenuContext): Def[] {
   return [
-    cmd('file.new', 'New'),
+    cmd('file.new', ctx.account ? 'New local diagram' : 'New'),
+    ...(ctx.account ? [cmd('file.newCloud'), cmd('file.diagrams')] : []),
     submenu('New from template', templateDefs(ctx)),
     cmd('file.open', 'Open…'),
+    ...(ctx.account
+      ? [cmd('file.save', 'Save to cloud'), cmd('file.saveAs')]
+      : []),
     cmd('file.download', 'Download JSON'),
+    cmd('file.connect'),
     SEP,
     submenu('Export', exportDefs()),
     ...(ctx.shareAvailable ? [cmd('file.share', 'Share…')] : []),

@@ -57,7 +57,7 @@ export async function handleWorkspaceApi(
   try {
     // /api/workspaces
     if (parts.length === 2) {
-      if (request.method === 'GET') return json(await service.list());
+      if (request.method === 'GET') return json(await service.list(true));
       if (request.method === 'POST') {
         const input = await body(request);
         return json(await service.create(input.document), 201);
@@ -72,6 +72,15 @@ export async function handleWorkspaceApi(
     if (!tail.length) {
       if (request.method !== 'GET') return methodNotAllowed();
       return json(await service.snapshot(id));
+    }
+
+    if (tail.length === 1 && tail[0] === 'archive') {
+      if (request.method !== 'PUT') return methodNotAllowed();
+      const { archived } = await body(request);
+      if (typeof archived !== 'boolean')
+        return json({ error: 'archived must be a boolean' }, 400);
+      await service.setArchived(id, archived);
+      return json({ archived });
     }
 
     if (tail[0] === 'manifest') {
