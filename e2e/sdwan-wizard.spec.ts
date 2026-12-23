@@ -125,3 +125,54 @@ test('cloud hub and SSE on-ramp land on the canvas with their counts', async ({
     page.locator('#page-canvas [data-tds-node="sse_amer"]'),
   ).toHaveCount(1);
 });
+
+test('guest can rehearse either or both hub failures without replacing a draft', async ({
+  page,
+}) => {
+  await bootEditor(page);
+  const draft = () =>
+    page.evaluate(() => localStorage.getItem('topology-dojo:doc'));
+  const title = page.locator('#docTitle');
+  await title.fill('Draft before the rehearsal');
+  await expect.poll(draft).toContain('Draft before the rehearsal');
+  const original = await draft();
+  const count = await statusCount(page, 'nodes');
+  await menuCommand(page, 'file.generateSdwan');
+  await question(page, 'Regions').getByRole('button', { name: '2' }).click();
+  await page.getByLabel('Region 1 name').fill('Keep me');
+  const launcher = page.getByRole('button', {
+    name: 'Try a hub outage example',
+  });
+  await launcher.click();
+  const demo = page.getByRole('dialog', { name: 'Hub outage rehearsal' });
+  const result = demo.getByRole('status');
+  const choose = (name: string) => demo.getByRole('button', { name });
+  await expect(result).toHaveText('Outage · 0 of 2 overlay paths eligible');
+  await expect(demo.locator('summary')).toContainText(
+    '2 paths within four hops',
+  );
+  await demo.locator('summary').click();
+  await expect(demo.locator('li')).toHaveCount(2);
+  await expect(demo.locator('li').first()).toContainText('Internet');
+  await expect(demo.locator('li').last()).toContainText('MPLS');
+  await choose('Hub 1').click();
+  await expect(result).toContainText('1 of 2');
+  await expect(demo.locator('.rh-down')).toContainText('Hub 1');
+  await choose('Hub 2').click();
+  await expect(demo.locator('.rh-down')).toContainText('Hub 2');
+  await choose('Baseline').click();
+  await expect(result).toContainText('Baseline · 2 of 2');
+  await choose('Both hubs').click();
+  await expect(result).toContainText('Outage · 0 of 2');
+  await choose('Restored').press('Enter');
+  await expect(result).toContainText('Restored · 2 of 2');
+  await expect(demo.locator('.rh-forwarding')).toContainText('Unknown');
+  await page.keyboard.press('Escape');
+  await expect(launcher).toBeFocused();
+  await expect(page.getByLabel('Region 1 name')).toHaveValue('Keep me');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sdw-card')).toHaveCount(0);
+  expect(await statusCount(page, 'nodes')).toBe(count);
+  await expect(title).toHaveValue('Draft before the rehearsal');
+  expect(await draft()).toBe(original);
+});

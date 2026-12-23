@@ -163,7 +163,7 @@ src/
   workspace/   shared-workspace operations, conflicts and browser client
   profile/     learned authoring preferences
   share/       public snapshot links
-  stories/     scenario stories, one page per step (a library with no caller yet)
+  stories/     scenario stories and a synthetic hub outage example
   server/      Node-side headless renderer and helpers
   vendor/      typed facade over the vendored rendering engine
   core/        the retired beat model, kept for reference only

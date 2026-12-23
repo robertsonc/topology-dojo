@@ -120,7 +120,9 @@ export function openSdwanWizard(host: SdwanWizardHost): void {
     `<div class="dialog-body sdw-body scroll-slim"><div class="sdw-form"></div>` +
     `<div class="sdw-side"><div class="sdw-preview" aria-hidden="true"></div>` +
     `<div class="sdw-stats" role="status" aria-live="polite"></div>` +
-    `<p class="hint sdw-note"></p></div></div>` +
+    `<p class="hint sdw-note"></p>` +
+    `<button type="button" class="btn sdw-rehearse">Try a hub outage example</button>` +
+    `<div class="hint sdw-example-error" role="alert" hidden></div></div></div>` +
     `<div class="dialog-foot"><button type="button" class="btn" data-act="close">Cancel</button>` +
     `<button type="button" class="btn btn-primary sdw-create" data-act="create">Create diagram</button></div></div>`;
   const form = root.querySelector<HTMLElement>('.sdw-form')!;
@@ -128,6 +130,25 @@ export function openSdwanWizard(host: SdwanWizardHost): void {
   const stats = root.querySelector<HTMLElement>('.sdw-stats')!;
   const note = root.querySelector<HTMLElement>('.sdw-note')!;
   const createBtn = root.querySelector<HTMLButtonElement>('.sdw-create')!;
+
+  // Load only on request. A closed wizard must never reopen a late demo.
+  const experiment = root.querySelector<HTMLButtonElement>('.sdw-rehearse')!;
+  const failure = root.querySelector<HTMLElement>('.sdw-example-error')!;
+  experiment.addEventListener('click', async () => {
+    if (experiment.hasAttribute('aria-busy')) return;
+    failure.hidden = true;
+    experiment.setAttribute('aria-busy', 'true');
+    try {
+      const { openHubRehearsal } = await import('./hub-rehearsal.js');
+      if (root.isConnected) openHubRehearsal(host.mount);
+    } catch {
+      failure.textContent =
+        'Could not load the example. Try again or continue with your diagram.';
+      failure.hidden = false;
+    } finally {
+      experiment.removeAttribute('aria-busy');
+    }
+  });
 
   const group = <T>(
     label: string,
