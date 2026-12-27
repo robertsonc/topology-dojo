@@ -486,9 +486,39 @@ and **Arrange → Distribute** offer:
 - Align left, horizontal centers, right, top, vertical middles, or bottom.
 - Distribute horizontally or vertically (three or more nodes).
 
-**Edit → Select** grows or changes the selection: **Same type**, **Same
-color**, **Connected nodes** and **Invert**; **Edit → Select all** takes
-everything on the page.
+**Edit → Select** grows or changes the selection, whether nodes or links are
+selected:
+
+- **Same type** and **Same color** select everything like the first selected
+  node, or like the selected link. Links are compared by the colour they are
+  drawn in, including one that comes from a link style or the link's type.
+- **Connected nodes** adds the nodes one hop away. From a link it adds the
+  nodes at its two ends first. Repeat it to go further.
+- **Invert** swaps what is selected with what is not: among nodes when only
+  nodes are selected, among links when only links are.
+
+**Edit → Select all** takes everything on the page: nodes, links and anchors.
+Items on a hidden layer are left out of all of these. When nodes and links are
+selected together, **Delete**, **Lock** and the colour swatches apply to both,
+and Shift-click takes a single link or node out.
+
+### Resize clouds, shapes, images and text
+
+Select one node and drag a square on a corner of its outline. The opposite
+corner stays where it is.
+
+- **Cloud**, **Overlay Cloud**, **SaaS**, rectangles, ellipses and images take
+  any width and height. Hold **Shift** while dragging to keep the proportions.
+- The other basic shapes keep theirs. A text box or callout changes width, and
+  its height follows the text.
+- Hold **Alt** to resize around the centre. **Esc** cancels the drag.
+- The dragged corner lands on the grid while snapping is on.
+
+The same sizes can be typed under the type's own section in the panel (**Width**
+and **Height**); empty the fields to go back to the default size. Device icons,
+such as routers and switches, have one fixed size and show no corner squares.
+Neither does an overlay cloud drawn around other nodes: they and its
+**Padding** decide its size.
 
 ### Create links
 
@@ -616,7 +646,7 @@ positions around its auto position; the center cell restores auto placement.
   animation apply to all of them; endpoints, bends, labels, and interfaces edit
   the primary only.
 - Drag on empty canvas in **select** mode to marquee-select.
-- Use **Ctrl/Cmd+A** to select all.
+- Use **Ctrl/Cmd+A** to select all nodes, links and anchors.
 - Use **Ctrl/Cmd+C**, **X**, and **V** for copy, cut, and paste. A paste lands
   one step down and to the right of where it was copied from; repeated pastes
   step on instead of stacking. When that spot is out of view (you panned

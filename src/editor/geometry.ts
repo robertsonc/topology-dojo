@@ -7,11 +7,17 @@
  */
 import type { Page } from '../pages/model.js';
 import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
-import { nodeHalf, nodeBounds, type BoundsRect } from '../api/geometry.js';
+import {
+  drawnBounds,
+  drawnHalf,
+  nodeHalf,
+  nodeBounds,
+  type BoundsRect,
+} from '../api/geometry.js';
 import { nodeLabelRect } from '../render/label-placement.js';
 import { zoneBox } from '../render/zone-box.js';
 
-export { nodeHalf, nodeBounds, type BoundsRect };
+export { drawnBounds, drawnHalf, nodeHalf, nodeBounds, type BoundsRect };
 
 /**
  * Bounding box of a zone region, matching the engine's `_renderZoneRect`
@@ -56,7 +62,7 @@ export function hitTestNode(
 ): string | null {
   for (let i = page.nodes.length - 1; i >= 0; i--) {
     const n = page.nodes[i]!;
-    const h = nodeHalf(n);
+    const h = drawnHalf(n);
     if (Math.abs(x - n.x) <= h.w + pad && Math.abs(y - n.y) <= h.h + pad) {
       return n.id;
     }

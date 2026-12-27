@@ -9,6 +9,7 @@
  * ABSOLUTE offsets from the node centre that override the placement's default
  * distances, so pre-placement documents render unchanged.
  */
+import { cloudSize } from './cloud-size.js';
 import { designerHitBox } from './hit-boxes.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
 import type { BoundsRect } from '../api/geometry.js';
@@ -82,6 +83,13 @@ export function nodeLabelPos(n: NodeConfig): NodeLabelPos {
     if (hb.rx > 0) hw = Math.max(hw, hb.rx);
     if (hb.ry > 0) hh = Math.max(hh, hb.ry);
   }
+  // A sized cloud: its own half-size, so the label clears the outline.
+  const size = cloudSize(n);
+  const cloud = size?.sized ? size : null;
+  if (cloud) {
+    hw = cloud.w / 2;
+    hh = cloud.h / 2;
+  }
   const north = p === 'n' || p === 'ne' || p === 'nw';
   const south = p === 's' || p === 'se' || p === 'sw';
   const east = p === 'e' || p === 'ne' || p === 'se';
@@ -103,6 +111,12 @@ export function nodeLabelPos(n: NodeConfig): NodeLabelPos {
     dy = image ? hh + 14 : 24;
     // Node Designer types fill their hit box: clear it (engine mirror).
     if (hb && hb.ry > 0) dy = Math.max(24, hb.ry + 14);
+    // The SaaS outline ends 2/3 down its half-height (engine mirror).
+    if (cloud)
+      dy =
+        n.type === 'saas'
+          ? Math.round((cloud.h / 3) * 100) / 100 + 8
+          : cloud.h / 2 + 14;
   } else dy = 4;
   const x = n.x + finiteOr(n.labelOffsetX, dx);
   const labelY = finiteOr((n as { labelY?: unknown }).labelY, NaN);

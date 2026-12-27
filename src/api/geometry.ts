@@ -8,6 +8,7 @@
  * separately by the layout analyzer's footprint.
  */
 import type { NodeConfig } from '../vendor/topology-ds.js';
+import { cloudSize } from '../render/cloud-size.js';
 import { registeredHitBoxes } from '../render/hit-boxes.js';
 
 /** Half-width / half-height per node type (extent from the node's center). */
@@ -168,12 +169,25 @@ export function nodeHalf(node: NodeConfig): { w: number; h: number } {
       h: h !== undefined ? h / 2 : base.h,
     };
   }
+  // A cloud given a size fills it; one without keeps the classic estimate.
+  const cloud = cloudSize(node);
+  if (cloud?.sized) return { w: cloud.w / 2, h: cloud.h / 2 };
   if (HALF[node.type]) return HALF[node.type]!;
   // Stock pack + registered custom types size like the engine's plugin hit
   // box (render/hit-boxes); an unregistered custom type keeps the default.
   const hb = registeredHitBoxes().get(node.type);
   if (hb) return { w: hb.rx, h: hb.ry };
   return HALF.custom!;
+}
+
+/**
+ * Half-extents of what is drawn, for the editor's outline, handles and
+ * hit-testing. The same as `nodeHalf` but for a cloud without a size, where
+ * `nodeHalf` keeps a smaller estimate that existing layouts depend on.
+ */
+export function drawnHalf(node: NodeConfig): { w: number; h: number } {
+  const cloud = cloudSize(node);
+  return cloud ? { w: cloud.w / 2, h: cloud.h / 2 } : nodeHalf(node);
 }
 
 /**
@@ -210,5 +224,11 @@ export interface BoundsRect {
 /** Axis-aligned bounds rect (top-left origin) for a node. */
 export function nodeBounds(node: NodeConfig): BoundsRect {
   const h = nodeHalf(node);
+  return { x: node.x - h.w, y: node.y - h.h, w: h.w * 2, h: h.h * 2 };
+}
+
+/** The box of what is drawn (see `drawnHalf`). */
+export function drawnBounds(node: NodeConfig): BoundsRect {
+  const h = drawnHalf(node);
   return { x: node.x - h.w, y: node.y - h.h, w: h.w * 2, h: h.h * 2 };
 }

@@ -286,6 +286,12 @@ const NODE_COMMON: FieldSpec[] = [
   SOURCE_FIELD,
 ];
 
+/** The drawn size of the cloud types (render/cloud-size); empty = default. */
+const CLOUD_SIZE_FIELDS: FieldSpec[] = [
+  { key: 'shapeWidth', label: 'Width', kind: 'number' },
+  { key: 'shapeHeight', label: 'Height', kind: 'number' },
+];
+
 /** Per-type extra fields, keyed by node type (common + position are added). */
 const NODE_EXTRAS: Record<string, FieldSpec[]> = {
   ec: [
@@ -306,6 +312,7 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
     },
   ],
   cloud: [
+    ...CLOUD_SIZE_FIELDS,
     {
       key: 'sub1',
       label: 'Subtitle 1',
@@ -332,6 +339,7 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
   ],
   connector: [{ key: 'pe', label: 'Private Edge', kind: 'boolean' }],
   saas: [
+    ...CLOUD_SIZE_FIELDS,
     { key: 'logoUrl', label: 'Logo URL', kind: 'string', max: TEXT_LIMITS.url },
   ],
   idcard: [
@@ -344,7 +352,10 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
     { key: 'copperPorts', label: 'Copper ports', kind: 'number' },
     { key: 'fiberPorts', label: 'Fiber ports', kind: 'number' },
   ],
-  overlayCloud: [{ key: 'padding', label: 'Padding', kind: 'number' }],
+  overlayCloud: [
+    ...CLOUD_SIZE_FIELDS,
+    { key: 'padding', label: 'Padding', kind: 'number' },
+  ],
   text: [
     { key: 'fontSize', label: 'Font size', kind: 'number' },
     {

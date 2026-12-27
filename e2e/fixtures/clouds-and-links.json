@@ -1,0 +1,51 @@
+{
+  "title": "Clouds and links",
+  "customNodes": [],
+  "pages": [
+    {
+      "id": "p1",
+      "name": "Clouds",
+      "viewBox": "0 0 1000 700",
+      "nodes": [
+        { "id": "r1", "type": "router", "x": 200, "y": 200, "label": "R1" },
+        { "id": "r2", "type": "router", "x": 800, "y": 200, "label": "R2" },
+        {
+          "id": "inet",
+          "type": "cloud",
+          "x": 500,
+          "y": 200,
+          "label": "Internet"
+        },
+        {
+          "id": "ovl",
+          "type": "overlayCloud",
+          "x": 500,
+          "y": 460,
+          "label": "Overlay"
+        }
+      ],
+      "links": [
+        { "id": "r1-inet", "type": "line", "from": "r1", "to": "inet" },
+        { "id": "inet-r2", "type": "line", "from": "inet", "to": "r2" },
+        {
+          "id": "r1-ovl",
+          "type": "tunnel",
+          "from": "r1",
+          "to": "ovl",
+          "color": "#7764fc"
+        },
+        {
+          "id": "ovl-r2",
+          "type": "tunnel",
+          "from": "ovl",
+          "to": "r2",
+          "color": "#7764fc"
+        }
+      ],
+      "anchors": [],
+      "zones": [],
+      "flowPaths": [],
+      "policyMarkers": []
+    }
+  ]
+}

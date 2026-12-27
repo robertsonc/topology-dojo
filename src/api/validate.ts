@@ -385,6 +385,12 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       checkTier(n as { tier?: unknown }, `${at} node "${n.id}"`);
       checkSource(n, `${at} node "${n.id}"`);
       checkHrefTip(n as Record<string, unknown>, `${at} node "${n.id}"`);
+      if (['cloud', 'overlayCloud', 'saas'].includes(n.type))
+        for (const k of ['shapeWidth', 'shapeHeight'] as const) {
+          const v = (n as Record<string, unknown>)[k];
+          if (v !== undefined && (typeof v !== 'number' || !(v > 0)))
+            warn(`${at} node "${n.id}"`, `${k} must be a positive number`);
+        }
       // Image nodes: the source must be https or an inline data:image/*, and
       // an inline image must stay well under the workspace per-page cap.
       if (n.type === 'image') {

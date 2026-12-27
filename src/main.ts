@@ -66,7 +66,7 @@ import { documentToPptx } from './export/pptx.js';
 import { documentToMermaid } from './export/mermaid.js';
 import { userToClient } from './editor/coords.js';
 import { placeSelectionBar, type EdgeBox } from './ui/selection-bar-place.js';
-import { nodeBounds } from './api/geometry.js';
+import { drawnBounds } from './api/geometry.js';
 import { documentOverlaySVG } from './render/overlays.js';
 import { sheetPaperPt } from './api/sheet.js';
 import { captionSVG } from './editor/caption.js';
@@ -1180,7 +1180,7 @@ function miniBarSelectionBox(): EdgeBox | null {
   } else {
     const sel = editor.selectionElements();
     for (const n of sel?.nodes ?? []) {
-      const b = nodeBounds(n);
+      const b = drawnBounds(n);
       add(b.x, b.y);
       add(b.x + b.w, b.y + b.h);
     }
@@ -1287,7 +1287,7 @@ miniBar.addEventListener('click', (e) => {
   if (sw) {
     const color = sw.dataset.mbcolor!;
     if (editor.getSelectedLink()) editor.updateLink({ color });
-    else editor.updateSelectedNodes({ color });
+    else editor.colorSelection(color);
     renderInspector();
     return;
   }
@@ -3681,7 +3681,10 @@ function renderInspector(): void {
   // What the sections on show are, before they are drawn again.
   keepSections(inspector, inspectorSections);
   const link = editor.getSelectedLink();
-  const node = link ? null : editor.getSelectedNode();
+  // One node with links selected beside it is a selection of several.
+  const node = editor.selectedLinkIds().length
+    ? null
+    : editor.getSelectedNode();
   const anchor = link || node ? null : editor.getSelectedAnchor();
   const zone = link || node || anchor ? null : editor.getSelectedZone();
   inspector.hidden = false;
@@ -3768,21 +3771,29 @@ function renderInspector(): void {
         id: zone.id,
       }) + zoneEditorHtml(zone);
   } else {
-    // Several nodes: no single-element editor, but arranging, annotating and
+    // Several elements: no single-element editor, but arranging, annotating and
     // the format painter apply to all of them (pasteFormat brushes every
     // selected node — #211).
-    const count = editor.selectionCount();
+    const nodeCount = editor.selectedNodeIds().length;
+    const linkCount = editor.selectedLinkIds().length;
     const names = editor.selectedNodeIds().map(endpointLabel);
     html +=
       headerHtml({
         kind: 'nodes',
-        kindLabel: `Selection (${count} nodes)`,
+        kindLabel: `Selection (${[
+          ...(nodeCount || !linkCount
+            ? [`${nodeCount} node${nodeCount === 1 ? '' : 's'}`]
+            : []),
+          ...(linkCount
+            ? [`${linkCount} link${linkCount === 1 ? '' : 's'}`]
+            : []),
+        ].join(', ')})`,
         title:
           names.slice(0, 3).join(', ') +
           (names.length > 3 ? ` and ${names.length - 3} more` : ''),
         locked: editor.selectionLocked(),
       }) +
-      sectionHtml(inspectorSections, 'Arrange', alignRows(count), {
+      sectionHtml(inspectorSections, 'Arrange', alignRows(nodeCount), {
         open: true,
       }) +
       sectionHtml(
@@ -6865,7 +6876,11 @@ window.addEventListener('keydown', (e) => {
 
 /** Exactly two nodes are selected (and so there is a path to ask about). */
 function canAnalyzePath(): boolean {
-  return editor.selectedNodeIds().length === 2 && editor.selectionCount() === 2;
+  // Links selected with the two nodes do not matter; an anchor does.
+  return (
+    editor.selectedNodeIds().length === 2 &&
+    editor.selectionCount() - editor.selectedLinkIds().length === 2
+  );
 }
 
 function analyzeSelectedPath(): void {
@@ -7127,7 +7142,7 @@ function openCtxMenuFromKeyboard(): void {
   if (nodes.length > 0) {
     for (const n of editor.page.nodes) {
       if (!nodes.includes(n.id)) continue;
-      const b = nodeBounds(n);
+      const b = drawnBounds(n);
       pts.push({ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h });
     }
   } else if (link) {

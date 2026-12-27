@@ -134,3 +134,20 @@ export function usedLinkStyles(
   for (const l of links) if (typeof l.style === 'string') used.add(l.style);
   return styles.filter((s) => used.has(s.id));
 }
+
+/** Colours the engine draws whatever the link's own `color` says. */
+const FIXED_LINK_COLOR: Readonly<Record<string, string>> = {
+  wireguard: '#65aef9',
+  blocked: '#fc6161',
+};
+
+/** The colour a link is drawn in: its own, its style's, or the type's. */
+export function drawnLinkColor(
+  link: LinkConfig,
+  styles: readonly LinkStyleDef[] | undefined,
+): string {
+  const fixed = FIXED_LINK_COLOR[link.type];
+  if (fixed) return fixed;
+  const color = resolveLinkStyle(link, styles).color;
+  return (typeof color === 'string' && color ? color : '#01a982').toLowerCase();
+}

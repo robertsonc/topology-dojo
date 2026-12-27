@@ -289,6 +289,27 @@ const _STATUS_HALF = {
   idcard: [97, 37], ap: [18, 16], text: [40, 10],
 };
 
+/** Default half-extents of the cloud types, as drawn. */
+const _CLOUD_HALF = { cloud: [62, 34], overlayCloud: [62, 34], saas: [34, 24] };
+
+/**
+ * Half-extents of a cloud the document gives a size (`shapeWidth` /
+ * `shapeHeight`, 24 at least; an axis left out keeps its default), or null for
+ * a default-size cloud, an overlay sized by the nodes it spans, and any other
+ * type. `kx` / `ky` are the scale against the default size. Mirrored by
+ * src/render/cloud-size.ts — keep the two in step.
+ */
+function _cloudHalf(cfg) {
+  const base = Object.hasOwn(_CLOUD_HALF, cfg.type) ? _CLOUD_HALF[cfg.type] : null;
+  if (!base) return null;
+  if (cfg.type === 'overlayCloud' && Array.isArray(cfg.spans) && cfg.spans.length >= 2) return null;
+  const axis = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.max(24, v) / 2 : 0);
+  const rx = axis(cfg.shapeWidth), ry = axis(cfg.shapeHeight);
+  if (!rx && !ry) return null;
+  const half = { rx: rx || base[0], ry: ry || base[1] };
+  return { ...half, kx: half.rx / base[0], ky: half.ry / base[1] };
+}
+
 function _renderStatusDot(cfg) {
   const c = _STATUS_COLORS[cfg.status];
   if (!c) return '';
@@ -298,6 +319,13 @@ function _renderStatusDot(cfg) {
     hh = Math.max(16, Number(cfg.imageH) || 72) / 2;
   } else if (_STATUS_HALF[cfg.type]) {
     [hw, hh] = _STATUS_HALF[cfg.type];
+  }
+  // On a sized cloud the dot keeps its place on the outline.
+  const cloud = _cloudHalf(cfg);
+  if (cloud) {
+    const [bw, bh] = _STATUS_HALF[cfg.type] || _STATUS_HALF.cloud;
+    hw = bw * cloud.kx;
+    hh = bh * cloud.ky;
   }
   const x = cfg.x + hw - 1, y = cfg.y - hh + 1;
   // Down gets an attention ring; everything else is a plain LED.
@@ -1412,7 +1440,10 @@ class TopologyDesigner {
       router: { rx: 20, ry: 20 }, firewall: { rx: 24, ry: 18 }, database: { rx: 20, ry: 22 },
       ap: { rx: 20, ry: 22 }, idcard: { rx: 99, ry: 39 },
     };
-    const b = bounds[nodeCfg.type] || { rx: 20, ry: 20 };
+    const cloud = _cloudHalf(nodeCfg);
+    const b = cloud
+      ? { rx: cloud.rx + 2, ry: cloud.ry + (nodeCfg.type === 'saas' ? -2 : 2) }
+      : bounds[nodeCfg.type] || { rx: 20, ry: 20 };
     return { x: nodeCfg.x - b.rx, y: nodeCfg.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
   }
 
@@ -3210,20 +3241,22 @@ ${grid}`;
 
   /** Cloud service
    *  cfg.innerClouds: 'both' (default) | 'left' | 'right' | 'none' — controls inner cloud puffs
+   *  cfg.shapeWidth / cfg.shapeHeight: the ellipse's size (default 124 × 68)
    */
   static renderCloud(x, y, cfg = {}) {
     const { label = '', color = '#01a982', sub1 = '', sub2 = '', innerClouds = 'both' } = cfg;
     const ty = sub1 ? y - 2 : y + 4;
     const gfMap = { '#01a982':'tds-glow-green', '#068667':'tds-glow-green', '#7764fc':'tds-glow-purple', '#65aef9':'tds-glow-blue' };
     const gf = gfMap[color] || 'tds-glow';
-    let s = `<ellipse cx="${x}" cy="${y}" rx="70" ry="40" fill="${color}" opacity=".04" filter="url(#${gf})"/>` +
-      `<ellipse cx="${x}" cy="${y}" rx="62" ry="34" fill="${color}" opacity=".1" stroke="${color}" stroke-width="1.5"/>`;
-    if (innerClouds === 'both' || innerClouds === 'left') {
-      s += `<ellipse cx="${x-22}" cy="${y-10}" rx="24" ry="17" fill="${color}" opacity=".07"/>`;
-    }
-    if (innerClouds === 'both' || innerClouds === 'right') {
-      s += `<ellipse cx="${x+24}" cy="${y-7}" rx="21" ry="15" fill="${color}" opacity=".07"/>`;
-    }
+    // `shapeWidth` / `shapeHeight` size the ellipse and its puffs; the text
+    // keeps its size.
+    const { rx, ry, kx, ky } = _cloudHalf(cfg) || { rx: 62, ry: 34, kx: 1, ky: 1 };
+    let s = `<ellipse cx="${x}" cy="${y}" rx="${rx + 8}" ry="${ry + 6}" fill="${color}" opacity=".04" filter="url(#${gf})"/>` +
+      `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}" opacity=".1" stroke="${color}" stroke-width="1.5"/>`;
+    const puff = (dx, dy, prx, pry) =>
+      `<ellipse cx="${x + round2(dx * kx)}" cy="${y + round2(dy * ky)}" rx="${round2(prx * kx)}" ry="${round2(pry * ky)}" fill="${color}" opacity=".07"/>`;
+    if (innerClouds === 'both' || innerClouds === 'left') s += puff(-22, -10, 24, 17);
+    if (innerClouds === 'both' || innerClouds === 'right') s += puff(24, -7, 21, 15);
     s += `<text x="${x}" y="${ty}" text-anchor="middle" fill="${color}" font-size="12" font-weight="600" filter="url(#tds-glow)">${_esc(label)}</text>` +
       (sub1 ? `<text x="${x}" y="${y+13}" text-anchor="middle" fill="${color}" font-size="8.5" opacity=".7">${_esc(sub1)}</text>` : '') +
       (sub2 ? `<text x="${x}" y="${y+24}" text-anchor="middle" fill="${color}" font-size="7.5" opacity=".5">${_esc(sub2)}</text>` : '');
@@ -3315,10 +3348,20 @@ ${grid}`;
   /** SaaS cloud */
   static renderSaaS(x, y, cfg = {}) {
     const c = cfg.color || '#d25f4b';
-    let svg = `<ellipse cx="${x}" cy="${y}" rx="42" ry="26" fill="${c}" opacity=".04" filter="url(#tds-glow)"/>` +
-      `<ellipse cx="${x}" cy="${y-4}" rx="34" ry="20" fill="${c}" opacity=".08" stroke="${c}" stroke-width="1"/>` +
-      `<ellipse cx="${x-14}" cy="${y-11}" rx="16" ry="11" fill="${c}" opacity=".05"/>` +
-      `<ellipse cx="${x+16}" cy="${y-9}" rx="14" ry="10" fill="${c}" opacity=".05"/>`;
+    // `shapeWidth` / `shapeHeight` size the cloud; the icon inside grows with
+    // the smaller of the two, so it keeps its proportions.
+    const { kx, ky } = _cloudHalf(cfg) || { kx: 1, ky: 1 };
+    const oval = (dx, dy, rx, ry, rest) =>
+      `<ellipse cx="${x + round2(dx * kx)}" cy="${y + round2(dy * ky)}" rx="${round2(rx * kx)}" ry="${round2(ry * ky)}" fill="${c}" ${rest}/>`;
+    let svg = oval(0, 0, 42, 26, 'opacity=".04" filter="url(#tds-glow)"') +
+      oval(0, -4, 34, 20, `opacity=".08" stroke="${c}" stroke-width="1"`) +
+      oval(-14, -11, 16, 11, 'opacity=".05"') +
+      oval(16, -9, 14, 10, 'opacity=".05"');
+    const k = Math.min(kx, ky);
+    // About the cloud's centre, 4 above the node's (scaled).
+    const scaled = kx !== 1 || ky !== 1;
+    if (scaled)
+      svg += `<g transform="translate(${x} ${y - round2(4 * ky)}) scale(${round2(k)}) translate(${-x} ${-(y - 4)})">`;
     // Logo image takes priority over default icon squares
     if (cfg.logoUrl) {
       svg += `<image href="${cfg.logoUrl}" x="${x-14}" y="${y-12}" width="28" height="28" preserveAspectRatio="xMidYMid meet"/>`;
@@ -3329,6 +3372,7 @@ ${grid}`;
         `<rect x="${x-10}" y="${y-1}" width="9" height="9" rx="2" fill="${c}" opacity=".4"/>` +
         `<rect x="${x+2}" y="${y-1}" width="9" height="9" rx="2" fill="${c}" opacity=".6"/>`;
     }
+    if (scaled) svg += '</g>';
     return svg;
   }
 
@@ -4261,6 +4305,9 @@ ${grid}`;
       if (designerBox && Number(designerBox.rx) > 0) hw = Math.max(hw, Number(designerBox.rx));
       if (designerBox && Number(designerBox.ry) > 0) hh = Math.max(hh, Number(designerBox.ry));
     }
+    // A sized cloud: its own half-size, so the label clears the outline.
+    const cloud = _cloudHalf(nodeCfg);
+    if (cloud) { hw = cloud.rx; hh = cloud.ry; }
     const north = p === 'n' || p === 'ne' || p === 'nw';
     const south = p === 's' || p === 'se' || p === 'sw';
     const east = p === 'e' || p === 'ne' || p === 'se';
@@ -4277,6 +4324,8 @@ ${grid}`;
       // Node Designer types (stock pack + custom) fill their hit box, so the
       // fixed 24px baseline sits on the glyph's bottom edge: clear the box.
       if (designerBox && Number(designerBox.ry) > 0) dy = Math.max(24, Number(designerBox.ry) + 14);
+      // The SaaS outline ends 2/3 down its half-height (16 of 24 by default).
+      if (cloud) dy = nodeCfg.type === 'saas' ? round2((cloud.ry * 2) / 3) + 8 : cloud.ry + 14;
     }
     else dy = 4; // pure east/west: vertically centred on the glyph
     const ox = Number(nodeCfg.labelOffsetX);
