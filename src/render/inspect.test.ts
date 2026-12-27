@@ -444,6 +444,20 @@ describe('link crossings on drawn geometry (#258)', () => {
     ]);
   });
 
+  it('finishes on a page with coordinates too large to count cells through', () => {
+    // Past 2^53 adding one to a grid cell's index does not change it.
+    const at = 1e20;
+    const arm = 1e19;
+    const nodes = [
+      node('a', at - arm, at - arm),
+      node('b', at + arm, at + arm),
+      node('c', at + arm, at - arm),
+      node('d', at - arm, at + arm),
+    ];
+    const links = [link('l1', 'a', 'b'), link('l2', 'c', 'd')];
+    expect(inspectPage(page({ nodes, links })).crossings.total).toBe(1);
+  });
+
   it('models the orthogonal elbow when checking for nodes a link passes through', () => {
     // The link starts on a's drawn east edge (≈335, 209): the straight chord
     // from there passes x=520 at y≈255, clear of "blocker" at (520,200);

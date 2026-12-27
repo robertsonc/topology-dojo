@@ -863,9 +863,11 @@ function checkRouting(
     const cx = cellOf(c.at.x),
       cy = cellOf(c.at.y);
     let home: Cluster | null = null;
-    for (let gx = cx - 1; gx <= cx + 1; gx++)
-      for (let gy = cy - 1; gy <= cy + 1; gy++)
-        for (const k of cells.get(`${gx},${gy}`) ?? []) {
+    // Step by offset, not by index: past 2^53 `index + 1` is the same number,
+    // and a loop counting up to it would never end.
+    for (const dx of [-1, 0, 1])
+      for (const dy of [-1, 0, 1])
+        for (const k of cells.get(`${cx + dx},${cy + dy}`) ?? []) {
           if (home && home.index < k.index) continue;
           const n = k.members.length;
           if (
