@@ -416,6 +416,48 @@ describe('link crossings on drawn geometry (#258)', () => {
     expect(r.counts.routing).toEqual({ problems: 1, notes: 0 });
   });
 
+  it('puts a crossing in reach of two clusters in the one found first', () => {
+    // One horizontal link crossed at x = 3, -19 and -8: the first two are 22px
+    // apart (separate findings), the third is 11px from both. The clusters are
+    // either side of zero, so they are in different cells of the lookup grid.
+    const xs = [3, -19, -8];
+    const nodes = [
+      node('w', -400, 0),
+      node('e', 400, 0),
+      ...xs.flatMap((x, i) => [node(`t${i}`, x, -300), node(`b${i}`, x, 300)]),
+    ];
+    const links = [
+      link('h', 'w', 'e'),
+      ...xs.map((_x, i) => link(`v${i}`, `t${i}`, `b${i}`)),
+    ];
+    const r = inspectPage(
+      page({ viewBox: '-500 -400 1000 800', nodes, links }),
+    );
+    expect(r.crossings.total).toBe(3);
+    expect(
+      routing(r)
+        .map((f) => f.message)
+        .filter((m) => /cross/.test(m)),
+    ).toEqual([
+      '3 links cross at (-2,0): h, v0, v2 — reorder nodes or route one around',
+      'links "h" and "v1" cross — reorder nodes or route one around',
+    ]);
+  });
+
+  it('finishes on a page with coordinates too large to count cells through', () => {
+    // Past 2^53 adding one to a grid cell's index does not change it.
+    const at = 1e20;
+    const arm = 1e19;
+    const nodes = [
+      node('a', at - arm, at - arm),
+      node('b', at + arm, at + arm),
+      node('c', at + arm, at - arm),
+      node('d', at - arm, at + arm),
+    ];
+    const links = [link('l1', 'a', 'b'), link('l2', 'c', 'd')];
+    expect(inspectPage(page({ nodes, links })).crossings.total).toBe(1);
+  });
+
   it('models the orthogonal elbow when checking for nodes a link passes through', () => {
     // The link starts on a's drawn east edge (≈335, 209): the straight chord
     // from there passes x=520 at y≈255, clear of "blocker" at (520,200);

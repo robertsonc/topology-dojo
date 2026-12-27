@@ -19,6 +19,7 @@ import {
   rectGap,
   LAYOUT_RULES,
 } from './layout.js';
+import type { BoundsRect } from './geometry.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
 import { withDocumentHitBoxes } from '../render/hit-boxes.js';
 
@@ -130,8 +131,7 @@ export function tidyPage(page: Page, opts: TidyOptions = {}): number {
   const nodes = page.nodes;
   const orig = nodes.map((n) => ({ id: n.id, x: n.x, y: n.y }));
 
-  const clampNode = (n: NodeConfig): void => {
-    const f = nodeFootprint(n);
+  const clampNode = (n: NodeConfig, f: BoundsRect): void => {
     const hw = f.w / 2;
     const topOff = n.y - f.y; // center → footprint top
     const botOff = f.y + f.h - n.y; // center → footprint bottom
@@ -150,6 +150,14 @@ export function tidyPage(page: Page, opts: TidyOptions = {}): number {
       n.y = Math.round(n.y / grid) * grid;
     }
 
+  // Measuring a footprint wraps the node's label, so it is far dearer than the
+  // pair check that uses it. Keep each one until its node moves.
+  const footprints: (BoundsRect | undefined)[] = new Array<undefined>(
+    nodes.length,
+  );
+  const footprintAt = (k: number): BoundsRect =>
+    (footprints[k] ??= nodeFootprint(nodes[k]!));
+
   for (let it = 0; it < iterations; it++) {
     let moved = false;
     for (let i = 0; i < nodes.length; i++) {
@@ -159,7 +167,7 @@ export function tidyPage(page: Page, opts: TidyOptions = {}): number {
         const aLocked = isLocked(a);
         const bLocked = isLocked(b);
         if (aLocked && bLocked) continue; // neither may move
-        const gap = rectGap(nodeFootprint(a), nodeFootprint(b));
+        const gap = rectGap(footprintAt(i), footprintAt(j));
         if (gap >= minGap) continue;
         // Split the separation between the two, or give it all to the one
         // that may move.
@@ -177,10 +185,18 @@ export function tidyPage(page: Page, opts: TidyOptions = {}): number {
         a.y += (dy / len) * pushA;
         b.x -= (dx / len) * pushB;
         b.y -= (dy / len) * pushB;
+        if (pushA) footprints[i] = undefined;
+        if (pushB) footprints[j] = undefined;
         moved = true;
       }
     }
-    if (keepInBounds) for (const n of nodes) if (!isLocked(n)) clampNode(n);
+    if (keepInBounds)
+      nodes.forEach((n, k) => {
+        if (isLocked(n)) return;
+        const { x, y } = n;
+        clampNode(n, footprintAt(k));
+        if (n.x !== x || n.y !== y) footprints[k] = undefined;
+      });
     if (!moved) break;
   }
 
