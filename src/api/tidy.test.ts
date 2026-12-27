@@ -30,6 +30,34 @@ describe('tidy (auto-layout)', () => {
     expect(overlapWarnings(doc)).toBe(0);
   });
 
+  it('settles a pile against the margin around a locked node', () => {
+    // Every node is pushed, clamped and pushed again over many passes, so a
+    // footprint left over from before a move would end somewhere else.
+    const b = createDocument().page();
+    for (let i = 0; i < 9; i++)
+      b.node({
+        id: `n${i}`,
+        type: 'ec',
+        x: 40 + (i % 3) * 31,
+        y: 60 + Math.floor(i / 3) * 23,
+        label: i % 2 ? `A long site label ${i}` : `S${i}`,
+        ...(i === 4 ? { locked: true } : {}),
+      });
+    const page = b.build().pages[0]!;
+    expect(tidyPage(page, { snapToGrid: false })).toBe(8);
+    expect(page.nodes.map((n) => [n.x, n.y])).toEqual([
+      [52, 42],
+      [307, 42],
+      [152, 42],
+      [224, 271],
+      [71, 83],
+      [184, 118],
+      [52, 160],
+      [81, 237],
+      [190, 195],
+    ]);
+  });
+
   it('pulls an off-page node back inside the margin', () => {
     const doc = createDocument()
       .page()
