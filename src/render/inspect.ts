@@ -789,6 +789,8 @@ function checkRouting(
   interface Crossing {
     at: Pt;
     links: [LinkConfig, LinkConfig];
+    /** Where the two links sit in `routes`. */
+    routeIndexes: [number, number];
     /** The forcing mesh's description, or null when the crossing is avoidable. */
     mesh: string | null;
   }
@@ -821,32 +823,72 @@ function checkRouting(
             : linked(a1, a2, kind) && linked(b1, b2, kind)
               ? meshDesc([a1, b2], [a2, b1])
               : null;
-      crossings.push({ at, links: [s.link, t.link], mesh });
+      crossings.push({
+        at,
+        links: [s.link, t.link],
+        routeIndexes: [i, j],
+        mesh,
+      });
     }
   }
 
   // Collapse co-located crossings (a bused crossover) into one finding each:
   // greedy clustering, a crossing joins the first cluster whose centroid is
-  // within CROSSING_CLUSTER_RADIUS.
+  // within CROSSING_CLUSTER_RADIUS. Clusters are indexed by the grid cell their
+  // centroid is in, so a crossing is compared with its neighbours only: a dense
+  // page has tens of thousands of crossings. Cells are a little wider than the
+  // radius, so every cluster in reach is in the 3×3 block around the crossing.
   interface Cluster {
+    index: number;
     sumX: number;
     sumY: number;
     members: Crossing[];
+    cell: string;
   }
+  const cellSize = CROSSING_CLUSTER_RADIUS + 1;
+  const cellOf = (v: number): number => Math.floor(v / cellSize);
   const clusters: Cluster[] = [];
+  const cells = new Map<string, Set<Cluster>>();
+  const place = (k: Cluster): void => {
+    const n = k.members.length;
+    const cell = `${cellOf(k.sumX / n)},${cellOf(k.sumY / n)}`;
+    if (cell === k.cell) return;
+    cells.get(k.cell)?.delete(k);
+    k.cell = cell;
+    let here = cells.get(cell);
+    if (!here) cells.set(cell, (here = new Set()));
+    here.add(k);
+  };
   for (const c of crossings) {
-    const home = clusters.find((k) => {
-      const n = k.members.length;
-      return (
-        Math.hypot(k.sumX / n - c.at.x, k.sumY / n - c.at.y) <=
-        CROSSING_CLUSTER_RADIUS
-      );
-    });
+    const cx = cellOf(c.at.x),
+      cy = cellOf(c.at.y);
+    let home: Cluster | null = null;
+    for (let gx = cx - 1; gx <= cx + 1; gx++)
+      for (let gy = cy - 1; gy <= cy + 1; gy++)
+        for (const k of cells.get(`${gx},${gy}`) ?? []) {
+          if (home && home.index < k.index) continue;
+          const n = k.members.length;
+          if (
+            Math.hypot(k.sumX / n - c.at.x, k.sumY / n - c.at.y) <=
+            CROSSING_CLUSTER_RADIUS
+          )
+            home = k;
+        }
     if (home) {
       home.sumX += c.at.x;
       home.sumY += c.at.y;
       home.members.push(c);
-    } else clusters.push({ sumX: c.at.x, sumY: c.at.y, members: [c] });
+    } else {
+      home = {
+        index: clusters.length,
+        sumX: c.at.x,
+        sumY: c.at.y,
+        members: [c],
+        cell: '',
+      };
+      clusters.push(home);
+    }
+    place(home);
   }
   for (const k of clusters) {
     const avoidable = k.members.some((c) => c.mesh === null);
@@ -866,9 +908,9 @@ function checkRouting(
       );
       continue;
     }
-    const ids: string[] = [];
-    for (const r of routes)
-      if (k.members.some((c) => c.links.includes(r.link))) ids.push(r.link.id);
+    const ids = [...new Set(k.members.flatMap((c) => c.routeIndexes))]
+      .sort((a, b) => a - b)
+      .map((i) => routes[i]!.link.id);
     const n = k.members.length;
     const cx = round(k.sumX / n),
       cy = round(k.sumY / n);
