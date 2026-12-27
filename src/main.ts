@@ -201,6 +201,11 @@ import { enablePaletteDrag } from './ui/palette-drag.js';
 import { findInDocument, type FindMatch } from './ui/find.js';
 import type { WheelMode } from './editor/wheel.js';
 import { importConfirmText } from './ui/replace-document.js';
+import {
+  indexPageElements,
+  type ElementKind,
+  type PageElements,
+} from './ui/page-elements.js';
 import { problemField, problemsDockView } from './ui/problems-dock.js';
 import {
   typeOptionGroups,
@@ -2360,14 +2365,11 @@ const probHiddenNote = app.querySelector<HTMLSpanElement>('#prob-hidden-note')!;
  * badge layer, which only glyphs elements on the page being viewed). */
 function problemLocate(
   p: Problem,
-): { kind: 'node' | 'link' | 'zone'; id: string } | undefined {
-  const nodes = new Set(editor.page.nodes.map((n) => n.id));
-  const links = new Set(editor.page.links.map((l) => l.id));
-  const zones = new Set(editor.page.zones.map((z) => z.id));
+  els: PageElements,
+): { kind: ElementKind; id: string } | undefined {
   for (const m of `${p.where} ${p.message}`.matchAll(/"([^"]+)"/g)) {
-    if (nodes.has(m[1]!)) return { kind: 'node', id: m[1]! };
-    if (links.has(m[1]!)) return { kind: 'link', id: m[1]! };
-    if (zones.has(m[1]!)) return { kind: 'zone', id: m[1]! };
+    const kind = els.kindOf(m[1]!);
+    if (kind) return { kind, id: m[1]! };
   }
   return undefined;
 }
@@ -2377,20 +2379,15 @@ function problemLocate(
  * id from the first quoted token that names something on that page. */
 function problemLocateGlobal(
   p: Problem,
-):
-  | { pageIndex: number; kind: 'node' | 'link' | 'zone'; id: string }
-  | undefined {
+  elementsOf: (pageIndex: number) => PageElements | undefined,
+): { pageIndex: number; kind: ElementKind; id: string } | undefined {
   const pm = p.where.match(/page\[(\d+)\]/);
   const pageIndex = pm ? Number(pm[1]) : current;
-  const page = doc.pages[pageIndex];
-  if (!page) return undefined;
-  const nodes = new Set(page.nodes.map((n) => n.id));
-  const links = new Set(page.links.map((l) => l.id));
-  const zones = new Set(page.zones.map((z) => z.id));
+  const els = elementsOf(pageIndex);
+  if (!els) return undefined;
   for (const m of `${p.where} ${p.message}`.matchAll(/["']([^"']+)["']/g)) {
-    if (nodes.has(m[1]!)) return { pageIndex, kind: 'node', id: m[1]! };
-    if (links.has(m[1]!)) return { pageIndex, kind: 'link', id: m[1]! };
-    if (zones.has(m[1]!)) return { pageIndex, kind: 'zone', id: m[1]! };
+    const kind = els.kindOf(m[1]!);
+    if (kind) return { pageIndex, kind, id: m[1]! };
   }
   return undefined;
 }
@@ -2460,24 +2457,18 @@ function problemTargets(
  * Validation reports ids because that is what an agent needs; a person looking
  * at the diagram knows "Chicago-EC-01", not "nmwfa0ld0b".
  */
-function problemText(p: Problem): { message: string; where: string } {
+function problemText(
+  p: Problem,
+  elementsOf: (pageIndex: number) => PageElements | undefined,
+): { message: string; where: string } {
   const pm = p.where.match(/page\[(\d+)\]/);
   const pageIndex = pm ? Number(pm[1]) : -1;
   const page = doc.pages[pageIndex];
-  if (!page) return { message: p.message, where: p.where };
-  const nameOf = (id: string): string | undefined => {
-    const el =
-      page.nodes.find((n) => n.id === id) ??
-      page.zones.find((z) => z.id === id) ??
-      page.links.find((l) => l.id === id);
-    const label = (el as { label?: unknown } | undefined)?.label;
-    return typeof label === 'string' && label.trim()
-      ? label.trim().replace(/\s+/g, ' ')
-      : undefined;
-  };
+  const els = elementsOf(pageIndex);
+  if (!page || !els) return { message: p.message, where: p.where };
   const named = (text: string): string =>
     text.replace(/(["'])([^"']+)\1/g, (whole, _q: string, id: string) => {
-      const name = nameOf(id);
+      const name = els.labelOf(id);
       return name ? `“${name}”` : whole;
     });
   // What `where` says beyond the page (e.g. `node "n1"`, `.link 'l3'`).
@@ -2602,11 +2593,20 @@ function renderProblems(): void {
   // Keep the always-visible status-bar indicator in sync.
   renderStatus();
 
+  // One index per page for this pass, however many problems name its elements.
+  const indexes = new Map<number, PageElements>();
+  const elementsOf = (pageIndex: number): PageElements | undefined => {
+    const page = doc.pages[pageIndex];
+    let els = indexes.get(pageIndex);
+    if (!els && page) indexes.set(pageIndex, (els = indexPageElements(page)));
+    return els;
+  };
+
   const listed = showHiddenProblems ? all : problems;
   const rows = listed
     .map((p, i) => {
-      const loc = problemLocateGlobal(p);
-      const text = problemText(p);
+      const loc = problemLocateGlobal(p, elementsOf);
+      const text = problemText(p, elementsOf);
       const isHidden = hiddenProblems.has(problemKey(p));
       // Where it is fixed: the element's tab, or the Page or Document tab,
       // and the field at fault when there is one.
@@ -2693,9 +2693,12 @@ function renderProblems(): void {
   // Badge layer reuses the same (visible) `problems` list + `problemLocate`
   // mapping (the current-page locate) — one computation feeds both surfaces,
   // and badges always reflect the current page only.
+  const onPage = indexPageElements(editor.page);
   editor.setBadges(
     badgesVisible
-      ? computeBadgePlacements(problems, editor.page, problemLocate)
+      ? computeBadgePlacements(problems, editor.page, (p) =>
+          problemLocate(p, onPage),
+        )
       : [],
   );
 }
