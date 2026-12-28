@@ -5862,8 +5862,12 @@ export class Editor {
       }
     }
 
-    // A corner handle of the selected node resizes it.
-    if (this.tool === 'select' && !additive) {
+    // A corner handle of the selected node resizes it. Shift, which keeps the
+    // proportions, may be down already; over another node it adds that one.
+    if (
+      this.tool === 'select' &&
+      (!additive || (e.shiftKey && !this.nodeAt(p)))
+    ) {
       const handle = this.resizeHandleAt(p);
       if (handle) {
         const box = resizeBox(handle.node);
@@ -6445,6 +6449,7 @@ export class Editor {
   /** The work of `cancelGesture`, leaving the pointer capture as it is. */
   private abortGesture(): void {
     this.gesturePointer = null;
+    this.linkPress = null;
     const undo = this.gestureUndo;
     this.gestureUndo = null;
     this.pan = null;

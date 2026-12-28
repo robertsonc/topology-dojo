@@ -67,7 +67,7 @@ describe('cloud size', () => {
       y: 300,
       label: 'Apps',
       shapeWidth: 204,
-      shapeHeight: 96,
+      shapeHeight: 80,
     };
     expect(outline(n)).toEqual({ rx: 102, ry: 40 });
     const svg = renderPageToSVG(page([n]));

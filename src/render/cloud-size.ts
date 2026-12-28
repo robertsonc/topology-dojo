@@ -16,7 +16,7 @@ interface CloudDefaults {
 const CLOUD_DEFAULTS: Readonly<Record<string, CloudDefaults>> = {
   cloud: { w: 124, h: 68, hit: [2, 2] },
   overlayCloud: { w: 124, h: 68, hit: [2, 2] },
-  saas: { w: 68, h: 48, hit: [2, -2] },
+  saas: { w: 68, h: 40, hit: [2, 2] },
 };
 /** The engine never draws a cloud smaller than this on either axis. */
 export const CLOUD_MIN_SIZE = 24;
@@ -58,6 +58,12 @@ export function cloudSize(n: CloudLike): CloudSize | null {
     h: h ?? base.h,
     sized: w !== undefined || h !== undefined,
   };
+}
+
+/** How far the middle of a cloud of height `h` stands above the node's point:
+ * the SaaS outline is drawn a tenth of its height up, the others on it. */
+export function cloudRise(n: CloudLike, h: number): number {
+  return n.type === 'saas' ? h / 10 : 0;
 }
 
 /** The engine's hit half-extents of a sized cloud (`_getNodeAABB`), else null. */

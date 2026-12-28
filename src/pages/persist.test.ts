@@ -2,13 +2,14 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
+  isStillBlank,
   serializeDoc,
   parseDoc,
   saveLocal,
   loadLocal,
   clearLocal,
 } from './persist.js';
-import { sampleDocument, blankPage } from './model.js';
+import { sampleDocument, blankPage, type TopologyDocument } from './model.js';
 import { TEXT_LIMITS } from '../api/text.js';
 
 describe('persist', () => {
@@ -405,5 +406,51 @@ describe('persist', () => {
     });
     expect(doc).not.toBeNull();
     expect(doc!.pages[0]!.zones[0]!.nodes).toEqual([]);
+  });
+});
+
+describe('isStillBlank (whether replacing a document loses anything)', () => {
+  const blank = (): TopologyDocument => ({
+    title: 'Untitled',
+    pages: [{ ...blankPage('Frame 1'), linkAttach: { distribute: true } }],
+    customNodes: [],
+  });
+
+  it('a new document is, also after a reload or a change taken back', () => {
+    expect(isStillBlank(blank(), blank())).toBe(true);
+    expect(isStillBlank(parseDoc(serializeDoc(blank()))!, blank())).toBe(true);
+    const doc = blank();
+    doc.layers = [];
+    delete doc.pages[0]!.linkAttach;
+    Object.assign(doc.pages[0]!, {
+      caption: '',
+      emphasis: [],
+      linkAttach: { distribute: true },
+    });
+    expect(isStillBlank(doc, blank())).toBe(true);
+  });
+
+  it('one with content or a changed setting is not', () => {
+    const palette = {
+      id: 'custom',
+      name: 'Custom',
+      accent: '#112233',
+      secondary: '#445566',
+    };
+    for (const change of [
+      (d) => (d.palette = palette),
+      (d) => (d.title = 'Branch refresh'),
+      (d) => (d.layers = [{ id: 'underlay' }]),
+      (d) => (d.legend = { show: true }),
+      (d) => (d.pages[0]!.viewBox = '0 0 2000 1200'),
+      (d) => (d.pages[0]!.name = 'Site A'),
+      (d) => (d.pages[0]!.caption = 'Step one'),
+      (d) => d.pages.push(blankPage('Frame 2')),
+      (d) => d.pages[0]!.nodes.push({ id: 'n', type: 'ec', x: 0, y: 0 }),
+    ] as ((d: TopologyDocument) => unknown)[]) {
+      const doc = blank();
+      change(doc);
+      expect(isStillBlank(doc, blank()), String(change)).toBe(false);
+    }
   });
 });

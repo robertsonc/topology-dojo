@@ -47,6 +47,7 @@ import {
   loadLocal,
   parseDoc,
   saveSerialized,
+  isStillBlank,
   serializeDoc,
   type DocSlot,
 } from './pages/persist.js';
@@ -1885,12 +1886,7 @@ function hasWorkToLose(): boolean {
   // Beside a shared copy there is the person's own document, which goes too.
   if (activeSlot !== 'local') return true;
   if (serializeDoc(doc) === untouchedDoc) return false;
-  return (
-    doc.pages.some(pageHasContent) ||
-    doc.pages.length > 1 ||
-    doc.customNodes.length > 0 ||
-    (doc.stencils?.length ?? 0) > 0
-  );
+  return !isStillBlank(doc, blankDocument('Untitled'));
 }
 /**
  * Every "put another document in place of this one" goes through here: ask

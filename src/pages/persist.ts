@@ -260,6 +260,30 @@ function parseLinkAttach(v: unknown): LinkAttachOptions | undefined {
   return out;
 }
 
+/**
+ * Whether `doc` is as `blank` was made: no content, and no setting changed
+ * either (a brand palette, a sheet, a page's size or name). Page ids differ
+ * from one blank document to the next, and an emptied field counts as unset.
+ */
+export function isStillBlank(
+  doc: TopologyDocument,
+  blank: TopologyDocument,
+): boolean {
+  const plain = (d: TopologyDocument): string => {
+    const pages = d.pages.map((p) => ({ ...p, id: '' }));
+    const tidy = (_key: string, v: unknown): unknown => {
+      if (v === '' || (Array.isArray(v) && v.length === 0)) return undefined;
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+      // In one order: a setting taken away and put back moves to the end.
+      return Object.fromEntries(
+        Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)),
+      );
+    };
+    return JSON.stringify(JSON.parse(serializeDoc({ ...d, pages }), tidy));
+  };
+  return plain(doc) === plain(blank);
+}
+
 export function serializeDoc(doc: TopologyDocument): string {
   return JSON.stringify(
     {

@@ -49,6 +49,19 @@ test('replacing asks only when there is work to lose, in one dialog', async ({
   await menuCommand(page, 'file.new');
   await expect(question).toHaveCount(0);
 
+  // A blank page with a brand colour of one's own is work too.
+  await inspectorTab(page, 'document');
+  await page.locator('#dpAccent').evaluate((el: HTMLInputElement) => {
+    el.value = '#aa3366';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await menuCommand(page, 'file.new');
+  await expect(question).toContainText('Replace the current diagram?');
+  await confirmReplace(page);
+  await menuCommand(page, 'file.new');
+  await expect(question).toHaveCount(0);
+
   await tile(page, 'Router').click();
   await expect.poll(() => statusCount(page, 'nodes')).toBe(1);
   await menuCommand(page, 'file.new');

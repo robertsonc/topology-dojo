@@ -292,7 +292,7 @@ const _STATUS_HALF = {
 };
 
 /** Default half-extents of the cloud types, as drawn. */
-const _CLOUD_HALF = { cloud: [62, 34], overlayCloud: [62, 34], saas: [34, 24] };
+const _CLOUD_HALF = { cloud: [62, 34], overlayCloud: [62, 34], saas: [34, 20] };
 
 /**
  * Half-extents of a cloud the document gives a size (`shapeWidth` /
@@ -1448,7 +1448,7 @@ class TopologyDesigner {
     };
     const cloud = _cloudHalf(nodeCfg);
     const b = cloud
-      ? { rx: cloud.rx + 2, ry: cloud.ry + (nodeCfg.type === 'saas' ? -2 : 2) }
+      ? { rx: cloud.rx + 2, ry: cloud.ry + 2 }
       : bounds[nodeCfg.type] || { rx: 20, ry: 20 };
     return { x: nodeCfg.x - b.rx, y: nodeCfg.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
   }
@@ -4330,8 +4330,8 @@ ${grid}`;
       // Node Designer types (stock pack + custom) fill their hit box, so the
       // fixed 24px baseline sits on the glyph's bottom edge: clear the box.
       if (designerBox && Number(designerBox.ry) > 0) dy = Math.max(24, Number(designerBox.ry) + 14);
-      // The SaaS outline ends 2/3 down its half-height (16 of 24 by default).
-      if (cloud) dy = nodeCfg.type === 'saas' ? round2((cloud.ry * 2) / 3) + 8 : cloud.ry + 14;
+      // The SaaS outline ends 4/5 down its half-height (16 of 20 by default).
+      if (cloud) dy = nodeCfg.type === 'saas' ? round2(cloud.ry * 0.8) + 8 : cloud.ry + 14;
     }
     else dy = 4; // pure east/west: vertically centred on the glyph
     const ox = Number(nodeCfg.labelOffsetX);

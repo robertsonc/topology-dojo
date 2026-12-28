@@ -8,6 +8,7 @@ import { drawnBounds } from '../api/geometry.js';
 import { validateDocument } from '../api/validate.js';
 import { getNodeType, nodeCatalog } from '../api/catalog.js';
 import { resizeSpec } from './resize.js';
+import { renderPageToSVG } from '../server/render.js';
 import {
   blankPage,
   expectPublished,
@@ -70,12 +71,23 @@ describe('a cloud', () => {
       shapeHeight: 88,
     });
     const shift = one({ type: 'cloud' });
-    const from = se(shift);
-    // Shift is held once the drag is under way (Shift + press selects).
-    shift.down(from.x, from.y);
-    shift.move(from.x + 124, from.y, { shiftKey: true });
-    shift.up(from.x + 124, from.y);
+    dragSe(shift, 124, 68, { shiftKey: true }); // held from the press on
     expect(node(shift)).toMatchObject({ shapeWidth: 248, shapeHeight: 136 });
+  });
+
+  it('Shift: a pull along one axis alone grows or shrinks the box', () => {
+    for (const [dx, dy] of [
+      [40, 0],
+      [0, 40],
+      [-40, 0],
+      [0, -40],
+    ] as const) {
+      const h = one({ type: 'cloud' });
+      dragSe(h, dx, dy, { shiftKey: true });
+      const w = Number(node(h).shapeWidth);
+      expect(Math.sign(w - 124), `${dx},${dy}`).toBe(Math.sign(dx + dy));
+      expect(w / Number(node(h).shapeHeight)).toBeCloseTo(124 / 68, 1);
+    }
   });
 
   it('stops at its smallest size instead of turning inside out', () => {
@@ -160,8 +172,10 @@ describe('which nodes have handles', () => {
 
   it('shapes, images and text boxes resize too', () => {
     const square = one({ type: 'shape:square', shapeSize: 40 });
-    dragSe(square, 20, 5);
-    expect(node(square).shapeSize).toBe(60);
+    dragSe(square, 20, 0);
+    expect(node(square).shapeSize).toBe(50);
+    dragSe(square, -20, 0);
+    expect(node(square).shapeSize).toBe(40);
     const image = one({ type: 'image' });
     dragSe(image, 24, 8);
     expect(node(image)).toMatchObject({ imageW: 120, imageH: 80 });
@@ -169,6 +183,67 @@ describe('which nodes have handles', () => {
     dragSe(text, 40, 70);
     expect(node(text)).toMatchObject({ width: 200, y: 300 });
   });
+});
+
+it('the box handles stand on is the shape as drawn, sized or not', () => {
+  const box = (n: NodeConfig): number[] => {
+    const page = blankPage();
+    page.nodes.push(n);
+    const svg = renderPageToSVG(page);
+    const g = svg.slice(svg.indexOf(`data-tds-node="n"`));
+    const num = (tag: string, name: string): number =>
+      Number(new RegExp(`<${tag}[^>]* ${name}="([-\\d.]+)"`).exec(g)![1]);
+    if (n.type === 'shape:square' || n.type === 'shape:rectangle')
+      return ['x', 'y', 'width', 'height'].map((k) => num('rect', k));
+    if (n.type === 'shape:circle') {
+      const r = num('circle', 'r');
+      return [n.x - r, n.y - r, 2 * r, 2 * r];
+    }
+    if (n.type === 'shape:ellipse' || n.type === 'saas') {
+      // The cloud's stroked outline is the ellipse with a stroke.
+      const e = [...g.matchAll(/<ellipse [^>]*>/g)].find((m) =>
+        m[0].includes('stroke='),
+      )![0];
+      const [cx, cy, rx, ry] = ['cx', 'cy', 'rx', 'ry'].map((k) =>
+        Number(new RegExp(`\\b${k}="([-\\d.]+)"`).exec(e)![1]),
+      ) as [number, number, number, number];
+      return [cx - rx, cy - ry, 2 * rx, 2 * ry];
+    }
+    // A polygon that need not reach its box on every side: the farthest point
+    // from the node is the box's half.
+    const pts = /<polygon points="([^"]+)"/.exec(g)![1]!.trim().split(/\s+/);
+    const reach = Math.max(
+      ...pts.flatMap((p) => {
+        const [x, y] = p.split(',').map(Number) as [number, number];
+        return [Math.abs(x - n.x), Math.abs(y - n.y)];
+      }),
+    );
+    return [n.x - reach, n.y - reach, 2 * reach, 2 * reach];
+  };
+  const types = nodeCatalog()
+    .map((t) => t.type)
+    .filter(
+      (t) =>
+        t === 'saas' ||
+        (t.startsWith('shape:') &&
+          resizeSpec({ id: 'n', type: t, x: 0, y: 0 })),
+    );
+  expect(types.length).toBe(11);
+  for (const type of types)
+    for (const size of [
+      {},
+      { shapeSize: 80, shapeWidth: 120, shapeHeight: 60 },
+    ]) {
+      const n: NodeConfig = { id: 'n', type, x: 400, y: 300, ...size };
+      const b = drawnBounds(n);
+      const drawn = box(n);
+      [b.x, b.y, b.w, b.h].forEach((v, i) =>
+        expect(v, `${type} ${JSON.stringify(size)} [${i}]`).toBeCloseTo(
+          drawn[i]!,
+          1,
+        ),
+      );
+    }
 });
 
 it('a cloud size that is not a positive number is reported', () => {

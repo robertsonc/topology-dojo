@@ -4,7 +4,7 @@
  * owns the gesture.
  */
 import { drawnBounds, type BoundsRect } from '../api/geometry.js';
-import { cloudSize, CLOUD_MIN_SIZE } from '../render/cloud-size.js';
+import { cloudRise, cloudSize, CLOUD_MIN_SIZE } from '../render/cloud-size.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
 
 export type Corner = 'nw' | 'ne' | 'sw' | 'se';
@@ -73,7 +73,9 @@ export interface ResizeResult {
 /**
  * The node's position and size once `corner` has been dragged to `to`. The
  * opposite corner stays where it is; with `fromCentre` the middle does.
- * `keepRatio` holds the proportions `start` had. Values are whole numbers.
+ * `keepRatio` holds the proportions `start` had: the corner then follows the
+ * pointer's place along the diagonal, so either axis alone grows or shrinks
+ * the box. Values are whole numbers.
  */
 export function resizeTo(
   node: NodeConfig,
@@ -91,9 +93,9 @@ export function resizeTo(
     : { x: mid.x - (sx * start.w) / 2, y: mid.y - (sy * start.h) / 2 };
   const reach = opts.fromCentre ? 2 : 1;
   // Never through the fixed point: the box stops at its smallest size.
-  let w = Math.max(spec.min, sx * (to.x - fixed.x) * reach);
-  let h = Math.max(spec.min, sy * (to.y - fixed.y) * reach);
-  if (spec.mode === 'uniform') w = h = Math.max(w, h);
+  let w = sx * (to.x - fixed.x) * reach;
+  let h = sy * (to.y - fixed.y) * reach;
+  if (spec.mode === 'uniform') w = h = (w + h) / 2;
   else if (
     spec.mode === 'box' &&
     opts.keepRatio &&
@@ -101,21 +103,29 @@ export function resizeTo(
     start.h > 0
   ) {
     const k = Math.max(
-      w / start.w,
-      h / start.h,
+      (w * start.w + h * start.h) / (start.w ** 2 + start.h ** 2),
       spec.min / start.w,
       spec.min / start.h,
     );
     w = start.w * k;
     h = start.h * k;
   }
+  w = Math.max(spec.min, w);
+  h = Math.max(spec.min, h);
   w = Math.round(w);
   h = Math.round(h);
   const centre = (at: number, sign: number, size: number): number =>
     Math.round(opts.fromCentre ? at : at + (sign * size) / 2);
   return {
     x: centre(fixed.x, sx, w),
-    y: spec.mode === 'width' ? node.y : centre(fixed.y, sy, h),
+    // A SaaS cloud stands a little above its node's own point.
+    y:
+      spec.mode === 'width'
+        ? node.y
+        : Math.round(
+            (opts.fromCentre ? fixed.y : fixed.y + (sy * h) / 2) +
+              cloudRise(node, h),
+          ),
     size: Object.fromEntries(spec.keys.map((key, i) => [key, i === 0 ? w : h])),
   };
 }

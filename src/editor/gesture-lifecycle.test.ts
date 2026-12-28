@@ -357,6 +357,18 @@ describe('a second finger takes the first finger’s drag back', () => {
     expect(h.changes.count).toBe(0);
   });
 
+  it('a link started by the first finger is not made by the second', () => {
+    const h = harness(scene());
+    const before = h.editor.page.links.length;
+    h.editor.setTool('link');
+    h.down(300, 300, finger(11)); // on node a
+    h.down(500, 420, finger(12)); // a pinch
+    h.up(300, 300, finger(11));
+    h.move(600, 300, finger(12));
+    h.up(600, 300, finger(12)); // on node b
+    expect(h.editor.page.links).toHaveLength(before);
+  });
+
   it('a rubber band started by the first finger is dropped', () => {
     const h = harness(scene());
     h.down(240, 240, finger(11));
