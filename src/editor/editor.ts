@@ -2750,18 +2750,37 @@ export class Editor {
   }
 
   /**
-   * Where a step stands: `undo` when it is in effect, `redo` when it has been
-   * undone, null when no page remembers it.
+   * A step that spans pages, and where it stands: `undo` when it is in effect,
+   * `redo` when it has been undone. `next` says that it is the next one on
+   * every page that holds it. Null when no page remembers it.
    */
-  documentStepState(id: string): StepDirection | null {
+  documentStep(
+    id: string,
+  ): { step: DocumentStep; state: StepDirection; next: boolean } | null {
     const pages = [this.page.id, ...this.histories.keys()];
-    const holds = (direction: StepDirection) =>
-      pages.some((page) =>
-        this.historyOf(page)[direction].some(
-          (entry) => 'document' in entry && entry.document.id === id,
-        ),
-      );
-    return holds('undo') ? 'undo' : holds('redo') ? 'redo' : null;
+    for (const state of ['undo', 'redo'] as const)
+      for (const page of pages)
+        for (const entry of this.historyOf(page)[state])
+          if ('document' in entry && entry.document.id === id)
+            return {
+              step: entry.document,
+              state,
+              next: this.pagesPast(entry, state).length === 0,
+            };
+    return null;
+  }
+
+  /** Undo the step `id` when it is the next one, whatever page is shown. */
+  undoDocumentStep(id: string): boolean {
+    if (this.gestureActive()) return false;
+    for (const page of [this.page.id, ...this.histories.keys()]) {
+      const entry = this.historyOf(page).undo.at(-1);
+      if (!entry || !('document' in entry) || entry.document.id !== id)
+        continue;
+      this.endNudgeRun();
+      return this.takeDocumentEntry(entry, 'undo');
+    }
+    return false;
   }
 
   /** A page's stacks, wherever they are kept at the moment. */
@@ -2782,18 +2801,16 @@ export class Editor {
   private takeDocumentEntry(
     entry: DocumentEntry,
     direction: StepDirection,
-  ): void {
+  ): boolean {
     const { document: step, holders } = entry;
-    const later = holders.filter(
-      (id) => this.historyOf(id)[direction].at(-1) !== entry,
-    );
+    const later = this.pagesPast(entry, direction);
     if (later.length) {
       this.documentSteps?.blocked(step, direction, later);
-      return;
+      return false;
     }
     // The shell loads the resulting document, which may put another page on
     // the canvas; the stacks move with their page ids.
-    if (!this.documentSteps?.take(step, direction)) return;
+    if (!this.documentSteps?.take(step, direction)) return false;
     const other = direction === 'undo' ? 'redo' : 'undo';
     for (const id of holders) {
       const history = this.historyOf(id);
@@ -2801,6 +2818,17 @@ export class Editor {
       history[other].push(entry);
     }
     this.afterHistoryStep();
+    return true;
+  }
+
+  /** The holders of a step for which it is not the next one. */
+  private pagesPast(
+    entry: DocumentEntry,
+    direction: StepDirection,
+  ): readonly string[] {
+    return entry.holders.filter(
+      (id) => this.historyOf(id)[direction].at(-1) !== entry,
+    );
   }
 
   /* ── gesture → operation funnel (Packet S2) ───────────────────────
@@ -2988,7 +3016,10 @@ export class Editor {
     const prev = this.undoStack.at(-1);
     if (prev === undefined) return;
     this.endNudgeRun();
-    if ('document' in prev) return this.takeDocumentEntry(prev, 'undo');
+    if ('document' in prev) {
+      this.takeDocumentEntry(prev, 'undo');
+      return;
+    }
     this.undoStack.pop();
     // Undo/redo replace the page wholesale; emitting precise inverse ops isn't
     // worth the risk, so we drop any buffered intent and let the sync fall back
@@ -3006,7 +3037,10 @@ export class Editor {
     const next = this.redoStack.at(-1);
     if (next === undefined) return;
     this.endNudgeRun();
-    if ('document' in next) return this.takeDocumentEntry(next, 'redo');
+    if ('document' in next) {
+      this.takeDocumentEntry(next, 'redo');
+      return;
+    }
     this.redoStack.pop();
     this.pendingOps = [];
     this.undoStack.push(this.capture(next.resized));

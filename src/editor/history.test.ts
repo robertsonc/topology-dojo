@@ -304,19 +304,21 @@ describe('undo leaves page settings edited outside history alone (CODE-09)', () 
 });
 
 describe('a step over several pages', () => {
-  /** Two pages; "the assistant" labels a node on each of them. */
+  /** "The assistant" labels a node on the first two of three pages. */
   function setup() {
     const one = scene();
     one.id = 'p1';
     const two = scene();
     two.id = 'p2';
+    const three = scene();
+    three.id = 'p3';
     const h = harness(one);
     const blocked: string[][] = [];
-    const doc = { title: '', customNodes: [], pages: [one, two] };
+    const doc = { title: '', customNodes: [], pages: [one, two, three] };
     const show = (labels: string) => {
       // Like the shell: new page objects, the same page on the canvas.
       doc.pages = structuredClone(doc.pages);
-      for (const page of doc.pages) page.nodes[0]!.label = labels;
+      for (const page of doc.pages.slice(0, 2)) page.nodes[0]!.label = labels;
       h.editor.setPage(doc.pages.find((p) => p.id === h.editor.page.id)!);
     };
     h.editor.documentSteps = {
@@ -348,12 +350,12 @@ describe('a step over several pages', () => {
     h.editor.focusNode('b');
     h.editor.nudge(20, 0);
     h.turn();
-    expect(h.editor.documentStepState('t1')).toBe('undo');
+    expect(h.editor.documentStep('t1')?.state).toBe('undo');
     h.open('p2');
     expect(h.editor.historyDepth()).toBe(1);
     h.editor.undo();
     expect([h.label('p1'), h.label('p2')]).toEqual(['A', 'A']);
-    expect(h.editor.documentStepState('t1')).toBe('redo');
+    expect(h.editor.documentStep('t1')?.state).toBe('redo');
     expect(h.editor.canUndo()).toBe(false);
 
     // The other page is past it too: next there is the person's own edit.
@@ -377,6 +379,7 @@ describe('a step over several pages', () => {
     h.editor.undo();
     expect(h.blocked).toEqual([['p2']]);
     expect(h.label('p1')).toBe('Assistant');
+    expect(h.editor.documentStep('t1')?.next).toBe(false);
     h.open('p2');
     h.editor.undo(); // the nudge
     h.editor.undo(); // the turn
@@ -395,12 +398,25 @@ describe('a step over several pages', () => {
     expect(h.label('p2')).toBe('A');
   });
 
+  it('can be undone by name, from a page that does not hold it', () => {
+    const h = setup();
+    h.turn();
+    h.open('p3');
+    expect(h.editor.canUndo()).toBe(false);
+    expect(h.editor.documentStep('t1')?.next).toBe(true);
+    expect(h.editor.undoDocumentStep('t1')).toBe(true);
+    expect([h.label('p1'), h.label('p2')]).toEqual(['A', 'A']);
+    expect(h.editor.page.id).toBe('p3');
+    expect(h.editor.documentStep('t1')?.state).toBe('redo');
+    expect(h.editor.undoDocumentStep('t1')).toBe(false); // already undone
+  });
+
   it('stays when the document cannot be put back', () => {
     const h = setup();
     h.turn();
     h.editor.documentSteps!.take = () => false;
     h.editor.undo();
-    expect(h.editor.documentStepState('t1')).toBe('undo');
+    expect(h.editor.documentStep('t1')?.state).toBe('undo');
     expect(h.editor.canRedo()).toBe(false);
   });
 
@@ -419,6 +435,6 @@ describe('a step over several pages', () => {
     });
     expect(h.editor.canUndo()).toBe(true);
     h.editor.undo();
-    expect(h.editor.documentStepState('t2')).toBe('redo');
+    expect(h.editor.documentStep('t2')?.state).toBe('redo');
   });
 });
