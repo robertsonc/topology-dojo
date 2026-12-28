@@ -1,0 +1,661 @@
+/**
+ * `/api/agent/*` end to end inside workerd: the real routes, chat object,
+ * coordinator and registry, with only the model replaced by a script. The
+ * script is chosen by a word in the request (`#fabric`, `#hang`, …), so what
+ * the assistant would be told is also what drives it.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  buildWorkerBundle,
+  startMiniflare,
+  type MiniflareHandle,
+} from './worker-harness.js';
+import { signSession } from '../server/session.js';
+import {
+  decodeTurnEvents,
+  type AgentRefusal,
+  type ChatHistory,
+  type TurnEvent,
+  type TurnRecord,
+} from '../agent/model.js';
+
+const SECRET = 'agent-api-test-secret';
+const ORIGIN = 'http://worker.test';
+
+const FIXTURE = String.raw`
+import { defaultHandler } from './worker/default-handler.ts';
+import { TopologyChat as RealChat } from './worker/chat.ts';
+export { TopologyDocument } from './worker/document.ts';
+export { TopologyRegistry } from './worker/registry.ts';
+export { AnalyticsLog } from './worker/analytics.ts';
+
+const calls = [];
+let release = () => {};
+
+const op = (type, rest) => ({ type, ...rest });
+const node = (pageId, id, x) => op('element.add', { pageId, kind: 'nodes', element: { id, type: 'switch', x, y: 200, label: id } });
+const label = (pageId, elementId, text) => op('element.patch', { pageId, kind: 'nodes', elementId, patch: { set: { label: text } } });
+
+function reply(content, tools = []) {
+  return {
+    choices: [{
+      finish_reason: tools.length ? 'tool_calls' : 'stop',
+      message: { role: 'assistant', content, tool_calls: tools.map(([name, args], i) => ({ id: 'c' + i, type: 'function', function: { name, arguments: JSON.stringify(args) } })) },
+    }],
+    usage: { prompt_tokens: 1200, completion_tokens: 40, total_tokens: 1240, prompt_tokens_details: { cached_tokens: 1000 } },
+  };
+}
+const write = (...operations) => reply('', [['apply_workspace_changes', { operations }]]);
+
+const scripts = {
+  question: () => reply('It has one switch.'),
+  fabric: (step) => [
+    () => reply('', [['get_workspace_elements', { pageId: 'p1' }]]),
+    () => write(node('p1', 'spine', 300), label('p1', 'a', 'Leaf')),
+    () => write(node('p2', 'edge', 300)),
+    () => reply('Added a spine and an edge switch.'),
+  ][step](),
+  label: (step) => step ? reply('Renamed.') : write(label('p1', 'a', 'Assistant')),
+  refused: () => write(label('p1', 'missing', 'x')),
+  late: async (step, signal) => {
+    if (step) return reply('Renamed.');
+    await new Promise((resolve) => { release = resolve; });
+    return write(label('p1', 'a', 'Assistant'));
+  },
+  hang: (step, signal) => step ? new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('3008: aborted')))) : write(label('p1', 'a', 'Never')),
+  busy: () => { throw new Error('3040: Capacity temporarily exceeded, please try again.'); },
+  budget: () => { throw new Error('Spending limit exceeded'); },
+};
+
+const AI = {
+  async run(model, input, options) {
+    const { signal, ...rest } = options;
+    calls.push({ model, input: structuredClone(input), options: rest });
+    const last = input.messages.findLast((m) => m.role === 'user' && m.content.includes('Request: '));
+    const name = /#(\w+)/.exec(last.content.split('Request: ').at(-1))[1];
+    const step = input.messages.filter((m) => m.role === 'tool').length;
+    return scripts[name](step, signal);
+  },
+};
+
+export class TopologyChat extends RealChat {
+  constructor(ctx, env) {
+    super(ctx, { ...env, AI });
+    this.stubEnv = env;
+  }
+  // The state a restart leaves: a stored running turn that nothing runs.
+  async abandon(record) {
+    await this.ctx.storage.put('turn:' + record.at + ':' + record.id, record);
+  }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname === '/__calls') return Response.json(calls.splice(0));
+    if (url.pathname === '/__release') { release(); return new Response('ok'); }
+    if (url.pathname === '/__abandon') {
+      const { name, record } = await request.json();
+      const ns = env.CHAT_AGENT;
+      await ns.get(ns.idFromName(name)).abandon(record);
+      return new Response('ok');
+    }
+    return defaultHandler.fetch(request, {
+      ...env,
+      ASSETS: { fetch: async () => new Response('Not Found', { status: 404 }) },
+    }, ctx);
+  },
+};
+`;
+
+let handle: MiniflareHandle;
+let off: MiniflareHandle;
+
+const node = (id: string) => ({
+  id,
+  type: 'switch',
+  x: 100,
+  y: 100,
+  label: id,
+});
+const blank = (id: string, name: string, nodes: unknown[]) => ({
+  id,
+  name,
+  viewBox: '0 0 1050 700',
+  nodes,
+  links: [],
+  anchors: [],
+  zones: [],
+  flowPaths: [],
+  policyMarkers: [],
+});
+
+/** One signed-in person with one two-page workspace. */
+class Person {
+  private constructor(
+    readonly uid: string,
+    readonly cookie: string,
+    readonly workspaceId: string,
+  ) {}
+
+  static async create(uid: string): Promise<Person> {
+    const token = await signSession({ uid, login: `user${uid}` }, SECRET);
+    const cookie = `tdg_session=${token}`;
+    const res = await handle.fetch('/api/workspaces', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        document: {
+          title: 'Lab',
+          customNodes: [],
+          pages: [
+            blank('p1', 'Core', [node('a')]),
+            blank('p2', 'WAN', [node('b')]),
+          ],
+        },
+      }),
+    });
+    expect(res.status, await res.clone().text()).toBe(201);
+    const { id } = (await res.json()) as { id: string };
+    return new Person(uid, cookie, id);
+  }
+
+  post(route: string, body: object, headers: Record<string, string> = {}) {
+    return handle.fetch(`/api/agent/${route}`, {
+      method: 'POST',
+      headers: {
+        cookie: this.cookie,
+        origin: ORIGIN,
+        'content-type': 'application/json',
+        ...headers,
+      },
+      body: JSON.stringify({ workspaceId: this.workspaceId, ...body }),
+    });
+  }
+
+  chat(message: string, turnId: string = crypto.randomUUID()) {
+    return this.post('chat', { turnId, message, pageId: 'p1' });
+  }
+
+  /** Send a message and wait for its end. */
+  async turn(message: string, turnId?: string) {
+    const res = await this.chat(message, turnId);
+    expect(res.status, message).toBe(200);
+    const events = await readEvents(res);
+    const last = events.at(-1);
+    if (last?.type !== 'done') throw new Error('the stream had no end');
+    return { events, record: last.turn };
+  }
+
+  async history(): Promise<ChatHistory> {
+    const res = await handle.fetch(
+      `/api/agent/history?workspaceId=${this.workspaceId}`,
+      { headers: { cookie: this.cookie } },
+    );
+    return (await res.json()) as ChatHistory;
+  }
+
+  async workspace<T>(path = '', init: object = {}): Promise<T> {
+    const res = await handle.fetch(
+      `/api/workspaces/${this.workspaceId}${path}`,
+      {
+        headers: { cookie: this.cookie, 'content-type': 'application/json' },
+        ...init,
+      },
+    );
+    expect(res.ok, `${path}: ${await res.clone().text()}`).toBe(true);
+    return (await res.json()) as T;
+  }
+
+  async label(id: string): Promise<string | undefined> {
+    const { document } = await this.workspace<{
+      document: { pages: { nodes: { id: string; label: string }[] }[] };
+    }>();
+    return document.pages.flatMap((p) => p.nodes).find((n) => n.id === id)
+      ?.label;
+  }
+
+  async edit(baseRevision: number, label: string): Promise<void> {
+    await this.workspace('/operations', {
+      method: 'POST',
+      body: JSON.stringify({
+        operationId: crypto.randomUUID(),
+        baseRevision,
+        operations: [
+          {
+            type: 'element.patch',
+            pageId: 'p1',
+            kind: 'nodes',
+            elementId: 'a',
+            patch: { set: { label } },
+          },
+        ],
+      }),
+    });
+  }
+}
+
+async function readEvents(res: {
+  text(): Promise<string>;
+}): Promise<TurnEvent[]> {
+  const { events, rest } = decodeTurnEvents(await res.text());
+  expect(rest).toBe('');
+  return events;
+}
+
+async function modelCalls() {
+  return (await (await handle.fetch('/__calls')).json()) as {
+    model: string;
+    input: { messages: { role: string; content: string }[] };
+    options: Record<string, unknown>;
+  }[];
+}
+
+beforeAll(async () => {
+  const options = {
+    kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
+    durableObjects: {
+      TOPOLOGY_DOCUMENT: { className: 'TopologyDocument', useSQLite: true },
+      TOPOLOGY_REGISTRY: { className: 'TopologyRegistry', useSQLite: true },
+      ANALYTICS: { className: 'AnalyticsLog', useSQLite: true },
+      CHAT_AGENT: { className: 'TopologyChat', useSQLite: true },
+    },
+  };
+  const vars = {
+    GITHUB_CLIENT_ID: 'test-client-id',
+    GITHUB_CLIENT_SECRET: SECRET,
+    ANALYTICS_ENABLED: 'true',
+    ADMIN_GITHUB_ID: '1',
+  };
+  const build = () =>
+    buildWorkerBundle(FIXTURE, { sourcefile: 'agent-api-fixture.ts' });
+  [handle, off] = await Promise.all([
+    startMiniflare({
+      ...options,
+      bundle: await build(),
+      vars: {
+        ...vars,
+        IN_UI_AGENT_ENABLED: 'true',
+        IN_UI_AGENT_GATEWAY: 'gw-test',
+      },
+    }),
+    startMiniflare({ ...options, bundle: await build(), vars }),
+  ]);
+}, 60_000);
+
+afterAll(async () => {
+  await handle?.dispose();
+  await off?.dispose();
+});
+
+describe('who may use it', () => {
+  it('nobody while the flag is off, and the editor is told so', async () => {
+    const res = await off.fetch('/api/agent/history?workspaceId=w');
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as AgentRefusal).error).toBe(
+      'assistant_disabled',
+    );
+    const me = async (h: MiniflareHandle) =>
+      (await (await h.fetch('/api/me?optional=1')).json()) as object;
+    expect(await me(off)).toEqual({ login: null, assistant: false });
+    expect(await me(handle)).toEqual({ login: null, assistant: true });
+  });
+
+  it('nobody without a session', async () => {
+    for (const [method, route] of [
+      ['POST', 'chat'],
+      ['POST', 'stop'],
+      ['POST', 'undo'],
+      ['GET', 'history'],
+      ['DELETE', 'history'],
+    ] as const) {
+      const res = await handle.fetch(`/api/agent/${route}?workspaceId=w`, {
+        method,
+        headers: { origin: ORIGIN, 'content-type': 'application/json' },
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      });
+      expect(res.status, `${method} ${route}`).toBe(401);
+    }
+  });
+
+  it('no other site on the behalf of someone signed in', async () => {
+    const me = await Person.create('100');
+    const body = { turnId: crypto.randomUUID(), message: '#label' };
+    for (const origin of ['https://evil.test', 'null', ''])
+      expect((await me.post('chat', body, { origin })).status).toBe(403);
+    // A form post cannot send JSON.
+    expect(
+      (await me.post('chat', body, { 'content-type': 'text/plain' })).status,
+    ).toBe(415);
+    const del = await handle.fetch(
+      `/api/agent/history?workspaceId=${me.workspaceId}`,
+      { method: 'DELETE', headers: { cookie: me.cookie } },
+    );
+    expect(del.status).toBe(403);
+    expect(await modelCalls()).toEqual([]);
+  });
+
+  it('nobody on a diagram of someone else, and that costs no quota', async () => {
+    const owner = await Person.create('101');
+    const other = await Person.create('102');
+    const res = await other.post('chat', {
+      workspaceId: owner.workspaceId,
+      turnId: crypto.randomUUID(),
+      message: '#label',
+    });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as AgentRefusal).error).toBe(
+      'unknown_workspace',
+    );
+    expect(await modelCalls()).toEqual([]);
+    expect((await owner.turn('#question')).record.status).toBe('done');
+  });
+
+  it('only with a well-formed message', async () => {
+    const me = await Person.create('103');
+    const turnId = crypto.randomUUID();
+    for (const body of [
+      { turnId, message: '  ' },
+      { turnId, message: 'x'.repeat(4_001) },
+      { turnId, message: 'x'.repeat(40_000) },
+      { turnId: 'a:b', message: 'hi' },
+      { turnId, message: 'hi', selection: [1] },
+      { turnId, message: 'hi', workspaceId: 5 },
+    ])
+      expect((await me.post('chat', body)).status).toBe(400);
+  });
+});
+
+describe('a turn', () => {
+  it('changes two pages as one revision and reports each step', async () => {
+    const me = await Person.create('200');
+    await modelCalls();
+    const { events, record } = await me.turn('Build it #fabric');
+
+    expect(events.map((e) => e.type)).toEqual([
+      'start',
+      'activity',
+      'activity',
+      'staged',
+      'activity',
+      'staged',
+      'committing',
+      'committed',
+      'done',
+    ]);
+    expect(record).toMatchObject({
+      status: 'done',
+      reply: 'Added a spine and an edge switch.',
+      activity: [
+        { label: 'Read page “Core”' },
+        { label: 'Staged 2 changes' },
+        { label: 'Staged 1 change' },
+      ],
+      change: {
+        revision: 1,
+        operations: 3,
+        pages: [
+          { id: 'p1', name: 'Core' },
+          { id: 'p2', name: 'WAN' },
+        ],
+      },
+      usage: {
+        steps: 4,
+        inputTokens: 4_800,
+        cachedTokens: 4_000,
+        outputTokens: 160,
+      },
+    });
+    const changes = await me.workspace<{
+      changes: { source: string; actor: { label: string } }[];
+    }>('/changes?since=0');
+    expect(changes.changes).toHaveLength(1);
+    expect(changes.changes[0]).toMatchObject({
+      source: 'in-ui-agent',
+      actor: { label: 'In-UI assistant' },
+    });
+    expect(await me.label('edge')).toBe('edge');
+    expect((await me.history()).turns).toEqual([record]);
+  });
+
+  it('calls the model through the gateway, unlogged, as this user', async () => {
+    const me = await Person.create('201');
+    await modelCalls();
+    await me.turn('#question');
+    const [call] = await modelCalls();
+    expect(call!.model).toBe('@cf/zai-org/glm-4.7-flash');
+    expect(call!.options).toEqual({
+      gateway: {
+        id: 'gw-test',
+        collectLog: false,
+        skipCache: true,
+        metadata: { user_id: '201' },
+      },
+    });
+    expect(JSON.stringify(call!.input)).not.toContain('user201');
+  });
+
+  it('leaves no revision when it only answers, or is refused', async () => {
+    const me = await Person.create('202');
+    const question = await me.turn('How many? #question');
+    expect(question.record.change).toBeUndefined();
+    const refusedTurn = await me.turn('#refused');
+    expect(refusedTurn.record.notice).toMatchObject({ code: 'rejected' });
+    expect(refusedTurn.record.notice!.message).toContain('missing');
+    expect(refusedTurn.record.activity).toHaveLength(3);
+    expect((await me.workspace<{ revision: number }>()).revision).toBe(0);
+  });
+
+  it('remembers what was said and done before', async () => {
+    const me = await Person.create('203');
+    await me.turn('Rename it #label');
+    await modelCalls();
+    await me.turn('And now? #question');
+    const [call] = await modelCalls();
+    const text = call!.input.messages.map((m) => `${m.role}: ${m.content}`);
+    expect(text[1]).toBe('user: Rename it #label');
+    expect(text[2]).toBe(
+      'assistant: Renamed. [Applied as revision 1: 1 changes]',
+    );
+  });
+
+  it('is one turn however often it is sent', async () => {
+    const me = await Person.create('204');
+    const id = crypto.randomUUID();
+    const first = await me.turn('#label', id);
+    const again = await me.turn('#label', id);
+    expect(again.record).toEqual(first.record);
+    expect((await me.workspace<{ revision: number }>()).revision).toBe(1);
+  });
+
+  it('never overwrites an edit made meanwhile', async () => {
+    const me = await Person.create('205');
+    const res = await me.chat('#late');
+    await me.edit(0, 'Mine');
+    await handle.fetch('/__release');
+    const events = await readEvents(res);
+    const record = (events.at(-1) as { turn: TurnRecord }).turn;
+    expect(record.change).toBeUndefined();
+    expect(record.proposal).toMatchObject({ operations: 1 });
+    expect(await me.label('a')).toBe('Mine');
+    const proposals =
+      await me.workspace<{ id: string; status: string }[]>('/proposals');
+    expect(proposals).toEqual([
+      expect.objectContaining({
+        id: record.proposal!.id,
+        status: 'conflicted',
+      }),
+    ]);
+  });
+
+  it('says why the model could not answer', async () => {
+    const me = await Person.create('206');
+    await modelCalls();
+    const busy = await me.turn('#busy');
+    expect(busy.record).toMatchObject({
+      status: 'failed',
+      notice: { code: 'unavailable' },
+    });
+    // Out of capacity is worth one more try; an empty budget is not.
+    expect(await modelCalls()).toHaveLength(2);
+    const budget = await me.turn('#budget');
+    expect(budget.record.notice).toMatchObject({ code: 'budget' });
+    expect(await modelCalls()).toHaveLength(1);
+  });
+});
+
+describe('while one runs', () => {
+  it('it can be stopped, and then changed nothing', async () => {
+    const me = await Person.create('300');
+    const turnId = crypto.randomUUID();
+    const res = await me.chat('#hang', turnId);
+
+    const second = await me.chat('#question');
+    expect(second.status).toBe(409);
+    expect(((await second.json()) as AgentRefusal).error).toBe('busy');
+    expect((await me.history()).turns[0]).toMatchObject({ status: 'running' });
+
+    const stop = await me.post('stop', { turnId });
+    expect(await stop.json()).toEqual({ stopped: true });
+    const events = await readEvents(res);
+    expect(events.map((e) => e.type)).toContain('staged');
+    expect(events.at(-1)).toMatchObject({
+      type: 'done',
+      turn: {
+        status: 'stopped',
+        notice: { code: 'stopped' },
+        // What was used up to then is still counted.
+        usage: { steps: 1, inputTokens: 1_200 },
+      },
+    });
+    expect((await me.workspace<{ revision: number }>()).revision).toBe(0);
+    // And the next message goes through.
+    expect((await me.turn('#question')).record.status).toBe('done');
+    expect(await (await me.post('stop', { turnId })).json()).toEqual({
+      stopped: false,
+    });
+  });
+
+  it('it goes on without the tab that started it', async () => {
+    const me = await Person.create('301');
+    const res = await me.chat('#late');
+    await res.body!.cancel();
+    await handle.fetch('/__release');
+    await expect
+      .poll(async () => (await me.history()).turns[0]!.status)
+      .toBe('done');
+    expect(await me.label('a')).toBe('Assistant');
+  });
+
+  it('a restart is reported as what really happened', async () => {
+    const me = await Person.create('302');
+    const { record } = await me.turn('#label');
+    const abandon = (extra: object) =>
+      handle.fetch('/__abandon', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: `chat:${me.uid}:${me.workspaceId}`,
+          record: {
+            ...record,
+            change: undefined,
+            reply: '',
+            status: 'running',
+            ...extra,
+          },
+        }),
+      });
+    // Lost after its commit, and lost before.
+    await abandon({});
+    await abandon({ id: 'lost-turn', at: '2999-01-01T00:00:00.000Z' });
+    const { turns } = await me.history();
+    expect(turns[0]).toMatchObject({ status: 'done', change: record.change });
+    expect(turns[1]).toMatchObject({
+      status: 'failed',
+      notice: { code: 'interrupted' },
+    });
+  });
+});
+
+describe('afterwards', () => {
+  it('a turn can be taken back, unless later edits would go with it', async () => {
+    const me = await Person.create('400');
+    const { record } = await me.turn('#label');
+    const undo = (body: object = {}) =>
+      me.post('undo', { turnId: record.id, ...body });
+
+    expect((await undo()).status).toBe(200);
+    expect(await me.label('a')).toBe('a');
+
+    const again = await me.turn('Once more #label');
+    await me.edit(again.record.change!.revision, 'Mine');
+    const refusedUndo = await me.post('undo', { turnId: again.record.id });
+    expect(refusedUndo.status).toBe(409);
+    expect(await refusedUndo.json()).toMatchObject({
+      error: 'later_changes',
+      laterRevisions: 1,
+    });
+    expect(await me.label('a')).toBe('Mine');
+    const forced = await me.post('undo', {
+      turnId: again.record.id,
+      force: true,
+    });
+    expect(forced.status).toBe(200);
+    expect(await me.label('a')).toBe('a');
+  });
+
+  it('there is nothing to take back where nothing was changed', async () => {
+    const me = await Person.create('401');
+    const { record } = await me.turn('#question');
+    const res = await me.post('undo', { turnId: record.id });
+    expect(res.status).toBe(404);
+  });
+
+  it('the conversation can be forgotten', async () => {
+    const me = await Person.create('402');
+    await me.turn('#label');
+    const res = await handle.fetch(
+      `/api/agent/history?workspaceId=${me.workspaceId}`,
+      { method: 'DELETE', headers: { cookie: me.cookie, origin: ORIGIN } },
+    );
+    expect(res.status).toBe(200);
+    expect((await me.history()).turns).toEqual([]);
+    expect(await me.label('a')).toBe('Assistant');
+  });
+
+  it('too many messages are refused with a time to wait', async () => {
+    const me = await Person.create('403');
+    for (let i = 0; i < 6; i++) await me.turn('#question');
+    const res = await me.chat('#question');
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(await res.json()).toMatchObject({ error: 'quota' });
+  });
+
+  it('the admin sees which tools ran, and nothing that was said', async () => {
+    const me = await Person.create('404');
+    await me.turn('Secret plan #fabric');
+    const token = await signSession({ uid: '1', login: 'admin' }, SECRET);
+    const admin = async <T>(path: string) =>
+      (await (
+        await handle.fetch(`/api/admin/${path}`, {
+          headers: { cookie: `tdg_session=${token}` },
+        })
+      ).json()) as T;
+    const find = async () =>
+      (
+        await admin<{
+          sessions: { ownerId: string; sessionId: string; surface?: string }[];
+        }>('sessions')
+      ).sessions.find((s) => s.ownerId === '404');
+    await expect.poll(find).toMatchObject({ surface: 'assistant' });
+    const detail = await admin<{ events: { toolName: string }[] }>(
+      `sessions/${(await find())!.sessionId}`,
+    );
+    expect(detail.events.map((e) => e.toolName)).toEqual([
+      'get_workspace_elements',
+      'apply_workspace_changes',
+      'apply_workspace_changes',
+    ]);
+    expect(JSON.stringify(detail)).not.toContain('Secret');
+  });
+});

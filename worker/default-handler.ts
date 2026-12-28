@@ -39,6 +39,7 @@ import {
 } from './auth.js';
 import { handleWorkspaceApi } from './workspace-api.js';
 import { handleProfileApi } from './profile-api.js';
+import { handleAgentApi } from './agent-api.js';
 import { handleAdminApi } from './admin-api.js';
 import { handleStagingFault, STAGING_FAULT_PATH } from './staging-fault.js';
 import { listShares, publishSnapshot, revokeShare } from './share.js';
@@ -533,6 +534,10 @@ async function route(
     if (!profilesEnabled(env)) return profilesDisabledResponse();
     return handleProfileApi(request, env);
   }
+  // The in-app assistant (proposal 0017). Its own flag, session and origin
+  // checks are the first thing the handler does.
+  if (pathname === '/api/agent' || pathname.startsWith('/api/agent/'))
+    return handleAgentApi(request, env);
   if (pathname === '/api/share' || pathname.startsWith('/api/share/')) {
     return handleShareApi(request, env);
   }

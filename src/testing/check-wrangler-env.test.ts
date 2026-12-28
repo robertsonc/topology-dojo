@@ -131,6 +131,35 @@ describe('check-wrangler-env: synthetic fixtures', () => {
     expect(codesOf(violations)).toContain('do-script-name');
   });
 
+  it('flags bindings production has and staging lacks', () => {
+    const config = structuredClone(validConfig()) as ReturnType<
+      typeof validConfig
+    > & { ai?: unknown };
+    config.durable_objects.bindings.push({
+      name: 'CHAT_AGENT',
+      class_name: 'TopologyChat',
+    });
+    config.ai = { binding: 'AI' };
+    expect(codesOf(checkWranglerConfig(config))).toEqual([
+      'do-binding-missing',
+      'ai-binding-mismatch',
+    ]);
+  });
+
+  it('flags an AI Gateway shared between staging and production', () => {
+    const config = structuredClone(validConfig());
+    Object.assign(config.vars, { IN_UI_AGENT_GATEWAY: 'chat' });
+    Object.assign(config.env.staging.vars, { IN_UI_AGENT_GATEWAY: 'chat' });
+    expect(codesOf(checkWranglerConfig(config))).toEqual(['ai-gateway-shared']);
+  });
+
+  it('keeps the assistant off in production until it is accepted (0017)', () => {
+    const config = parseWranglerJsonc(
+      readFileSync(WRANGLER_JSONC_PATH, 'utf8'),
+    );
+    expect(config.vars?.IN_UI_AGENT_ENABLED).toBe('false');
+  });
+
   it('flags migration drift between staging and top-level', () => {
     const config = structuredClone(validConfig());
     config.env.staging.migrations.pop(); // drop v3

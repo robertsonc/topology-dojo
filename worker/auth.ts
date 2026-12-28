@@ -18,7 +18,7 @@
  * secret is optional so existing deployments keep working.
  */
 import type { WorkerEnv } from './env.js';
-import { analyticsEnabled, isAdmin } from './env.js';
+import { analyticsEnabled, assistantEnabled, isAdmin } from './env.js';
 import {
   SESSION_COOKIE_NAME,
   parseCookies,
@@ -223,9 +223,13 @@ export async function handleMe(
   env: WorkerEnv,
 ): Promise<Response> {
   const user = await currentUser(request, env);
+  // Told to guests as well: the editor offers them the way to sign in.
+  const assistant = assistantEnabled(env);
   if (!user)
     return new URL(request.url).searchParams.get('optional') === '1'
-      ? new Response(JSON.stringify({ login: null }), { headers: json })
+      ? new Response(JSON.stringify({ login: null, assistant }), {
+          headers: json,
+        })
       : new Response('{}', { status: 401, headers: json });
   // `admin` lets the app reveal the owner-only Admin chip without exposing the
   // configured admin id; the real gate is the `/api/admin` routes, not this.
@@ -234,6 +238,7 @@ export async function handleMe(
       login: user.login,
       name: user.name,
       admin: isAdmin(env, user.uid),
+      assistant,
     }),
     { headers: json },
   );

@@ -1,0 +1,693 @@
+/**
+ * The in-app assistant's conversation about one diagram (docs/proposals/0017).
+ *
+ * One Durable Object per user and workspace. It keeps the conversation, runs
+ * one turn at a time and commits what the turn staged as one revision:
+ *
+ *   start → admit (Registry: one running turn, quotas) → model/tool steps on a
+ *   working copy → commit once (or save as a proposal) → store the record
+ *
+ * The turn belongs to this object and not to the request that started it: a
+ * closed tab does not stop it, and the drawer picks the result up from the
+ * history. Only `/api/agent/*` (`worker/agent-api.ts`) calls in, after it has
+ * checked the session.
+ */
+import { DurableObject } from 'cloudflare:workers';
+import { ChatToolbox, WRITE_TOOL } from '../src/agent/chat-tools.js';
+import {
+  ASSISTANT_MODEL,
+  ASSISTANT_MODEL_LABEL,
+  MAX_KEPT_TURNS,
+  TURN_LIMITS,
+  TURN_RETENTION_DAYS,
+  emptyUsage,
+  encodeTurnEvent,
+  type AgentRefusal,
+  type ChatHistory,
+  type TurnEvent,
+  type TurnNoticeCode,
+  type TurnRecord,
+} from '../src/agent/model.js';
+import { turnMessages } from '../src/agent/prompt.js';
+import {
+  runTurn,
+  type ModelReply,
+  type ModelRequest,
+} from '../src/agent/turn-loop.js';
+import { TurnWorkspace } from '../src/agent/turn-workspace.js';
+import {
+  modelFailure,
+  modelInput,
+  modelReply,
+} from '../src/agent/workers-ai.js';
+import type { ToolCallEvent } from '../src/agent-activity/model.js';
+import {
+  formatRateLimitError,
+  rateLimitBucketForTool,
+} from '../src/mcp/rate-limit.js';
+import { currentRegistryName } from '../src/mcp/registry-address.js';
+import type {
+  CommitRequest,
+  WorkspaceSnapshot,
+} from '../src/workspace/model.js';
+import { indexSession, loadTrail, recordTrailEvent } from './agent-activity.js';
+import { workerCatalogLoader } from './catalog.js';
+import type { WorkerEnv } from './env.js';
+import type { TopologyRegistry } from './registry.js';
+import { renderDocument } from './render.js';
+import { WorkspaceService, type WorkspaceUser } from './workspaces.js';
+
+const TURN_PREFIX = 'turn:';
+const DAY_MS = 86_400_000;
+/** The owner's lock outlives the turn's own time limit by the commit's. */
+const LOCK_MS = TURN_LIMITS.milliseconds + 30_000;
+const KEEP_ALIVE_MS = 15_000;
+
+export interface StartTurnInput {
+  user: WorkspaceUser;
+  workspaceId: string;
+  turnId: string;
+  request: string;
+  pageId?: string;
+  selection?: string[];
+}
+
+/** What the routes get back when a request cannot be served. */
+export interface Refused {
+  status: number;
+  refusal: AgentRefusal;
+}
+
+export function refused(
+  status: number,
+  error: AgentRefusal['error'],
+  message: string,
+  extra: Partial<AgentRefusal> = {},
+): Refused {
+  return { status, refusal: { error, message, ...extra } };
+}
+
+/** The turn was ended from outside the loop: nothing of it is committed. */
+class TurnEnded extends Error {
+  constructor(readonly code: Extract<TurnNoticeCode, 'stopped' | 'time'>) {
+    super(code);
+  }
+}
+
+const ENDED_MESSAGES = {
+  stopped: 'Stopped. Nothing was changed.',
+  time: 'This took too long and was stopped. Nothing was changed. Try a smaller request.',
+} as const;
+
+const LIMIT_MESSAGES = {
+  steps:
+    'Reached the number of steps one message can take. Send another to go on.',
+  tokens: 'Reached the size limit for one message. Send another to go on.',
+} as const;
+
+/** A turn in progress: its events so far, and who is listening. */
+class RunningTurn {
+  readonly controller = new AbortController();
+  /** From here on the turn can no longer be stopped. */
+  committing = false;
+  private readonly events: TurnEvent[] = [];
+  private readonly listeners = new Set<ReadableByteStreamController>();
+  private readonly encoder = new TextEncoder();
+  private readonly timeout: ReturnType<typeof setTimeout>;
+  private readonly keepAlive: ReturnType<typeof setInterval>;
+
+  constructor(readonly record: TurnRecord) {
+    this.timeout = setTimeout(() => this.end('time'), TURN_LIMITS.milliseconds);
+    this.keepAlive = setInterval(
+      () => this.write(': keep-alive\n\n'),
+      KEEP_ALIVE_MS,
+    );
+  }
+
+  /** Stop the turn, unless its commit has begun. */
+  end(code: 'stopped' | 'time'): boolean {
+    if (this.committing || this.controller.signal.aborted) return false;
+    this.controller.abort(new TurnEnded(code));
+    return true;
+  }
+
+  /** Settles as `work` does, or rejects as soon as the turn is ended. */
+  untilEnded<T>(work: Promise<T>): Promise<T> {
+    const { signal } = this.controller;
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      work
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener('abort', onAbort));
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  emit(event: TurnEvent): void {
+    this.events.push(event);
+    this.write(encodeTurnEvent(event));
+    if (event.type !== 'done') return;
+    clearTimeout(this.timeout);
+    clearInterval(this.keepAlive);
+    for (const listener of this.listeners) {
+      try {
+        listener.close();
+      } catch {
+        // Already gone.
+      }
+    }
+    this.listeners.clear();
+  }
+
+  /** Everything so far, then the rest as it happens. */
+  stream(): ReadableStream {
+    let mine: ReadableByteStreamController | undefined;
+    return new ReadableStream({
+      type: 'bytes',
+      start: (controller) => {
+        mine = controller;
+        for (const event of this.events)
+          controller.enqueue(this.encoder.encode(encodeTurnEvent(event)));
+        this.listeners.add(controller);
+      },
+      cancel: () => {
+        if (mine) this.listeners.delete(mine);
+      },
+    });
+  }
+
+  private write(text: string): void {
+    const bytes = this.encoder.encode(text);
+    for (const listener of this.listeners) {
+      try {
+        // Each listener needs its own copy: a byte stream takes the buffer.
+        listener.enqueue(bytes.slice());
+      } catch {
+        this.listeners.delete(listener);
+      }
+    }
+  }
+}
+
+function doneStream(turn: TurnRecord): ReadableStream {
+  return new ReadableStream({
+    type: 'bytes',
+    start(controller) {
+      controller.enqueue(
+        new TextEncoder().encode(encodeTurnEvent({ type: 'done', turn })),
+      );
+      controller.close();
+    },
+  });
+}
+
+function eventStream(body: ReadableStream): Response {
+  return new Response(body, {
+    headers: {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+    },
+  });
+}
+
+function turnKey(record: Pick<TurnRecord, 'at' | 'id'>): string {
+  return `${TURN_PREFIX}${record.at}:${record.id}`;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export class TopologyChat extends DurableObject<WorkerEnv> {
+  private running: RunningTurn | undefined;
+
+  /** Begin a turn (or join it, when this one is already known). */
+  async startTurn(input: StartTurnInput): Promise<Response | Refused> {
+    const known = (await this.turns()).find((t) => t.id === input.turnId);
+    if (this.running?.record.id === input.turnId)
+      return eventStream(this.running.stream());
+    if (known) return eventStream(doneStream(known));
+
+    const service = new WorkspaceService(this.env, input.user, {
+      migrateLegacyOnAccess: false,
+    });
+    let snapshot: WorkspaceSnapshot;
+    try {
+      snapshot = await service.snapshot(input.workspaceId);
+    } catch (error) {
+      console.error('assistant could not open the workspace', error);
+      return refused(
+        404,
+        'unknown_workspace',
+        'This diagram is not in your cloud workspaces.',
+      );
+    }
+    const registry = this.registry(input.user);
+    const admission = await registry.beginAssistantTurn(input.turnId, LOCK_MS);
+    if (!admission.ok)
+      return admission.reason === 'busy'
+        ? refused(
+            409,
+            'busy',
+            'The assistant is still working on your last message.',
+          )
+        : refused(429, 'quota', quotaMessage(admission.limit), {
+            retryAfterMs: admission.limit.retryAfterMs,
+          });
+
+    const earlier = await this.turns();
+    const turn = new RunningTurn({
+      id: input.turnId,
+      at: new Date().toISOString(),
+      request: input.request,
+      status: 'running',
+      reply: '',
+      activity: [],
+      usage: emptyUsage(),
+    });
+    this.running = turn;
+    await this.ctx.storage.put(turnKey(turn.record), turn.record);
+    turn.emit({
+      type: 'start',
+      turnId: input.turnId,
+      model: ASSISTANT_MODEL_LABEL,
+    });
+    this.ctx.waitUntil(
+      this.runToEnd(turn, input, service, snapshot, earlier).finally(() =>
+        registry.endAssistantTurn(input.turnId),
+      ),
+    );
+    return eventStream(turn.stream());
+  }
+
+  /** Stop the running turn. False when it is over or already being applied. */
+  async stopTurn(turnId: string): Promise<boolean> {
+    return this.running?.record.id === turnId && this.running.end('stopped');
+  }
+
+  async history(
+    user: WorkspaceUser,
+    workspaceId: string,
+  ): Promise<ChatHistory> {
+    const turns = await this.turns();
+    for (const turn of turns)
+      if (turn.status === 'running' && turn.id !== this.running?.record.id)
+        await this.recover(turn, user, workspaceId);
+    return {
+      model: ASSISTANT_MODEL_LABEL,
+      turns: turns.map((turn) =>
+        turn.id === this.running?.record.id ? this.running.record : turn,
+      ),
+    };
+  }
+
+  /** Forget the conversation. The diagram and its checkpoints stay. */
+  async clear(): Promise<void> {
+    const keep = this.running && turnKey(this.running.record);
+    const keys = [...(await this.stored()).keys()].filter((k) => k !== keep);
+    if (keys.length) await this.ctx.storage.delete(keys);
+  }
+
+  async turn(turnId: string): Promise<TurnRecord | null> {
+    return (await this.turns()).find((turn) => turn.id === turnId) ?? null;
+  }
+
+  /** The tool-call trail, as the admin dashboard reads it from MCP sessions. */
+  async getActivityTrail(): Promise<ToolCallEvent[]> {
+    return loadTrail(this.ctx.storage);
+  }
+
+  /** Forget turns that are past their time in a conversation nobody opens. */
+  override async alarm(): Promise<void> {
+    await this.prune();
+  }
+
+  private async runToEnd(
+    turn: RunningTurn,
+    input: StartTurnInput,
+    service: WorkspaceService,
+    snapshot: WorkspaceSnapshot,
+    earlier: TurnRecord[],
+  ): Promise<void> {
+    const { record } = turn;
+    const startedAt = Date.now();
+    try {
+      await this.runSteps(turn, input, service, snapshot, earlier);
+      record.status = 'done';
+    } catch (error) {
+      const reason: unknown = turn.controller.signal.aborted
+        ? turn.controller.signal.reason
+        : error;
+      if (reason instanceof TurnEnded) {
+        record.status = reason.code === 'stopped' ? 'stopped' : 'failed';
+        record.notice = {
+          code: reason.code,
+          message: ENDED_MESSAGES[reason.code],
+        };
+      } else {
+        console.error('assistant turn failed', errorText(error));
+        const failure = modelFailure(error);
+        record.status = 'failed';
+        record.notice = {
+          code: failure.code,
+          message: `${failure.message} Nothing was changed.`,
+        };
+      }
+    }
+    try {
+      await this.ctx.storage.put(turnKey(record), record);
+      await this.prune();
+    } catch (error) {
+      console.error('assistant turn could not be stored', errorText(error));
+    }
+    this.running = undefined;
+    turn.emit({ type: 'done', turn: record });
+    logTurn(record, Date.now() - startedAt);
+    await this.indexActivity(input.user);
+  }
+
+  private async runSteps(
+    turn: RunningTurn,
+    input: StartTurnInput,
+    service: WorkspaceService,
+    snapshot: WorkspaceSnapshot,
+    earlier: TurnRecord[],
+  ): Promise<void> {
+    const { record } = turn;
+    const { signal } = turn.controller;
+    const work = new TurnWorkspace(
+      input.workspaceId,
+      snapshot.revision,
+      snapshot.document,
+    );
+    let trail = loadTrail(this.ctx.storage);
+    const toolbox = new ChatToolbox({
+      turn: work,
+      reads: service,
+      renderDocument,
+      catalog: workerCatalogLoader(this.env.ASSETS),
+      consumeWrite: () => this.consumeWrite(input.user),
+      onSettled: (toolName, outcome) => {
+        // One after another: each write is the whole trail.
+        trail = trail.then((events) =>
+          recordTrailEvent(this.ctx.storage, events, { toolName, outcome }),
+        );
+        this.ctx.waitUntil(trail);
+      },
+    });
+
+    const result = await runTurn({
+      messages: turnMessages(
+        input.request,
+        {
+          revision: snapshot.revision,
+          document: snapshot.document,
+          pageId: input.pageId,
+          selection: input.selection,
+        },
+        earlier,
+      ),
+      tools: toolbox.modelTools,
+      callModel: (request) =>
+        turn.untilEnded(this.callModel(request, input.user.uid, signal)),
+      callTool: (name, args) => turn.untilEnded(toolbox.call(name, args)),
+      checkpoint: () => signal.throwIfAborted(),
+      onActivity: (activity) => {
+        record.activity.push(activity);
+        turn.emit({ type: 'activity', activity });
+      },
+      onStaged: (operations) => turn.emit({ type: 'staged', operations }),
+      usage: record.usage,
+    });
+    record.reply = result.reply;
+    if (result.limit === 'rejected') {
+      record.notice = {
+        code: 'rejected',
+        message: `The changes were refused, so nothing was changed.${result.refusal ? ` Last reason: ${result.refusal}` : ''}`,
+      };
+    } else {
+      signal.throwIfAborted();
+      if (work.changesDocument()) {
+        turn.committing = true;
+        await this.commit(turn, input, service, work);
+      }
+      if (result.limit)
+        record.notice ??= {
+          code: result.limit,
+          message: LIMIT_MESSAGES[result.limit],
+        };
+    }
+    record.reply ||= fallbackReply(record);
+  }
+
+  private async commit(
+    turn: RunningTurn,
+    input: StartTurnInput,
+    service: WorkspaceService,
+    work: TurnWorkspace,
+  ): Promise<void> {
+    const { record } = turn;
+    const operations = [...work.operations];
+    turn.emit({ type: 'committing', operations: operations.length });
+    const request: CommitRequest = {
+      operationId: commitId(record.id),
+      baseRevision: work.baseRevision,
+      operations,
+    };
+    let refusal: string;
+    try {
+      const result = await service.applyChatTurn(input.workspaceId, request, {
+        id: checkpointId(record.id),
+        name: `Before “${clip(record.request, 60)}”`,
+      });
+      if (result.ok) {
+        record.change = {
+          revision: result.revision,
+          operations: result.summary.count,
+          pages: result.summary.affectedPageIds.map((id) => ({
+            id,
+            name:
+              work.document.pages.find((p) => p.id === id)?.name ??
+              work.base.pages.find((p) => p.id === id)?.name ??
+              id,
+          })),
+          checkpointId: checkpointId(record.id),
+        };
+        turn.emit({ type: 'committed', change: record.change });
+        return;
+      }
+      refusal = result.message;
+    } catch (error) {
+      refusal = errorText(error);
+    }
+    console.error('assistant turn was not committed', refusal);
+    try {
+      // The coordinator remembers its answer per operation id, so the
+      // proposal needs one of its own.
+      const saved = await service.proposeChatTurn(
+        input.workspaceId,
+        { ...request, operationId: `${commitId(record.id)}_proposal` },
+        clip(record.request, 100),
+        record.reply,
+      );
+      if (!saved.ok) throw new Error(saved.message);
+      record.proposal = {
+        id: saved.proposal.id,
+        operations: operations.length,
+      };
+      turn.emit({
+        type: 'proposal',
+        id: saved.proposal.id,
+        operations: operations.length,
+      });
+    } catch (error) {
+      console.error('assistant turn could not be proposed', errorText(error));
+      record.notice = {
+        code: 'failed',
+        message:
+          'The changes could not be applied to the current diagram. Nothing was changed.',
+      };
+    }
+  }
+
+  private async callModel(
+    request: ModelRequest,
+    uid: string,
+    signal: AbortSignal,
+  ): Promise<ModelReply> {
+    const gateway = this.env.IN_UI_AGENT_GATEWAY;
+    const run = async () =>
+      modelReply(
+        await this.env.AI.run(
+          ASSISTANT_MODEL,
+          modelInput(request) as unknown as ChatCompletionsInput,
+          {
+            signal,
+            ...(gateway
+              ? {
+                  gateway: {
+                    id: gateway,
+                    // Prompts carry diagram content: no logs, no cache.
+                    collectLog: false,
+                    skipCache: true,
+                    // What the gateway's per-user spending limit goes by.
+                    metadata: { user_id: uid },
+                  },
+                }
+              : {}),
+          },
+        ),
+      );
+    try {
+      return await run();
+    } catch (error) {
+      if (signal.aborted || !modelFailure(error).retry) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      signal.throwIfAborted();
+      return run();
+    }
+  }
+
+  private async consumeWrite(user: WorkspaceUser): Promise<void> {
+    const bucket = rateLimitBucketForTool(WRITE_TOOL);
+    if (!bucket) return;
+    const result = await this.registry(user).consumeQuota(bucket);
+    if (!result.allowed) throw new Error(formatRateLimitError(result));
+  }
+
+  /**
+   * A record says "running" but this object is not running it: the object was
+   * restarted mid-turn. The change log knows whether the commit got through.
+   */
+  private async recover(
+    record: TurnRecord,
+    user: WorkspaceUser,
+    workspaceId: string,
+  ): Promise<void> {
+    try {
+      const service = new WorkspaceService(this.env, user, {
+        migrateLegacyOnAccess: false,
+      });
+      const { changes } = await service.changes(workspaceId, 0, 200);
+      const committed = changes.find(
+        (change) => change.operationId === commitId(record.id),
+      );
+      if (committed) {
+        const pages = (await service.manifest(workspaceId)).pages;
+        record.status = 'done';
+        record.change = {
+          revision: committed.revision,
+          operations: committed.summary.count,
+          pages: committed.summary.affectedPageIds.map((id) => ({
+            id,
+            name: pages.find((page) => page.id === id)?.name ?? id,
+          })),
+          checkpointId: checkpointId(record.id),
+        };
+        record.reply = 'The changes were applied.';
+      } else {
+        record.status = 'failed';
+        record.notice = {
+          code: 'interrupted',
+          message: 'This was interrupted. Nothing was changed. Try again.',
+        };
+      }
+      await this.ctx.storage.put(turnKey(record), record);
+    } catch (error) {
+      // Leave it for the next read rather than say something untrue.
+      console.error('assistant turn could not be recovered', errorText(error));
+    }
+  }
+
+  private registry(user: WorkspaceUser): DurableObjectStub<TopologyRegistry> {
+    const ns = this.env.TOPOLOGY_REGISTRY;
+    return ns.get(ns.idFromName(currentRegistryName(user.uid)));
+  }
+
+  private stored(): Promise<Map<string, TurnRecord>> {
+    return this.ctx.storage.list<TurnRecord>({ prefix: TURN_PREFIX });
+  }
+
+  /** The conversation, oldest first. */
+  private async turns(): Promise<TurnRecord[]> {
+    return [...(await this.stored()).values()];
+  }
+
+  private async prune(): Promise<void> {
+    const entries = [...(await this.stored()).entries()];
+    const oldest = Date.now() - TURN_RETENTION_DAYS * DAY_MS;
+    const drop = entries
+      .filter(
+        ([, turn], index) =>
+          index < entries.length - MAX_KEPT_TURNS ||
+          Date.parse(turn.at) <= oldest,
+      )
+      .map(([key]) => key);
+    if (drop.length) await this.ctx.storage.delete(drop);
+    const next = entries.find(([key]) => !drop.includes(key));
+    if (next)
+      await this.ctx.storage.setAlarm(
+        Date.parse(next[1].at) + TURN_RETENTION_DAYS * DAY_MS,
+      );
+  }
+
+  private async indexActivity(user: WorkspaceUser): Promise<void> {
+    const toolCallCount = (await loadTrail(this.ctx.storage)).length;
+    if (!toolCallCount) return;
+    await indexSession(this.env, {
+      sessionId: this.ctx.id.toString(),
+      ownerId: user.uid,
+      ownerLogin: user.login,
+      lastToolAt: new Date().toISOString(),
+      toolCallCount,
+      surface: 'assistant',
+    });
+  }
+}
+
+function commitId(turnId: string): string {
+  return `chat_${turnId}`;
+}
+
+function checkpointId(turnId: string): string {
+  return `cp_chat_${turnId}`;
+}
+
+function clip(text: string, max: number): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+function quotaMessage(limit: { limit: number; windowMs: number }): string {
+  return limit.windowMs >= DAY_MS
+    ? `You have used the ${limit.limit} messages you can send in a day.`
+    : `You can send ${limit.limit} messages a minute. Wait a moment.`;
+}
+
+/** Words for a turn the model ended without any. */
+function fallbackReply(record: TurnRecord): string {
+  if (record.change) return 'Done.';
+  if (record.notice || record.proposal) return '';
+  return 'I have nothing to change.';
+}
+
+/** Metadata only: never the request, the reply or anything from the diagram. */
+function logTurn(record: TurnRecord, durationMs: number): void {
+  console.log(
+    JSON.stringify({
+      event: 'assistant_turn',
+      turnId: record.id,
+      status: record.status,
+      notice: record.notice?.code ?? null,
+      outcome: record.change
+        ? 'committed'
+        : record.proposal
+          ? 'proposed'
+          : 'unchanged',
+      operations: record.change?.operations ?? record.proposal?.operations ?? 0,
+      durationMs,
+      ...record.usage,
+    }),
+  );
+}

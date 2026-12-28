@@ -8,6 +8,7 @@ import type { TopologyRegistry } from './registry.js';
 import type { TopologyDocument } from './document.js';
 import type { AuthoringProfile } from './profile.js';
 import type { AnalyticsLog } from './analytics.js';
+import type { TopologyChat } from './chat.js';
 
 export interface WorkerEnv {
   /** Static-assets binding (the Vite build in ./dist). */
@@ -44,6 +45,14 @@ export interface WorkerEnv {
    * migration ships inert in production and a later deploy activates it.
    */
   ANALYTICS: DurableObjectNamespace<AnalyticsLog>;
+  /**
+   * The in-app assistant's conversations (proposal 0017, migration `v6`): one
+   * object per user and workspace, which also runs the turn. Gated by
+   * `IN_UI_AGENT_ENABLED`; the migration ships inert.
+   */
+  CHAT_AGENT: DurableObjectNamespace<TopologyChat>;
+  /** Workers AI, used by the in-app assistant only. */
+  AI: Ai;
   /** KV namespace where `share_topology` snapshots published documents. */
   TOPOLOGY_KV: KVNamespace;
   /** KV namespace where the OAuth provider stores grants/tokens. */
@@ -158,6 +167,21 @@ export interface WorkerEnv {
    */
   ANALYTICS_ENABLED?: string;
   /**
+   * Feature flag gating the in-app assistant (proposal 0017): the
+   * `/api/agent/*` routes and the `assistant` field of `/api/me` that makes
+   * the editor show it. A new Durable Object class and a paid model, so it is
+   * opt-in like `PROFILES_ENABLED`: only the literal `"true"` enables it, and
+   * it also needs the shared workspaces (`WORKSPACE_ENABLED`).
+   */
+  IN_UI_AGENT_ENABLED?: string;
+  /**
+   * AI Gateway the assistant's model calls go through, for its spending limit
+   * per user. The gateway has to exist in the account first (it is created in
+   * the dashboard, see `docs/DEPLOYMENT_RUNBOOK.md`); unset calls Workers AI
+   * directly, with only the app's own limits.
+   */
+  IN_UI_AGENT_GATEWAY?: string;
+  /**
    * The single GitHub numeric id (as a string) allowed to reach the admin
    * dashboard (`/api/admin/*`). The gate is **fail-closed**: with this unset,
    * `isAdmin` returns false for everyone, so the admin surface is inert even if
@@ -221,6 +245,16 @@ export function analyticsEnabled(
   env: Pick<WorkerEnv, 'ANALYTICS_ENABLED'>,
 ): boolean {
   return env.ANALYTICS_ENABLED === 'true';
+}
+
+/**
+ * Whether the in-app assistant is available. Opt-in (only the exact string
+ * `"true"`), and never without the shared workspaces it works on.
+ */
+export function assistantEnabled(
+  env: Pick<WorkerEnv, 'IN_UI_AGENT_ENABLED' | 'WORKSPACE_ENABLED'>,
+): boolean {
+  return env.IN_UI_AGENT_ENABLED === 'true' && workspaceEnabled(env);
 }
 
 /**

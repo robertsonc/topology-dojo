@@ -68,7 +68,19 @@
     // staging UAT in proposal 0005 passes; forward-only recovery like every
     // other flag: redeploy with "false" to disable, never roll back.
     "API_KEYS_ENABLED": "false",
+    // In-app assistant (proposal 0017 / migration v6): opt-in flag
+    // (worker/env.ts assistantEnabled — only the literal "true" enables) for
+    // the /api/agent routes and the editor's Assistant button. Every message
+    // costs Workers AI usage. Production stays "false" until the staging
+    // acceptance in proposal 0017 passes AND the gateway below exists with its
+    // spending limit. Forward-only recovery: redeploy with "false".
+    "IN_UI_AGENT_ENABLED": "false",
+    // AI Gateway for the assistant's model calls (created in the dashboard;
+    // see docs/DEPLOYMENT_RUNBOOK.md). Unused while the flag is off.
+    "IN_UI_AGENT_GATEWAY": "topology-dojo-chat",
   },
+  // Workers AI, for the in-app assistant only (proposal 0017).
+  "ai": { "binding": "AI" },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
@@ -101,6 +113,9 @@
       // ANALYTICS_ENABLED (Initiative A reuses this flag — no new flag).
       // Metadata only: never diagram content, prompts, or tool arguments.
       { "name": "ANALYTICS", "class_name": "AnalyticsLog" },
+      // In-app assistant conversations (migration v6): one instance per user
+      // and workspace; also runs the turn. Gated by IN_UI_AGENT_ENABLED.
+      { "name": "CHAT_AGENT", "class_name": "TopologyChat" },
     ],
   },
   // TOPOLOGY_KV backs `share_topology` snapshots; OAUTH_KV backs the OAuth
@@ -123,6 +138,9 @@
     // bootstrapped inert, then activated by the current top-level
     // ANALYTICS_ENABLED value. Must stay identical to staging migrations.
     { "tag": "v5", "new_sqlite_classes": ["AnalyticsLog"] },
+    // In-app assistant: the TopologyChat DO class. Append-only. Ships inert
+    // while IN_UI_AGENT_ENABLED is "false".
+    { "tag": "v6", "new_sqlite_classes": ["TopologyChat"] },
   ],
   "observability": { "enabled": true },
   // env.staging — isolated, production-like preview surface (proposal 0004,
@@ -178,6 +196,11 @@
         // use → revoke journey can be exercised end to end before production
         // activates it. worker/api-keys.ts apiKeysEnabled().
         "API_KEYS_ENABLED": "true",
+        // Staging opts INTO the in-app assistant (proposal 0017) for its
+        // acceptance run. worker/env.ts assistantEnabled(). The gateway is
+        // staging's own, so its spending limit and usage are separate.
+        "IN_UI_AGENT_ENABLED": "true",
+        "IN_UI_AGENT_GATEWAY": "topology-dojo-chat-staging",
         // Staging-only synthetic-fault gate (worker/staging-fault.ts, game-day
         // drills — docs/GAME_DAY.md). Must be exactly "staging", must exist
         // ONLY here: check-wrangler-env.mjs fails the build if any
@@ -186,6 +209,8 @@
         // (`wrangler secret put DIAGNOSTICS_TOKEN --env staging`), never a var.
         "DIAGNOSTICS_ENV": "staging",
       },
+      // Not inherited either. Workers AI has no per-environment resource.
+      "ai": { "binding": "AI" },
       // Staging's own KV namespaces (operator checklist O2) — never the
       // production ids above.
       "kv_namespaces": [
@@ -202,10 +227,11 @@
           { "name": "TOPOLOGY_DOCUMENT", "class_name": "TopologyDocument" },
           { "name": "AUTHORING_PROFILE", "class_name": "AuthoringProfile" },
           { "name": "ANALYTICS", "class_name": "AnalyticsLog" },
+          { "name": "CHAT_AGENT", "class_name": "TopologyChat" },
         ],
       },
       // Full migration history repeated verbatim — staging must apply the
-      // exact same v1-v5 sequence production does (check-wrangler-env.mjs
+      // exact same v1-v6 sequence production does (check-wrangler-env.mjs
       // deep-equals this against the top-level array).
       "migrations": [
         { "tag": "v1", "new_sqlite_classes": ["TopologyMcp"] },
@@ -213,6 +239,7 @@
         { "tag": "v3", "new_sqlite_classes": ["TopologyDocument"] },
         { "tag": "v4", "new_sqlite_classes": ["AuthoringProfile"] },
         { "tag": "v5", "new_sqlite_classes": ["AnalyticsLog"] },
+        { "tag": "v6", "new_sqlite_classes": ["TopologyChat"] },
       ],
     },
   },

@@ -49,6 +49,7 @@ describe('session HMAC secret — fallback to GITHUB_CLIENT_SECRET', () => {
       login: 'octocat',
       name: 'The Octocat',
       admin: false,
+      assistant: false,
     });
   });
 
@@ -91,6 +92,7 @@ describe('session HMAC secret — prefers SESSION_HMAC_SECRET', () => {
       login: 'octocat',
       name: 'The Octocat',
       admin: false,
+      assistant: false,
     });
   });
 
