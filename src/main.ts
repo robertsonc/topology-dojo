@@ -7097,8 +7097,13 @@ async function openAssistantDrawer(): Promise<void> {
     emptyDocument: () =>
       doc.pages.every((page) => !page.nodes.length && !page.zones?.length),
     selection: () => {
-      const link = editor.getSelectedLink();
-      return link ? [link.id] : [...editor.selectedNodeIds()];
+      const zone = editor.getSelectedZone();
+      return {
+        nodes: editor.selectedNodeIds(),
+        links: editor.selectedLinkIds(),
+        anchors: editor.selectedAnchorIds(),
+        zones: zone ? [zone.id] : [],
+      };
     },
     undoState: (turnId) => {
       if (undone.has(turnId)) return 'undone';

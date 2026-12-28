@@ -138,14 +138,19 @@ export class TurnWorkspace {
       throw new Error('one message can stage at most 512 KiB of changes');
     this.working = applyOperations(this.working, operations);
     this.staged = next;
-    const problems = [...documentErrors(this.working)].filter(
-      (message) => !this.errorsBefore.has(message),
-    );
     return {
       added: operations.length,
       total: next.length,
-      problems: problems.slice(0, MAX_REPORTED_PROBLEMS),
+      problems: this.problems(),
     };
+  }
+
+  /** Errors the staged changes would leave in the diagram, such as a link to
+   * a node they removed. With any, the turn is not to be committed. */
+  problems(): string[] {
+    return [...documentErrors(this.working)]
+      .filter((message) => !this.errorsBefore.has(message))
+      .slice(0, MAX_REPORTED_PROBLEMS);
   }
 
   /** Whether committing would change anything (an edit may undo another). */

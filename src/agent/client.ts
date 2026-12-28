@@ -5,6 +5,7 @@ import {
   type ChatHistory,
   type TurnEvent,
   type TurnRecord,
+  type TurnSelection,
 } from './model.js';
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -97,7 +98,7 @@ export interface TurnRequest {
   turnId: string;
   message: string;
   pageId: string;
-  selection: string[];
+  selection: TurnSelection;
 }
 
 /**

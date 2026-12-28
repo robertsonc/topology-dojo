@@ -53,6 +53,8 @@ export interface TurnLoopOptions {
   checkpoint: () => void;
   onActivity: (activity: TurnActivity) => void;
   onStaged: (operations: number) => void;
+  /** Errors the staged changes would leave in the diagram. */
+  problems: () => readonly string[];
   /** Counted up as the turn goes, so it is right however the turn ends. */
   usage: TurnUsage;
 }
@@ -84,6 +86,7 @@ export async function runTurn(
   const messages = [...options.messages];
   const toolTokens = estimateTokens(tools);
   let failedSteps = 0;
+  let askedToRepair = false;
   let refusal = '';
 
   const ask = async (
@@ -129,7 +132,18 @@ export async function runTurn(
       'auto',
       Math.min(TURN_LIMITS.outputTokensPerStep, outputLeft),
     );
-    if (!reply.toolCalls.length) return { reply: reply.text.trim() };
+    if (!reply.toolCalls.length) {
+      const problems = options.problems();
+      if (!problems.length || askedToRepair)
+        return { reply: reply.text.trim() };
+      askedToRepair = true;
+      if (reply.text) messages.push({ role: 'assistant', content: reply.text });
+      messages.push({
+        role: 'user',
+        content: `Your staged changes leave errors, so they cannot be applied yet: ${JSON.stringify(problems)} Fix these with the tools, then answer again.`,
+      });
+      continue;
+    }
 
     messages.push({
       role: 'assistant',

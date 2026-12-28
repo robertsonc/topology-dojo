@@ -417,6 +417,21 @@ test('a page deleted after a turn does not block Ctrl+Z', async ({ page }) => {
   await expect.poll(async () => (await at('ec')).x).toBe(start);
 });
 
+test('the assistant is told everything that is selected', async ({ page }) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  await page.locator('#page-canvas').focus();
+  await page.keyboard.press('Control+a');
+  await ask(page, 'Make these red');
+  await expect.poll(() => server.asked.length).toBe(1);
+  const shown = server.document.pages[1]!;
+  const ids = (list: readonly { id: string }[]) => list.map(({ id }) => id);
+  expect(shown.links.length).toBeGreaterThan(1);
+  expect(server.asked[0]).toMatchObject({
+    selection: { nodes: ids(shown.nodes), links: ids(shown.links) },
+  });
+});
+
 test('Escape closes the drawer and leaves the turn running; Stop ends it', async ({
   page,
 }) => {

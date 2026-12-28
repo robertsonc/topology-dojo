@@ -47,7 +47,21 @@ function reply(content, tools = []) {
 }
 const write = (...operations) => reply('', [['apply_workspace_changes', { operations }]]);
 
+const link = (id, to) => op('element.add', { pageId: 'p1', kind: 'links', element: { id, type: 'line', from: 'a', to } });
+
 const scripts = {
+  // Leaves a link to nothing, and does or does not mind being told.
+  broken: (step) => step ? reply('Linked.') : write(link('l', 'ghost')),
+  repair: (step, signal, messages) => {
+    if (step === 0) return write(link('l', 'ghost'));
+    if (step === 2) return reply('Added the switch and linked it.');
+    return messages.at(-1).role === 'user' ? write(node('p1', 'ghost', 400)) : reply('Linked.');
+  },
+  lateLink: async (step) => {
+    if (step) return reply('Linked.');
+    await new Promise((resolve) => { release = resolve; });
+    return write(node('p1', 'new', 400), link('l', 'new'));
+  },
   question: () => reply('It has one switch.'),
   fabric: (step) => [
     () => reply('', [['get_workspace_elements', { pageId: 'p1' }]]),
@@ -74,7 +88,7 @@ const AI = {
     const last = input.messages.findLast((m) => m.role === 'user' && m.content.includes('Request: '));
     const name = /#(\w+)/.exec(last.content.split('Request: ').at(-1))[1];
     const step = input.messages.filter((m) => m.role === 'tool').length;
-    return scripts[name](step, signal);
+    return scripts[name](step, signal, input.messages);
   },
 };
 
@@ -431,7 +445,14 @@ describe('who may use it', () => {
       { turnId, message: 'x'.repeat(4_001) },
       { turnId, message: 'x'.repeat(40_000) },
       { turnId: 'a:b', message: 'hi' },
-      { turnId, message: 'hi', selection: [1] },
+      { turnId, message: 'hi', selection: ['a'] },
+      { turnId, message: 'hi', selection: { nodes: [1] } },
+      { turnId, message: 'hi', selection: { pages: ['p1'] } },
+      {
+        turnId,
+        message: 'hi',
+        selection: { nodes: Array(150).fill('a'), links: Array(51).fill('l') },
+      },
       { turnId, message: 'hi', workspaceId: 5 },
     ])
       expect((await me.post('chat', body)).status).toBe(400);
@@ -558,6 +579,65 @@ describe('a turn', () => {
         status: 'conflicted',
       }),
     ]);
+  });
+
+  it('never leaves the diagram broken', async () => {
+    const me = await Person.create('207');
+    const { record } = await me.turn('#broken');
+    expect(record).toMatchObject({
+      status: 'done',
+      reply: '',
+      notice: { code: 'rejected' },
+    });
+    expect(record.notice!.message).toContain('ghost');
+    expect(await me.revision()).toBe(0);
+    // Told what is wrong, it can still put it right.
+    const repaired = await me.turn('#repair');
+    expect(repaired.record).toMatchObject({
+      reply: 'Added the switch and linked it.',
+      change: { revision: 1, operations: 2 },
+    });
+  });
+
+  it('is proposed when what it builds on was removed meanwhile', async () => {
+    const me = await Person.create('208');
+    const res = await me.chat('#lateLink');
+    await me.workspace('/operations', {
+      method: 'POST',
+      body: JSON.stringify({
+        operationId: crypto.randomUUID(),
+        baseRevision: 0,
+        operations: [
+          {
+            type: 'element.remove',
+            pageId: 'p1',
+            kind: 'nodes',
+            elementId: 'a',
+          },
+        ],
+      }),
+    });
+    await handle.fetch('/__release');
+    const { turn } = (await readEvents(res)).at(-1) as { turn: TurnRecord };
+    expect(turn.change).toBeUndefined();
+    expect(turn.proposal).toMatchObject({ operations: 2 });
+    expect(await me.revision()).toBe(1);
+  });
+
+  it('is told all that is selected', async () => {
+    const me = await Person.create('209');
+    await modelCalls();
+    const res = await me.post('chat', {
+      turnId: crypto.randomUUID(),
+      message: '#question',
+      pageId: 'p1',
+      selection: { nodes: ['a'], links: [] },
+    });
+    await readEvents(res);
+    const [call] = await modelCalls();
+    expect(call!.input.messages.at(-1)!.content).toContain(
+      '"selected":{"nodes":["a"]}',
+    );
   });
 
   it('says why the model could not answer', async () => {

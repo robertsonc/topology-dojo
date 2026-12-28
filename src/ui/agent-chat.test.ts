@@ -3,6 +3,7 @@ import type { TurnChange } from '../agent/model.js';
 import {
   changeSummary,
   prepareProblem,
+  selectionProblem,
   starterRequests,
   workSummary,
 } from './agent-chat.js';
@@ -27,6 +28,15 @@ describe('the drawer’s words', () => {
     );
     expect(changeSummary(change(1))).toBe(
       'Applied as revision 5: 1 change on the document.',
+    );
+  });
+
+  it('turn down a selection that would not be told in full', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => `e${i}`);
+    expect(selectionProblem({})).toBe('');
+    expect(selectionProblem({ nodes: ids(150), links: ids(50) })).toBe('');
+    expect(selectionProblem({ nodes: ids(150), links: ids(51) })).toContain(
+      '201 elements are selected',
     );
   });
 

@@ -51,6 +51,23 @@ export interface TurnChange {
   checkpointId: string;
 }
 
+export const SELECTION_KINDS = ['nodes', 'links', 'anchors', 'zones'] as const;
+/** What is selected on the open page: element ids by kind. An id alone would
+ * not do, because a link and a node can have the same one. */
+export type TurnSelection = Partial<
+  Record<(typeof SELECTION_KINDS)[number], string[]>
+>;
+/** Every one of them is told to the model, and one message can make at most
+ * 250 changes. */
+export const MAX_SELECTION = 200;
+
+export function selectionSize(selection: TurnSelection): number {
+  return SELECTION_KINDS.reduce(
+    (total, kind) => total + (selection[kind]?.length ?? 0),
+    0,
+  );
+}
+
 /** Why a turn did not end with the model finishing. */
 export type TurnNoticeCode =
   | 'steps'

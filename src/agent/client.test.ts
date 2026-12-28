@@ -12,7 +12,7 @@ const request = {
   turnId: 'turn-0001',
   message: 'hello',
   pageId: 'p1',
-  selection: [],
+  selection: {},
 };
 const turn: TurnRecord = {
   id: 'turn-0001',

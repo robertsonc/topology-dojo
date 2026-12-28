@@ -12,16 +12,22 @@
  * There is no guest access and no API-key access: a session cookie is the only
  * way in, and anything but GET must come from this deployment's own pages.
  */
-import { MAX_REQUEST_CHARS, type AgentRefusal } from '../src/agent/model.js';
+import {
+  MAX_REQUEST_CHARS,
+  MAX_SELECTION,
+  SELECTION_KINDS,
+  selectionSize,
+  type AgentRefusal,
+  type TurnSelection,
+} from '../src/agent/model.js';
 import type { SessionUser } from '../src/server/session.js';
 import { currentUser } from './auth.js';
 import { refused, type Refused, type TopologyChat } from './chat.js';
 import { assistantEnabled, type WorkerEnv } from './env.js';
 import { WorkspaceService } from './workspaces.js';
 
-const MAX_BODY_BYTES = 32 * 1024;
+const MAX_BODY_BYTES = 64 * 1024;
 const MAX_ID_CHARS = 200;
-const MAX_SELECTION = 200;
 const TURN_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 function json(value: unknown, status = 200): Response {
@@ -98,15 +104,25 @@ function messageField(value: unknown): string {
   return text;
 }
 
-function selectionField(value: unknown): string[] | undefined {
-  if (value === undefined) return undefined;
-  if (
-    !Array.isArray(value) ||
-    value.length > MAX_SELECTION ||
-    !value.every((id) => typeof id === 'string' && id.length <= MAX_ID_CHARS)
-  )
-    throw new BadRequest('selection must be a list of element ids');
-  return value as string[];
+function selectionField(value: unknown): TurnSelection {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new BadRequest('selection must be element ids by kind');
+  const selection: TurnSelection = {};
+  for (const [name, ids] of Object.entries(value)) {
+    const kind = SELECTION_KINDS.find((known) => known === name);
+    if (
+      !kind ||
+      !Array.isArray(ids) ||
+      !ids.every((id) => typeof id === 'string' && id.length <= MAX_ID_CHARS)
+    )
+      throw new BadRequest('selection must be element ids by kind');
+    selection[kind] = ids as string[];
+  }
+  if (selectionSize(selection) > MAX_SELECTION)
+    throw new BadRequest(
+      `at most ${MAX_SELECTION} elements can be selected for a message`,
+    );
+  return selection;
 }
 
 /** How many later revisions the person has agreed to take back as well. */

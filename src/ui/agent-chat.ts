@@ -23,12 +23,15 @@ import {
   ASSISTANT_MODEL,
   ASSISTANT_MODEL_LABEL,
   MAX_REQUEST_CHARS,
+  MAX_SELECTION,
   TURN_LIMITS,
   TURN_RETENTION_DAYS,
   emptyUsage,
+  selectionSize,
   type TurnActivity,
   type TurnChange,
   type TurnRecord,
+  type TurnSelection,
 } from '../agent/model.js';
 import { icon } from './icons.js';
 import { isImeKey } from './ime.js';
@@ -56,7 +59,8 @@ export interface AgentChatHost {
   /** The canvas shows a shared copy, not the person's own document. */
   sharedCopy(): boolean;
   emptyDocument(): boolean;
-  selection(): string[];
+  /** What is selected on the page being shown. */
+  selection(): TurnSelection;
   undoState(turnId: string): TurnUndoState;
   /** Take a turn back on the canvas. False: later edits overlap it. */
   undo(turnId: string): boolean;
@@ -138,6 +142,14 @@ export function prepareProblem(
     case 'slow':
       return 'Your last edits are still being saved. Try again in a moment.';
   }
+}
+
+/** Why a message cannot be about what is selected, in words. */
+export function selectionProblem(selection: TurnSelection): string {
+  const size = selectionSize(selection);
+  return size > MAX_SELECTION
+    ? `${size} elements are selected, and a message can be about ${MAX_SELECTION} at most. Select fewer, or select nothing and say which you mean.`
+    : '';
 }
 
 /* ── One turn ───────────────────────────────────────────────────────── */
@@ -507,6 +519,11 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
   async function ask(text: string): Promise<void> {
     const request = text.trim();
     if (!request || running || !workspaceId) return;
+    const tooMuch = selectionProblem(host.selection());
+    if (tooMuch) {
+      showProblem(tooMuch);
+      return;
+    }
     const mine = generation;
     const turnId = crypto.randomUUID();
     const turn = {

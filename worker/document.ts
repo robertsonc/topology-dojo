@@ -15,6 +15,7 @@ import type {
 } from '../src/pages/model.js';
 import { parseDoc } from '../src/pages/persist.js';
 import { TEXT_LIMITS, normalizeText } from '../src/api/text.js';
+import { documentErrors } from '../src/api/validate.js';
 import {
   applyOperations,
   conflictAttribution,
@@ -1403,6 +1404,20 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       );
       await this.rememberRequest(tx, meta, request.operationId, result);
       return result;
+    }
+    // Different elements do not overlap, yet one can need the other: a link to
+    // a node that was removed meanwhile. Nobody reviews an assistant turn
+    // before it lands, so such a one goes to review instead.
+    if (source === 'in-ui-agent' && request.baseRevision < meta.revision) {
+      const known = documentErrors(current);
+      const broken = [...documentErrors(next)].find((e) => !known.has(e));
+      if (broken) {
+        const result = conflictResult(
+          `the changes no longer fit the diagram: ${broken}`,
+        );
+        await this.rememberRequest(tx, meta, request.operationId, result);
+        return result;
+      }
     }
     this.assertDocumentSizes(next);
     const revision = meta.revision + 1;

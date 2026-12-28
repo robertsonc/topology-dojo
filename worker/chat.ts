@@ -27,6 +27,7 @@ import {
   type TurnEvent,
   type TurnNoticeCode,
   type TurnRecord,
+  type TurnSelection,
 } from '../src/agent/model.js';
 import { turnMessages } from '../src/agent/prompt.js';
 import {
@@ -75,7 +76,7 @@ export interface StartTurnInput {
   turnId: string;
   request: string;
   pageId?: string;
-  selection?: string[];
+  selection?: TurnSelection;
 }
 
 /** What the routes get back when a request cannot be served. */
@@ -457,10 +458,19 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
         turn.emit({ type: 'activity', activity });
       },
       onStaged: (operations) => turn.emit({ type: 'staged', operations }),
+      problems: () => work.problems(),
       usage: record.usage,
     });
     record.reply = result.reply;
-    if (result.limit === 'rejected') {
+    const [broken] = work.problems();
+    if (broken && result.limit !== 'rejected') {
+      // What it says it did is not what happens.
+      record.reply = '';
+      record.notice = {
+        code: 'rejected',
+        message: `The changes would have left errors in the diagram, so nothing was changed. First error: ${broken}`,
+      };
+    } else if (result.limit === 'rejected') {
       record.notice = {
         code: 'rejected',
         message: `The changes were refused, so nothing was changed.${result.refusal ? ` Last reason: ${result.refusal}` : ''}`,

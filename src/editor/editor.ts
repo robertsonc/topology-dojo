@@ -4605,6 +4605,11 @@ export class Editor {
     );
   }
 
+  /** Ids of the currently selected anchors. */
+  selectedAnchorIds(): string[] {
+    return [...this.selAnchors];
+  }
+
   addZone(zone: ZoneConfig): void {
     this.snapshot();
     this.page.zones.push(zone);

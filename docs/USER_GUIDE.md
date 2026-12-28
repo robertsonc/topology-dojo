@@ -1952,7 +1952,7 @@ in, and the diagram has to be saved to the cloud; the drawer offers to save it.
 
 - **Sending.** Enter sends and Shift+Enter starts a new line. Your latest edits
   are saved first. The assistant is told which page is open and what is
-  selected, so “make these red” works on a selection.
+  selected, so “make these red” works on a selection of up to 200 elements.
 - **While it works** the drawer lists each step. You can go on editing. **Stop**
   ends the request with nothing changed, unless it is already being applied.
   Escape or the close button only closes the drawer: the request goes on, and

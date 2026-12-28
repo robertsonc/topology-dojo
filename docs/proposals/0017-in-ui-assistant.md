@@ -54,7 +54,10 @@ the tab does not end it, and the drawer reads the result from the history.
    names another diagram. Sharing, deleting, live-device and legacy draft tools
    are not in the list. The MCP server's own list is unchanged.
 3. **Writes are staged on a working copy.** Reads in the same turn see them.
-   Nothing reaches the coordinator until the turn ends.
+   Nothing reaches the coordinator until the turn ends. Changes that would
+   leave errors in the diagram, such as a link to a missing node, are not
+   applied: the model is asked once to repair them, and otherwise the reply says
+   why nothing was changed.
 4. **What a limit does.** At the step or token limit the model gets one last
    call without tools to sum up, and what was staged is applied. After three
    refused steps in a row, a model failure, 90 seconds, or Stop, nothing is
@@ -62,7 +65,8 @@ the tab does not end it, and the drawer reads the result from the history.
 5. **Conflicts.** The coordinator already rebases a batch over edits that touch
    different fields. The spec's wording ("a concurrent user edit yields a
    proposal") would turn away work that fits, so only an overlapping edit
-   turns the turn into a proposal. Neither case overwrites the edit.
+   turns the turn into a proposal, or one that took away something the turn
+   builds on. Neither case overwrites the edit.
    A commit whose answer is lost is sent again under its id and then asked
    about (`closeOperation`), never proposed on top. Until the coordinator has
    answered, the turn counts as running rather than as failed.
