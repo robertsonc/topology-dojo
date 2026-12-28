@@ -48,14 +48,19 @@ export interface Problem {
 /**
  * The document's errors in words, each under a key that stays the same while
  * the error does. `where` gives a page's position and name, and both can
- * change without touching the error, so the key has its id instead.
+ * change without touching the error, so the key has its id instead. Errors
+ * that are the same by that count up: a third layer of one id is a new one.
  */
 export function documentErrors(doc: TopologyDocument): Map<string, string> {
   const errors = new Map<string, string>();
+  const seen = new Map<string, number>();
   for (const { level, where, message } of validateDocument(doc)) {
     if (level !== 'error') continue;
+    const error = `${stableWhere(doc, where)} ${message}`;
+    const nth = (seen.get(error) ?? 0) + 1;
+    seen.set(error, nth);
     errors.set(
-      `${stableWhere(doc, where)} ${message}`,
+      `${nth} ${error}`,
       `${where.replace(/^page\[\d+\]\.?\s*/, 'page ')} ${message}`,
     );
   }
