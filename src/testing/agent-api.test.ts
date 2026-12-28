@@ -503,6 +503,40 @@ describe('a turn', () => {
     expect(await me.label('a')).toBe('Assistant');
   });
 
+  it('reaches a canvas that was behind with all it takes to undo it', async () => {
+    const me = await Person.create('222');
+    type Behind = {
+      revision: number;
+      changes?: { revision: number; source: string; operations: unknown[] }[];
+    };
+    const since = (n: string) => me.workspace<Behind>(`?since=${n}`);
+    await me.edit(0, 'Mine');
+    expect((await since('0')).changes).toEqual([]);
+    expect(await me.workspace<Behind>()).not.toHaveProperty('changes');
+
+    await me.turn('#label');
+    const behind = await since('0');
+    expect(behind.revision).toBe(2);
+    expect(behind.changes).toMatchObject([
+      { revision: 1, source: 'ui', operations: [{}] },
+      { revision: 2, source: 'in-ui-agent', operations: [{}] },
+    ]);
+    expect((await since('2')).changes).toEqual([]);
+
+    for (let n = 2; n < 50; n++) await me.edit(n, `Mine ${n}`);
+    expect((await since('0')).changes).toHaveLength(50);
+    await me.edit(50, 'Mine 50');
+    expect((await since('0')).changes).toBeNull();
+    expect((await since('1')).changes).toHaveLength(50);
+    // Nothing of the assistant's in what is missing.
+    expect((await since('2')).changes).toEqual([]);
+    const bad = await handle.fetch(
+      `/api/workspaces/${me.workspaceId}?since=-1`,
+      { headers: { cookie: me.cookie } },
+    );
+    expect(bad.status).toBe(400);
+  });
+
   it('that cannot read the diagram does not block the next one', async () => {
     const me = await Person.create('221');
     await me.beforeAdmission({ breaks: true });

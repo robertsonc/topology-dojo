@@ -73,6 +73,8 @@ const REQUEST_PREFIX = 'request:';
 /** Authoring-profile learner (Packet P2): the bounded agent-authorship window. */
 const AGENT_WINDOW_PREFIX = 'agentwin:';
 const MAX_BATCH_BYTES = MAX_COMMIT_BYTES;
+/** Most revisions sent along with a snapshot; see `WorkspaceSnapshot.changes`. */
+const MAX_FOLLOWED = 50;
 const MAX_PAGE_BYTES = 1_800 * 1024;
 const MAX_META_BYTES = 1_800 * 1024;
 const MAX_OPERATIONS = MAX_COMMIT_OPERATIONS;
@@ -462,9 +464,40 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     });
   }
 
-  async getSnapshot(ownerId: string): Promise<WorkspaceSnapshot> {
+  async getSnapshot(
+    ownerId: string,
+    since?: number,
+  ): Promise<WorkspaceSnapshot> {
     const meta = await this.requiredMeta(this.ctx.storage, ownerId);
-    return this.snapshotFrom(this.ctx.storage, meta);
+    const snapshot = await this.snapshotFrom(this.ctx.storage, meta);
+    return since === undefined
+      ? snapshot
+      : { ...snapshot, changes: await this.changesWithTurns(meta, since) };
+  }
+
+  /** See `WorkspaceSnapshot.changes`. */
+  private async changesWithTurns(
+    meta: StoredMeta,
+    since: number,
+  ): Promise<WorkspaceChange[] | null> {
+    if (since < meta.historyFloor) return null;
+    let turns = false;
+    let changes: WorkspaceChange[] | null = [];
+    let size = 0;
+    for (let revision = since + 1; revision <= meta.revision; revision++) {
+      const record = await this.ctx.storage.get<
+        WorkspaceChange & { superseded?: string[] }
+      >(this.changeKey(revision));
+      if (!record) return null;
+      const { superseded: _replayTargets, ...change } = record;
+      turns ||= change.source === 'in-ui-agent';
+      size += bytes(change);
+      if (revision - since > MAX_FOLLOWED || size > MAX_BATCH_BYTES)
+        changes = null;
+      changes?.push(change);
+      if (turns && !changes) return null;
+    }
+    return turns ? changes : [];
   }
 
   async getManifest(ownerId: string): Promise<WorkspaceManifest> {

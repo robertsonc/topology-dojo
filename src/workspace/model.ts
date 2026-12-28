@@ -241,6 +241,12 @@ export interface WorkspaceSnapshot {
   revision: number;
   document: TopologyDocument;
   lease: WorkspaceLease | null;
+  /**
+   * Only when asked for with `since`: every revision after that one, when an
+   * assistant turn is among them, else none. The editor makes undo steps of
+   * the turns. Null when there are, or may be, turns too far back to follow.
+   */
+  changes?: WorkspaceChange[] | null;
 }
 
 /**

@@ -129,7 +129,10 @@ test('a delayed merged response cannot undo a newer explicit server reload (#304
   await page.locator('#workspaceChip').click();
   await page.locator('#wsReload').click();
   await expect(page.locator('#docTitle')).toHaveValue('Newer server revision');
-  const lateResponse = page.waitForResponse('**/api/workspaces/w_rebase');
+  const lateResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === '/api/workspaces/w_rebase',
+  );
   release();
   await (await lateResponse).finished();
   // Give the resolved read and any resulting repaint a turn on the page.

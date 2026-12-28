@@ -18,6 +18,7 @@ import type {
 } from '../src/workspace/model.js';
 import {
   applyOperations,
+  diffDocuments,
   summarizeOperations,
 } from '../src/workspace/operations.js';
 import { bootEditor, clickNode, menuCommand } from './helpers.js';
@@ -37,9 +38,12 @@ class Server {
   turn: Turn = () => [];
   refuse: AgentRefusal | null = null;
   conflict = false;
-  /** The change log cannot be reached; counts who tried. */
+  /** The change log cannot be reached. */
   logDown = false;
-  logMissed = 0;
+  /** How many of the next reads of the diagram get lost. */
+  lostReads = 0;
+  proposal: { id: string; operations: WorkspaceOperation[] } | null = null;
+  readonly accepted: unknown[] = [];
   /** Set to hold the canvas's saves until it resolves. */
   saving: Promise<void> | null = null;
   /** Set to hold a turn until it resolves. */
@@ -135,9 +139,12 @@ class Server {
         status: 409,
         json: { error: 'later_changes', message: 'x', laterRevisions: later },
       });
-    this.document = this.states[turn.change!.revision - 1]!;
-    this.revision += 1;
-    this.states[this.revision] = this.document;
+    const before = this.states[turn.change!.revision - 1]!;
+    this.commit(
+      diffDocuments(this.document, before),
+      'restore',
+      `restore_${turn.id}`,
+    );
     return route.fulfill({ json: { revision: this.revision } });
   }
 
@@ -175,8 +182,19 @@ class Server {
         this.document = body().document as TopologyDocument;
         this.states[0] = this.document;
         return json(snapshot());
-      case '/api/workspaces/ws_e2e':
-        return json(snapshot());
+      case '/api/workspaces/ws_e2e': {
+        if (this.lostReads) {
+          this.lostReads -= 1;
+          return route.abort('connectionreset');
+        }
+        // As the coordinator does; see `WorkspaceSnapshot.changes`.
+        const since = url.searchParams.get('since');
+        if (since === null) return json(snapshot());
+        const newer = this.log.filter((c) => c.revision > Number(since));
+        const turns = newer.some((c) => c.source === 'in-ui-agent');
+        const changes = !turns ? [] : newer.length > 50 ? null : newer;
+        return json({ ...snapshot(), changes });
+      }
     }
     if (path.endsWith('/operations')) {
       const commit = body() as unknown as CommitRequest;
@@ -197,31 +215,34 @@ class Server {
     if (path.endsWith('/manifest'))
       return json({ id: 'ws_e2e', revision: this.revision, pages: [] });
     if (path.endsWith('/changes')) {
-      if (this.logDown) {
-        this.logMissed += 1;
-        return route.abort('connectionreset');
-      }
-      // As the coordinator does: a page at a time, short with operations.
+      if (this.logDown) return route.abort('connectionreset');
       const since = Number(url.searchParams.get('since') ?? 0);
-      const detailed = url.searchParams.get('detail') === 'operations';
-      const limit = Math.min(
-        detailed ? 10 : 50,
-        Number(url.searchParams.get('limit') ?? 20),
-      );
-      const changes = this.log
-        .filter((change) => change.revision > since)
-        .slice(0, limit);
-      const last = changes.at(-1)?.revision ?? since;
       return json({
         revision: this.revision,
-        historyFloor: 0,
-        checkpointRequired: false,
-        changes: detailed
-          ? changes
-          : changes.map(({ operations: _operations, ...summary }) => summary),
-        nextRevision: last < this.revision ? last : null,
+        changes: this.log.filter((change) => change.revision > since),
       });
     }
+    if (path.endsWith('/accept')) {
+      // The first is accepted; what is left is numbered from 0 again.
+      this.accepted.push(body().selectedOperationIndices);
+      const [first, ...rest] = this.proposal!.operations;
+      this.commit([first!], 'proposal', `op_accept_${this.revision}`);
+      this.proposal = { id: this.proposal!.id, operations: rest };
+      return json({ ok: true, revision: this.revision, rebased: false });
+    }
+    if (path.endsWith('/proposals') && this.proposal)
+      return json([
+        {
+          ...this.proposal,
+          title: 'Two names',
+          baseRevision: this.revision,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z',
+          createdBy: { kind: 'agent', id: 'x' },
+          status: 'pending',
+          summary: summarizeOperations(this.proposal.operations),
+        },
+      ]);
     if (path.endsWith('/proposals') || path.endsWith('/checkpoints'))
       return json([]);
     return json({ error: 'not found' }, 404);
@@ -553,37 +574,51 @@ for (const [others, still] of [
     expect(at('ec').x).toBe(moved);
   });
 
-test('a save that cannot read the change log keeps the undo history', async ({
+test('a save that meets another change keeps the undo history, log or no log', async ({
   page,
 }) => {
   const server = await serve(page);
   await openOnCloudDiagram(page);
-  const x = () =>
-    server.document.pages[1]!.nodes.find((node) => node.id === 'ec')!.x;
-  const start = x();
+  const at = () =>
+    server.document.pages[1]!.nodes.find((node) => node.id === 'ec')!;
+  const start = at();
   await clickNode(page, 'ec');
   await page.keyboard.press('ArrowRight');
-  await expect.poll(x).toBeGreaterThan(start);
+  await expect.poll(() => at().x).toBeGreaterThan(start.x);
 
-  // The next save meets someone else's change just as the connection goes.
-  const moved = x();
   server.logDown = true;
   server.commit(rename('Theirs', [0])(server.document), 'ui', 'op_theirs');
   await page.keyboard.press('ArrowDown');
-  await expect.poll(() => server.logMissed).toBeGreaterThan(0);
-  server.logDown = false;
-  await expect(page.locator('#workspaceLabel')).toHaveText(
-    `Cloud · r${server.revision}`,
-    { timeout: 15_000 },
-  );
-  expect(server.log.filter((change) => change.source === 'ui')).toHaveLength(3);
+  await expect.poll(() => at().y).toBeGreaterThan(start.y);
+  await expect(page.locator('#workspaceLabel')).toHaveText('Cloud · r3');
 
   await page.locator('#page-canvas').focus();
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
-  await expect.poll(x).toBe(start);
-  expect(moved).toBeGreaterThan(start);
+  await expect.poll(() => [at().x, at().y]).toEqual([start.x, start.y]);
   expect(label(server, 0)).toBe('Theirs');
+});
+
+test('a partly accepted proposal is not offered with its old numbering', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  server.proposal = {
+    id: 'pr_1',
+    operations: rename('Edge guard')(server.document),
+  };
+  await page.locator('#workspaceChip').click();
+  const accept = page.getByRole('button', { name: 'Accept selected' });
+  await expect(accept).toBeVisible();
+  await page.locator('.ws-op-check').nth(1).uncheck();
+  // It is accepted, but the diagram that came of it does not arrive.
+  server.lostReads = 1;
+  await accept.click();
+  await expect(page.locator('.ws-error')).toBeVisible();
+  expect(server.accepted).toEqual([[0]]);
+  // Either nothing is offered or, once it has been read again, the rest.
+  await expect(page.locator('.ws-op-check')).not.toHaveCount(2);
 });
 
 test('Escape closes the drawer and leaves the turn running; Stop ends it', async ({

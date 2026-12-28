@@ -28,6 +28,7 @@ import {
   deleteWorkspaceCheckpoint,
   forkWorkspaceCheckpoint,
   getWorkspace,
+  getWorkspaceSince,
   getWorkspaceChanges,
   getWorkspaceManifest,
   getWorkspaceProposal,
@@ -70,6 +71,7 @@ import type {
   WorkspaceNotice,
   WorkspaceOperation,
   WorkspacePresence,
+  WorkspaceSnapshot,
 } from '../workspace/model.js';
 import {
   assistantSteps,
@@ -103,11 +105,6 @@ function esc(s: string): string {
 const WORKSPACE_LINK_KEY = 'topology-dojo:workspace-link';
 /** How many recent revisions the timeline requests (server caps summaries at 50). */
 const TIMELINE_LIMIT = 30;
-/** Most revisions turned into undo steps. Further behind, checkpoints are the
- * way back. */
-const MAX_STEP_REVISIONS = 50;
-/** Revisions asked for at once; the server gives fewer with operations. */
-const LOG_PAGE = 50;
 interface StoredWorkspaceLink {
   owner?: string;
   id: string;
@@ -1458,8 +1455,10 @@ export function mountWorkspacePanel(
       // reconciliation succeed, so network failures retry the same request.
       let revision = result.revision;
       if (result.rebased || replay) {
-        const snapshot = await getWorkspace(workspace.id);
-        const changes = await changesWithTurns(workspace, snapshot.revision);
+        const snapshot = await getWorkspaceSince(
+          workspace.id,
+          workspace.revision,
+        );
         if (activeWorkspace !== workspace || workspace.pending !== request)
           return false;
         const next =
@@ -1473,9 +1472,7 @@ export function mountWorkspacePanel(
           workspace.paused = true;
           return false;
         }
-        const steps =
-          changes &&
-          assistantSteps(host.getDoc(), changes, request.operationId);
+        const steps = stepsFor(workspace, snapshot, request.operationId);
         host.loadDoc(next, false, true);
         host.recordSteps(steps);
         target = snapshot.document;
@@ -1535,61 +1532,27 @@ export function mountWorkspacePanel(
     }
   }
 
-  /** Every revision after `since` up to `revision`, or null when some of them
-   * are no longer kept. */
-  async function readLog(
-    id: string,
-    since: number,
-    revision: number,
-    detail: 'summary' | 'operations',
-  ): Promise<ChangesResult['changes'] | null> {
-    const changes: ChangesResult['changes'] = [];
-    for (let at = since; at < revision; ) {
-      const page = await getWorkspaceChanges(id, at, LOG_PAGE, detail);
-      const next = page.nextRevision ?? page.revision;
-      if (page.checkpointRequired || next <= at) return null;
-      changes.push(...page.changes.filter((c) => c.revision <= revision));
-      at = next;
-    }
-    return changes.length === revision - since ? changes : null;
-  }
-
-  /**
-   * The revisions between the canvas and `revision`, when an assistant turn is
-   * among them; otherwise nothing. Null when one is, or may be, but they cannot
-   * be followed one by one. Fails when the log cannot be read, as reading the
-   * snapshot does: whoever asks tries both again later.
-   */
-  async function changesWithTurns(
+  /** The undo steps for a snapshot that is about to reach the canvas; see
+   * `recordSteps`. Revisions the canvas has got to meanwhile are left out. */
+  function stepsFor(
     workspace: ActiveWorkspace,
-    revision: number,
-    known?: ChangesResult | null,
-  ): Promise<ChangesResult['changes'] | null> {
-    const since = workspace.revision;
-    if (revision <= since) return [];
-    const log =
-      known &&
-      known.revision >= revision &&
-      known.changes.some((change) => change.revision === since + 1)
-        ? known.changes
-        : await readLog(workspace.id, since, revision, 'summary');
-    if (!log) return null;
-    if (
-      !log.some(
-        (change) => change.revision > since && change.source === 'in-ui-agent',
+    { changes = [] }: WorkspaceSnapshot,
+    ownOperationId?: string,
+  ): DocumentStep[] | null {
+    return (
+      changes &&
+      assistantSteps(
+        host.getDoc(),
+        changes.filter((change) => change.revision > workspace.revision),
+        ownOperationId,
       )
-    )
-      return [];
-    return revision - since > MAX_STEP_REVISIONS
-      ? null
-      : readLog(workspace.id, since, revision, 'operations');
+    );
   }
 
   function adoptWorkspaceSnapshot(
-    snapshot: Awaited<ReturnType<typeof getWorkspace>>,
-    status: string,
-    sameDocument: boolean,
-    changes: ChangesResult['changes'] | null,
+    snapshot: WorkspaceSnapshot,
+    status = 'synced',
+    sameDocument = true,
   ): void {
     const workspace = activeWorkspace;
     if (
@@ -1599,6 +1562,7 @@ export function mountWorkspacePanel(
       snapshot.revision < workspace.revision
     )
       return;
+    const steps = stepsFor(workspace, snapshot);
     workspace.revision = snapshot.revision;
     workspace.lastSynced = structuredClone(snapshot.document);
     workspace.pending = null;
@@ -1606,7 +1570,6 @@ export function mountWorkspacePanel(
     workspace.paused = false;
     workspace.status = status;
     workspace.error = null;
-    const steps = changes && assistantSteps(host.getDoc(), changes);
     host.loadDoc(snapshot.document, false, sameDocument);
     host.recordSteps(steps);
     host.cloudStatus(true);
@@ -1654,11 +1617,9 @@ export function mountWorkspacePanel(
         paused: workspace.paused,
       });
       if (action === 'adopt') {
-        const snapshot = await getWorkspace(workspace.id);
-        const changes = await changesWithTurns(
-          workspace,
-          snapshot.revision,
-          workspace.timeline,
+        const snapshot = await getWorkspaceSince(
+          workspace.id,
+          workspace.revision,
         );
         if (
           activeWorkspace !== workspace ||
@@ -1669,12 +1630,7 @@ export function mountWorkspacePanel(
           snapshot.revision <= workspace.revision
         )
           return;
-        adoptWorkspaceSnapshot(
-          snapshot,
-          'synced · agent update received',
-          true,
-          changes,
-        );
+        adoptWorkspaceSnapshot(snapshot, 'synced · agent update received');
       } else if (action === 'rebase') {
         await syncWorkspace(); // coordinator rebases disjoint work or reports conflict
       }
@@ -1831,7 +1787,7 @@ export function mountWorkspacePanel(
         cacheActiveWorkspace();
         if (workspaceHasLocalChanges(activeWorkspace)) scheduleWorkspaceSync();
         else host.cloudStatus(true);
-      } else adoptWorkspaceSnapshot(snapshot, 'synced', false, []);
+      } else adoptWorkspaceSnapshot(snapshot, 'synced', false);
       updateWorkspaceChip();
       connectWorkspaceSocket();
       void refreshWorkspaceState(false);
@@ -2109,9 +2065,7 @@ export function mountWorkspacePanel(
         await syncWorkspace();
         if (activeWorkspace !== recovering) return;
       } else if (matchesCanvas(saved.syncedFingerprint)) {
-        // Nothing was edited since this browser's last sync, so there is no
-        // undo history that turns would have to go into.
-        adoptWorkspaceSnapshot(snapshot, 'synced', true, []);
+        adoptWorkspaceSnapshot(snapshot);
       } else {
         activeWorkspace.paused = true;
         activeWorkspace.status = 'local recovery paused';
@@ -2236,8 +2190,10 @@ export function mountWorkspacePanel(
       status: string,
     ) => {
       if (!isCurrent()) return;
-      const snapshot = await getWorkspace(workspace.id);
-      const changes = await changesWithTurns(workspace, snapshot.revision);
+      const snapshot = await getWorkspaceSince(
+        workspace.id,
+        workspace.revision,
+      );
       if (!isCurrent()) return;
       if (
         unchanged() &&
@@ -2245,7 +2201,7 @@ export function mountWorkspacePanel(
         !workspace.syncing &&
         !workspace.paused
       ) {
-        adoptWorkspaceSnapshot(snapshot, status, true, changes);
+        adoptWorkspaceSnapshot(snapshot, status);
         await refreshWorkspaceState(false);
       } else await refreshWorkspaceState(true);
     };
@@ -2261,11 +2217,10 @@ export function mountWorkspacePanel(
       const unchanged = captureCanvas(workspace, isCurrent, () =>
         host.getDoc(),
       );
-      void getWorkspace(workspace.id)
-        .then(async (snapshot) => {
-          const changes = await changesWithTurns(workspace, snapshot.revision);
+      void getWorkspaceSince(workspace.id, workspace.revision)
+        .then((snapshot) => {
           if (!unchanged()) return;
-          adoptWorkspaceSnapshot(snapshot, 'reloaded · synced', true, changes);
+          adoptWorkspaceSnapshot(snapshot, 'reloaded · synced');
           void refreshWorkspaceState(false);
         })
         .catch(actionFailure);
@@ -2340,6 +2295,11 @@ export function mountWorkspacePanel(
         }
         previewOpen.delete(proposalId);
         previewState.delete(proposalId);
+        // What is left of it is numbered anew, so the old list must not be
+        // used again, even if loading the result fails.
+        workspace.proposals = workspace.proposals.filter(
+          (proposal) => proposal.id !== proposalId,
+        );
         await loadActionResult(
           unchanged,
           result.revision,

@@ -71,7 +71,7 @@ interface DocumentRpc {
     id: string,
     input: TopologyDocument,
   ): Promise<WorkspaceSnapshot>;
-  getSnapshot(ownerId: string): Promise<WorkspaceSnapshot>;
+  getSnapshot(ownerId: string, since?: number): Promise<WorkspaceSnapshot>;
   getManifest(ownerId: string): Promise<WorkspaceManifest>;
   getChanges(
     ownerId: string,
@@ -240,9 +240,9 @@ export class WorkspaceService {
     });
   }
 
-  async snapshot(id: string): Promise<WorkspaceSnapshot> {
+  async snapshot(id: string, since?: number): Promise<WorkspaceSnapshot> {
     const document = await this.ensure(id);
-    return document.getSnapshot(this.user.uid);
+    return document.getSnapshot(this.user.uid, since);
   }
 
   async manifest(id: string): Promise<WorkspaceManifest> {
