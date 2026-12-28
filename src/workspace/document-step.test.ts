@@ -92,6 +92,30 @@ describe('assistant turns as undo steps', () => {
     expect(takeDocumentStep(step!, linked, 'undo')).toBeNull();
   });
 
+  it('takes back a page name whatever else is wrong on that page', () => {
+    const rename: WorkspaceOperation = {
+      type: 'page.patch',
+      pageId: 'p1',
+      patch: { set: { name: 'Campus' } },
+    };
+    const [step] = assistantSteps(diagram(), [
+      change(1, 'in-ui-agent', [rename]),
+    ]);
+    const faulty = applyOperations(step!.after, [
+      {
+        type: 'element.add',
+        pageId: 'p1',
+        kind: 'links',
+        element: { id: 'l', type: 'line', from: 'a', to: 'gone' },
+      },
+    ]);
+    const undone = takeDocumentStep(step!, faulty, 'undo');
+    expect(undone?.pages[0]).toMatchObject({
+      name: 'p1',
+      links: [{ id: 'l' }],
+    });
+  });
+
   it('undoes the rest when a page of the turn was deleted since', () => {
     const [step] = assistantSteps(diagram(), [
       change(1, 'in-ui-agent', [label('p1', 'a', 'A2'), addNode('p2', 'c')]),

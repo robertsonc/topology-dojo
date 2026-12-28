@@ -7,7 +7,7 @@
  * the turn's owner commits `operations` as one batch (`worker/chat.ts`).
  */
 import { CREATE_REQUIRED } from '../api/edit.js';
-import { documentErrors } from '../api/validate.js';
+import { documentErrors, errorsBeyond } from '../api/validate.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import {
   MAX_COMMIT_BYTES,
@@ -96,7 +96,7 @@ function checkShapes(
 export class TurnWorkspace {
   private working: TopologyDocument;
   private staged: WorkspaceOperation[] = [];
-  private readonly errorsBefore: Set<string>;
+  private readonly errorsBefore: ReadonlyMap<string, string>;
 
   constructor(
     readonly id: string,
@@ -148,9 +148,10 @@ export class TurnWorkspace {
   /** Errors the staged changes would leave in the diagram, such as a link to
    * a node they removed. With any, the turn is not to be committed. */
   problems(): string[] {
-    return [...documentErrors(this.working)]
-      .filter((message) => !this.errorsBefore.has(message))
-      .slice(0, MAX_REPORTED_PROBLEMS);
+    return errorsBeyond(this.errorsBefore, this.working).slice(
+      0,
+      MAX_REPORTED_PROBLEMS,
+    );
   }
 
   /** Whether committing would change anything (an edit may undo another). */

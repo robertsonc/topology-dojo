@@ -5,7 +5,7 @@
  * taking it is a three-way merge, so it never throws away anything else that
  * happened in between: it either fits or is refused.
  */
-import { documentErrors } from '../api/validate.js';
+import { documentErrors, errorsBeyond } from '../api/validate.js';
 import type { TopologyDocument } from '../pages/model.js';
 import type { ChangesResult } from './model.js';
 import { applyOperations } from './operations.js';
@@ -45,10 +45,8 @@ export function takeDocumentStep(
   const to = withoutPages(target, deleted);
   const next = reconcileCanvas(from, live, to);
   if (!next || next === to) return next;
-  const known = new Set([...documentErrors(live), ...documentErrors(to)]);
-  return [...documentErrors(next)].every((error) => known.has(error))
-    ? next
-    : null;
+  const known = new Map([...documentErrors(live), ...documentErrors(to)]);
+  return errorsBeyond(known, next).length ? null : next;
 }
 
 function withoutPages(

@@ -62,6 +62,7 @@ const scripts = {
     await new Promise((resolve) => { release = resolve; });
     return write(node('p1', 'new', 400), link('l', 'new'));
   },
+  rename: (step) => step ? reply('Renamed.') : write(op('page.patch', { pageId: 'p1', patch: { set: { name: 'Campus' } } })),
   question: () => reply('It has one switch.'),
   fabric: (step) => [
     () => reply('', [['get_workspace_elements', { pageId: 'p1' }]]),
@@ -596,6 +597,30 @@ describe('a turn', () => {
     expect(repaired.record).toMatchObject({
       reply: 'Added the switch and linked it.',
       change: { revision: 1, operations: 2 },
+    });
+  });
+
+  it('may rename a page that was faulty before', async () => {
+    const me = await Person.create('210');
+    await me.workspace('/operations', {
+      method: 'POST',
+      body: JSON.stringify({
+        operationId: crypto.randomUUID(),
+        baseRevision: 0,
+        operations: [
+          {
+            type: 'element.add',
+            pageId: 'p1',
+            kind: 'links',
+            element: { id: 'old', type: 'line', from: 'a', to: 'gone' },
+          },
+        ],
+      }),
+    });
+    const { record } = await me.turn('#rename');
+    expect(record).toMatchObject({
+      reply: 'Renamed.',
+      change: { revision: 2, operations: 1 },
     });
   });
 

@@ -46,18 +46,48 @@ export interface Problem {
 }
 
 /**
- * The document's errors as text, to tell what a change broke from what was
- * broken before. Pages go by name only: adding one moves the others' index.
+ * The document's errors in words, each under a key that stays the same while
+ * the error does. `where` gives a page's position and name, and both can
+ * change without touching the error, so the key has its id instead.
  */
-export function documentErrors(doc: TopologyDocument): Set<string> {
-  return new Set(
-    validateDocument(doc)
-      .filter((problem) => problem.level === 'error')
-      .map(
-        ({ where, message }) =>
-          `${where.replace(/^page\[\d+\]\.?\s*/, 'page ')} ${message}`,
-      ),
-  );
+export function documentErrors(doc: TopologyDocument): Map<string, string> {
+  const errors = new Map<string, string>();
+  for (const { level, where, message } of validateDocument(doc)) {
+    if (level !== 'error') continue;
+    errors.set(
+      `${stableWhere(doc, where)} ${message}`,
+      `${where.replace(/^page\[\d+\]\.?\s*/, 'page ')} ${message}`,
+    );
+  }
+  return errors;
+}
+
+/** The errors in `doc` that are not among `known`, in words. */
+export function errorsBeyond(
+  known: ReadonlyMap<string, string>,
+  doc: TopologyDocument,
+): string[] {
+  return [...documentErrors(doc)]
+    .filter(([key]) => !known.has(key))
+    .map(([, words]) => words);
+}
+
+/** `where` with the id of a page, layer, style … for its position and name. */
+function stableWhere(doc: TopologyDocument, where: string): string {
+  const at = /^(\w+)\[(\d+)\]/.exec(where);
+  if (!at) return where;
+  const list = at[1] === 'page' ? 'pages' : at[1]!;
+  const item = (
+    doc as unknown as Record<
+      string,
+      { id?: string; typeName?: string; name?: string }[] | undefined
+    >
+  )[list]?.[Number(at[2])];
+  const rest = where.slice(at[0].length);
+  const name = ` "${item?.name}"`;
+  return `${list} ${JSON.stringify(item?.id ?? item?.typeName ?? '')}${
+    rest.startsWith(name) ? rest.slice(name.length) : rest
+  }`;
 }
 
 export function validateDocument(doc: TopologyDocument): Problem[] {
