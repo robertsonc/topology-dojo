@@ -59,6 +59,7 @@ the tab does not end it, and the drawer reads the result from the history.
    the model got wrong on staging. The app now supplies the open page, link ids
    and positions (`src/agent/placement.ts`), replaces the old link when a
    device goes between two others, and accepts elements that are sent twice.
+   Positions the model gives anyway are kept only where the spot is free.
 3. **Writes are staged on a working copy.** Reads in the same turn see them.
    Nothing reaches the coordinator until the turn ends. Changes that would
    leave errors in the diagram, such as a link to a missing node, are not
@@ -177,14 +178,14 @@ These need the real model and the gateway, so no automated test covers them.
 2026-12-28, `5e20d97`, by hand. The gateway and its policy let the calls
 through.
 
-| Request                                | Result                                                                                                  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1, on an empty diagram                 | Passed: 6 nodes, 8 links, one revision. It added a zone nobody asked for and said 12 links.             |
-| 1, on a diagram with content           | Failed 3 of 3: refused for ids that were there, missing positions, a wrong page id, a made-up operation |
-| 2, firewall between a core and an edge | Applied with 3 changes, so a direct link, if there was one, stayed                                      |
-| 2, firewall between a spine and a leaf | Failed: the old link stayed, and the firewall was not in the zone around it                             |
-| Ctrl+Z after it                        | Passed. The history count in the status bar followed late.                                              |
-| 4                                      | Passed                                                                                                  |
+| Request                                | Result                                                                                                                                                                                   |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, on an empty diagram                 | Passed: 6 nodes, 8 links, one revision. It added a zone nobody asked for and said 12 links.                                                                                              |
+| 1, on a diagram with content           | Failed 6 of 6: refused 5 times for ids that were there, missing positions, a wrong page id, a made-up operation or no operations; applied once, on top of the devices there (5 problems) |
+| 2, firewall between a core and an edge | Applied with 3 changes, so a direct link, if there was one, stayed                                                                                                                       |
+| 2, firewall between a spine and a leaf | Once the old link stayed and the firewall was not in the zone around it; once the link was replaced                                                                                      |
+| Ctrl+Z after it                        | Passed. The history count in the status bar followed late.                                                                                                                               |
+| 4                                      | Passed                                                                                                                                                                                   |
 
 The edit tools in decision 2, the outcome of earlier turns moved out of the
 model's own answers (it had started to write “[Applied as revision …]” itself),

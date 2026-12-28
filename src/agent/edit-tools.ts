@@ -233,16 +233,32 @@ function sameLink(a: LinkConfig, b: LinkConfig): boolean {
 const pair = (link: { from: string; to: string }): string =>
   [link.from, link.to].sort().join(' – ');
 
-/** What the two halves of a link keep of it. */
+/** What both halves of a link keep of it, and what stays with the device at
+ * its from and to end. */
 const KEPT_BY_HALVES = [
   'type',
+  'style',
   'color',
   'lineStyle',
   'width',
   'vlan',
   'bandwidth',
+  'transport',
+  'showMeta',
   'layer',
-];
+] as const satisfies readonly (keyof LinkConfig)[];
+const AT_FROM = [
+  'fromLabel',
+  'fromInterface',
+  'fromOptic',
+  'fromBundle',
+] as const satisfies readonly (keyof LinkConfig)[];
+const AT_TO = [
+  'toLabel',
+  'toInterface',
+  'toOptic',
+  'toBundle',
+] as const satisfies readonly (keyof LinkConfig)[];
 
 /** Put a device into the link between two others. */
 function insertBetween(page: Page, id: string, names: readonly string[]): void {
@@ -258,9 +274,13 @@ function insertBetween(page: Page, id: string, names: readonly string[]): void {
     );
   const [old] = direct;
   const [from, to] = old ? [old.from, old.to] : [a, b];
-  const kept = Object.fromEntries(
-    Object.entries(old ?? {}).filter(([key]) => KEPT_BY_HALVES.includes(key)),
-  );
+  const of = (fields: readonly (keyof LinkConfig)[]): Partial<LinkConfig> =>
+    Object.fromEntries(
+      fields.flatMap((key) =>
+        old?.[key] === undefined ? [] : [[key, old[key]]],
+      ),
+    );
+  const kept = of(KEPT_BY_HALVES);
   if (old) removeElement(page, old.id);
   const linked = (x: string, y: string): boolean =>
     page.links.some((l) => pair(l) === pair({ from: x, to: y }));
@@ -271,8 +291,7 @@ function insertBetween(page: Page, id: string, names: readonly string[]): void {
       id: freeId(page, `${from}-${id}`),
       from,
       to: id,
-      ...(old?.label ? { label: old.label } : {}),
-      ...(old?.fromLabel ? { fromLabel: old.fromLabel } : {}),
+      ...of(['label', ...AT_FROM]),
     });
   if (!linked(id, to))
     addLink(page, {
@@ -281,7 +300,7 @@ function insertBetween(page: Page, id: string, names: readonly string[]): void {
       id: freeId(page, `${id}-${to}`),
       from: id,
       to,
-      ...(old?.toLabel ? { toLabel: old.toLabel } : {}),
+      ...of(AT_TO),
     });
   // Between two of a zone's devices is inside its box.
   for (const zone of page.zones)
@@ -382,12 +401,11 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           ...fieldsOf(item, 'id', 'row', 'between', ...(at ? [] : ['x', 'y'])),
           type,
         };
-        const how = at
-          ? null
-          : {
-              ...(finite(item.row) ? { row: item.row } : {}),
-              ...(item.between ? { between: true } : {}),
-            };
+        const known = {
+          ...(finite(item.row) ? { row: item.row } : {}),
+          ...(item.between ? { between: true } : {}),
+        };
+        const how = at ? null : known;
         const there = page.nodes.find((n) => n.id === id);
         if (there) {
           // Sent again, or named so that the links in this call can use it.

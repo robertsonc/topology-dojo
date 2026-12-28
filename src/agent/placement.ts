@@ -7,6 +7,9 @@
  * Otherwise devices that belong together are laid out as one block, and each
  * block or single device gets the free spot that fits its links best. Nothing
  * that was there moves.
+ *
+ * A model writes coordinates anyway now and then, without seeing what is in
+ * the way. `misplaced` finds those, and they are only a hint of where to look.
  */
 import { layoutPage } from '../api/autolayout.js';
 import {
@@ -28,6 +31,8 @@ export interface Placing {
   row?: number;
   /** Put into the link between two others, so it goes between them. */
   between?: boolean;
+  /** Where the model wanted it, when that spot was not free. */
+  near?: { x: number; y: number };
 }
 
 /** Devices to place, by id. */
@@ -45,7 +50,52 @@ const SAME_ROW = 60;
 const REACH = 1_200;
 const STEP = LAYOUT_RULES.gridStep;
 /** What a flaw costs, in pixels of distance from the ideal spot. */
-const FLAW = { offPage: 200, inZone: 200, linkThrough: 150, onLink: 80 };
+const FLAW = { offPage: 200, inZone: 400, linkThrough: 250, onLink: 160 };
+/** A link this close to a device is drawn in a bend around it. */
+const LINK_CLEARANCE = 16;
+
+/**
+ * Whether any of the devices `ids` stands where it should not: on or against
+ * another, in the box of a zone it is not in, or off the page. The devices in
+ * `auto` have no position of their own yet, so nothing is measured to them.
+ */
+export function misplaced(
+  page: Page,
+  ids: ReadonlySet<string>,
+  auto: AutoPlaced,
+): boolean {
+  const seated: Page = {
+    ...page,
+    nodes: page.nodes.filter((node) => !auto.has(node.id)),
+    zones: page.zones.map((zone) => ({
+      ...zone,
+      nodes: zone.nodes.filter((id) => !auto.has(id)),
+    })),
+  };
+  const [vx, vy, vw, vh] = parseViewBox(page.viewBox);
+  const rects = seated.nodes.map((node) => ({
+    id: node.id,
+    rect: nodeFootprint(node),
+  }));
+  return (
+    rects.some(
+      ({ id, rect }) =>
+        ids.has(id) &&
+        (rect.x < vx ||
+          rect.y < vy ||
+          rect.x + rect.w > vx + vw ||
+          rect.y + rect.h > vy + vh ||
+          rects.some(
+            (other) =>
+              other.id !== id &&
+              rectGap(rect, other.rect) < LAYOUT_RULES.minNodeGap,
+          )),
+    ) ||
+    seated.zones.some((zone) =>
+      zoneStrays(seated, zone).some((node) => ids.has(node.id)),
+    )
+  );
+}
 
 /** Place `auto` on the page (mutates it). Ids no longer there are ignored. */
 export function placeNodes(page: Page, auto: AutoPlaced): void {
@@ -74,6 +124,15 @@ function shift(nodes: readonly NodeConfig[], dx: number, dy: number): void {
     node.x = Math.round(node.x + dx);
     node.y = Math.round(node.y + dy);
   }
+}
+
+function grown(rect: BoundsRect, by: number): BoundsRect {
+  return {
+    x: rect.x - by,
+    y: rect.y - by,
+    w: rect.w + 2 * by,
+    h: rect.h + 2 * by,
+  };
 }
 
 function bounds(rects: readonly BoundsRect[]): BoundsRect {
@@ -298,9 +357,16 @@ function idealSpot(
   placed: Placed,
   auto: AutoPlaced,
 ): Spot {
+  const wanted = nodes.flatMap((node) => auto.get(node.id)?.near ?? []);
+  const wantedSpot = wanted.length
+    ? {
+        x: wanted.reduce((sum, at) => sum + at.x, 0) / wanted.length,
+        y: wanted.reduce((sum, at) => sum + at.y, 0) / wanted.length,
+      }
+    : null;
   if (!ends.length) {
     const [x, y, w, h] = parseViewBox(page.viewBox);
-    return { x: x + w / 2, y: y + h / 2 };
+    return wantedSpot ?? { x: x + w / 2, y: y + h / 2 };
   }
   const x = ends.reduce((sum, n) => sum + n.x, 0) / ends.length;
   const y = ends.reduce((sum, n) => sum + n.y, 0) / ends.length;
@@ -308,6 +374,7 @@ function idealSpot(
   const inLine =
     nodes.length === 1 ? nextInLine(nodes[0]!, ends, near, placed) : null;
   if (inLine) return inLine;
+  if (wantedSpot) return wantedSpot;
 
   // Between a core and an edge, but under two spines.
   const lowest = Math.max(...ends.map((n) => n.y));
@@ -372,6 +439,10 @@ function putNear(
     id: other.id,
     rect: nodeFootprint(other),
   }));
+  const obstacles = rects.map(({ id, rect }) => ({
+    id,
+    rect: grown(rect, LINK_CLEARANCE),
+  }));
   const at = new Map(others.map((other) => [other.id, other]));
   const passing = page.links.flatMap((link) => {
     const from = at.get(link.from);
@@ -393,18 +464,22 @@ function putNear(
     if (rect.x < vx + margin || rect.y < vy + margin) continue;
     if (rects.some((other) => rectGap(rect, other.rect) < SPOT_GAP)) continue;
     let total = far;
-    if (zones.some((zone) => rectGap(rect, zone) <= 0)) total += FLAW.inZone;
+    if (zones.some((zone) => rectGap(rect, zone) < LAYOUT_RULES.minZoneGap))
+      total += FLAW.inZone;
     if (!ideal.inLine) {
+      const around = grown(rect, LINK_CLEARANCE);
       if (
         rect.x + rect.w > vx + vw - margin ||
         rect.y + rect.h > vy + vh - margin
       )
         total += FLAW.offPage;
-      if (passing.some((l) => segmentIntersectsRect(l.from, l.to, rect)))
-        total += FLAW.onLink;
+      total +=
+        FLAW.onLink *
+        passing.filter((l) => segmentIntersectsRect(l.from, l.to, around))
+          .length;
       for (const { node, end } of links)
         if (
-          rects.some(
+          obstacles.some(
             (other) =>
               other.id !== end.id &&
               segmentIntersectsRect(

@@ -181,6 +181,9 @@ describe('the tools a turn may use', () => {
       const outcome = await call(WRITE_TOOL, { operations });
       expect(outcome.ok, words).toBe(false);
       expect(outcome.activity.detail, words).toContain(words);
+      // The model is pointed to the tools made for it; the person is not.
+      expect(outcome.content, words).toContain('add_elements');
+      expect(outcome.activity.detail, words).not.toContain('add_elements');
     }
     const cut = await call(WRITE_TOOL, '{"operations":[{"type":"elem');
     expect(cut.activity.detail).toContain('not complete JSON');

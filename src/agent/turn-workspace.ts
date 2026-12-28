@@ -19,7 +19,7 @@ import type { ElementKind, WorkspaceOperation } from '../workspace/model.js';
 import { applyOperations, diffDocuments } from '../workspace/operations.js';
 import { prepareOperations } from '../workspace/prepare.js';
 import type { WorkspaceOperationInput } from '../workspace/upsert.js';
-import { placeNodes, type Placing } from './placement.js';
+import { misplaced, placeNodes, type Placing } from './placement.js';
 
 /** Most new problems reported back to the model for one staged write. */
 const MAX_REPORTED_PROBLEMS = 6;
@@ -175,14 +175,24 @@ export class TurnWorkspace {
   stage(input: readonly WorkspaceOperationInput[]): StagedWrite {
     if (!input.length)
       throw new Error('at least one workspace operation is required');
-    const staged = this.apply(checkShapes(input));
-    for (const op of input)
-      if (
-        op.type === 'element.patch' &&
-        (op.patch.set?.x !== undefined || op.patch.set?.y !== undefined)
-      )
-        this.auto.get(op.pageId)?.delete(op.elementId);
-    return staged;
+    return this.atomically(() => {
+      const before = this.working;
+      const staged = this.apply(checkShapes(input));
+      for (const op of input)
+        if (
+          op.type === 'element.patch' &&
+          (op.patch.set?.x !== undefined || op.patch.set?.y !== undefined)
+        )
+          this.auto.get(op.pageId)?.delete(op.elementId);
+      for (const page of this.working.pages)
+        if (this.unseat(this.working, page, before))
+          this.edit(() => {}, page.id);
+      return {
+        added: staged.added,
+        total: this.staged.length,
+        problems: this.problems(),
+      };
+    });
   }
 
   /**
@@ -194,11 +204,11 @@ export class TurnWorkspace {
     change: (document: TopologyDocument) => void,
     pageId: string,
   ): StagedWrite {
-    const auto = structuredClone(this.auto);
-    try {
+    return this.atomically(() => {
       const next = structuredClone(this.working);
       change(next);
       const page = next.pages.find((p) => p.id === pageId);
+      if (page) this.unseat(next, page, this.working);
       const added = this.auto.get(pageId);
       if (page && added)
         withDocumentHitBoxes(next.customNodes, () => placeNodes(page, added));
@@ -206,10 +216,49 @@ export class TurnWorkspace {
       return operations.length
         ? this.apply(operations)
         : { added: 0, total: this.staged.length, problems: this.problems() };
+    });
+  }
+
+  /** All of `run` or nothing of it. */
+  private atomically(run: () => StagedWrite): StagedWrite {
+    const { working, staged } = this;
+    const auto = structuredClone(this.auto);
+    try {
+      return run();
     } catch (error) {
+      this.working = working;
+      this.staged = staged;
       this.auto = auto;
       throw error;
     }
+  }
+
+  /**
+   * Leave the devices that are new since `before` to the app if one of them
+   * was given a spot that is not free. All of them: what the model laid out
+   * together stays together. Returns whether it did.
+   */
+  private unseat(
+    document: TopologyDocument,
+    page: Page,
+    before: TopologyDocument,
+  ): boolean {
+    const auto = this.auto.get(page.id) ?? new Map<string, Placing>();
+    const known = new Set(
+      before.pages.find((p) => p.id === page.id)?.nodes.map((n) => n.id),
+    );
+    const added = page.nodes.filter((n) => !known.has(n.id) && !auto.has(n.id));
+    const ids = new Set(added.map((node) => node.id));
+    if (
+      !ids.size ||
+      !withDocumentHitBoxes(document.customNodes, () =>
+        misplaced(page, ids, auto),
+      )
+    )
+      return false;
+    for (const { id, x, y } of added)
+      this.place(page.id, id, { near: { x, y } });
+    return true;
   }
 
   /** Leave a device's position to the app, given what is known about it.

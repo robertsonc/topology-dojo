@@ -56,6 +56,10 @@ export const CHAT_TOOLS: Readonly<Record<string, string>> = {
   list_checkpoints: 'Saved versions of this diagram.',
 };
 
+/** For the model only, after a refused operation list. */
+const USE_THE_EDIT_TOOLS =
+  'Devices, links and zones need no operations: call add_elements with {"nodes":[…],"links":[…],"mesh":[…]}, change_elements or remove_elements instead.';
+
 const WRITE_TOOLS: ReadonlySet<string> = new Set([
   ...Object.keys(EDIT_TOOLS),
   WRITE_TOOL,
@@ -247,7 +251,10 @@ export class ChatToolbox {
       const detail = error instanceof Error ? error.message : String(error);
       outcome = {
         ok: false,
-        content: JSON.stringify({ error: clip(detail, 1_200) }),
+        content: JSON.stringify({
+          error: clip(detail, 1_200),
+          ...(tool?.name === WRITE_TOOL ? { hint: USE_THE_EDIT_TOOLS } : {}),
+        }),
         activity: {
           label: failedLabel(tool ? name : ''),
           ok: false,

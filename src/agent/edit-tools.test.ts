@@ -5,7 +5,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import { analyzeLayout } from '../api/layout.js';
-import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
+import {
+  blankPage,
+  sampleDocument,
+  type Page,
+  type TopologyDocument,
+} from '../pages/model.js';
+import { withDocumentHitBoxes } from '../render/hit-boxes.js';
 import { ChatToolbox, WRITE_TOOL } from './chat-tools.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { TurnWorkspace } from './turn-workspace.js';
@@ -394,6 +400,111 @@ describe('where new devices go', () => {
     expect(at('sw-1').y).toBeGreaterThan(520 + 60);
     expect(at('ap').y).toBeGreaterThan(at('sw-1').y);
     expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  describe('on the first-run diagram, which has a zone and five links', () => {
+    const start = () => {
+      const document = sampleDocument();
+      const turn = new TurnWorkspace('w1', 1, document);
+      const box = new ChatToolbox({
+        turn,
+        reads: {} as never,
+        renderDocument: () => '',
+        consumeWrite: async () => {},
+      });
+      return {
+        turn,
+        before: document.pages[0]!.nodes,
+        call: async (name: string, args: unknown) => {
+          const { ok, content } = await box.call(name, JSON.stringify(args));
+          expect(ok, content).toBe(true);
+        },
+        issues: () =>
+          withDocumentHitBoxes(turn.document.customNodes, () =>
+            analyzeLayout(turn.document),
+          ),
+      };
+    };
+    // What the model chose on staging: on EC-Hub, on the SRX and in "Branch".
+    const taken = [
+      ...many('spine', 2, 1).map((n, i) => ({
+        ...n,
+        x: 300,
+        y: 120 * i + 120,
+      })),
+      ...many('leaf', 4, 2).map((n, i) => ({ ...n, x: 530, y: 120 * i + 120 })),
+    ];
+    const mesh = [
+      { from: names(many('spine', 2)), to: names(many('leaf', 4)) },
+    ];
+    const firewall = {
+      ...device('fw-1', undefined, 'firewall'),
+      between: ['spine-1', 'leaf-1'],
+    };
+
+    const ways: Record<string, (t: ReturnType<typeof start>) => Promise<void>> =
+      {
+        'without positions': async ({ call }) =>
+          call('add_elements', {
+            nodes: [...many('spine', 2, 1), ...many('leaf', 4, 2)],
+            mesh,
+          }),
+        'without rows, in three calls': async ({ call }) => {
+          await call('add_elements', { nodes: many('spine', 2) });
+          await call('add_elements', { nodes: many('leaf', 4) });
+          await call('add_elements', { mesh });
+        },
+        'with positions that are taken': async ({ call }) =>
+          call('add_elements', { nodes: taken, mesh }),
+        'as operations, with positions that are taken': async ({
+          call,
+          turn,
+        }) => {
+          const pageId = turn.document.pages[0]!.id;
+          await call(WRITE_TOOL, {
+            operations: taken.map(({ row: _row, ...element }) => ({
+              type: 'element.add',
+              pageId,
+              kind: 'nodes',
+              element,
+            })),
+          });
+          await call('add_elements', { mesh });
+        },
+      };
+    it.each(Object.keys(ways))('a fabric %s', async (way) => {
+      const t = start();
+      await ways[way]!(t);
+      const page = () => t.turn.document.pages[0]!;
+      expect(page().nodes.slice(0, 7)).toEqual(t.before);
+      expect([page().nodes.length, page().links.length]).toEqual([13, 13]);
+      expect(t.issues()).toEqual([]);
+      const y = (id: string) => page().nodes.find((n) => n.id === id)!.y;
+      expect(new Set(names(many('leaf', 4)).map(y)).size).toBe(1);
+      expect(y('spine-1')).toBe(y('spine-2'));
+      expect(y('spine-1')).toBeLessThan(y('leaf-1'));
+
+      await t.call('add_elements', { nodes: [firewall] });
+      expect([page().nodes.length, page().links.length]).toEqual([14, 14]);
+      expect(t.issues()).toEqual([]);
+    });
+  });
+
+  it('where the model said, when that is free', async () => {
+    const { call, at } = open(branch);
+    await call('add_elements', {
+      nodes: [{ ...device('a'), x: 200, y: 300 }],
+    });
+    expect(at('a')).toMatchObject({ x: 200, y: 300 });
+    // Next to it is not, so the nearest spot that is.
+    await call('add_elements', {
+      nodes: [{ ...device('b'), x: 210, y: 300 }],
+    });
+    expect(at('a')).toMatchObject({ x: 200, y: 300 });
+    expect(Math.hypot(at('b').x - 210, at('b').y - 300)).toBeLessThan(160);
+    expect(
+      Math.abs(at('b').x - 200) + Math.abs(at('b').y - 300),
+    ).toBeGreaterThan(60);
   });
 
   it('where the person wanted it, when that was said', async () => {
