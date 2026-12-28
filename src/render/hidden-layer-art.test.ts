@@ -69,4 +69,23 @@ describe('a hidden layer in a render', () => {
       expect(y).toBeGreaterThan(250);
     }
   });
+
+  it('sizes a zone by the pills that show, as Present frames it', () => {
+    const d = doc();
+    const page = d.pages[0]!;
+    page.zones = [{ id: 'z', label: 'Z', nodes: ['b'] }];
+    page.links[1]!.fromLabel = 'TenGigabitEthernet1/0/48';
+    page.links[1]!.layer = 'ov';
+    page.nodes[2]!.layer = undefined;
+    const box = (svg: string): string =>
+      /data-zone-id="z"[\s\S]*?<rect ([^>]*)>/.exec(svg)![1]!;
+    const hidden = renderDocumentToSVG(d, 0, { visibleLayers: [] });
+    // Hidden, the link's long port name takes no room: as if it had none.
+    delete page.links[1]!.fromLabel;
+    expect(box(hidden)).toBe(
+      box(renderDocumentToSVG(d, 0, { visibleLayers: [] })),
+    );
+    page.links[1]!.fromLabel = 'TenGigabitEthernet1/0/48';
+    expect(box(renderDocumentToSVG(d, 0))).not.toBe(box(hidden));
+  });
 });

@@ -3098,7 +3098,8 @@ function renderProblems(): void {
       ? computeBadgePlacements(
           // Ids repeat on a duplicated page: only this page's problems.
           problems.filter((p) => problemPage(p) === current),
-          editor.page,
+          // No badge over the spot of something on a hidden layer.
+          layerPage(editor.page, doc.layers),
           (p) => problemLocate(p, onPage),
           (p) => problemText(p, elementsOf).message,
         )
@@ -4844,7 +4845,10 @@ function zoneEditorHtml(zone: { id: string }): string {
   const info = getAnnotationType('zone')!;
   const cfg = zone as Record<string, unknown>;
   // Standing inside a zone is not belonging to it: say so, and offer it.
-  const strays = zoneStrays(editor.page, zone as Page['zones'][number]);
+  const strays = zoneStrays(
+    layerPage(editor.page, doc.layers),
+    zone as Page['zones'][number],
+  );
   const straying = strays.map((n) => endpointLabel(n.id));
   const strayRow = strays.length
     ? `<div class="insp-hint zone-strays" role="status"><span>${esc(
@@ -5035,7 +5039,9 @@ function wireAnnotations(): void {
         .dataset.aid!;
       const zone = editor.page.zones.find((z) => z.id === id);
       if (!zone) return;
-      const inside = zoneStrays(editor.page, zone).map((n) => n.id);
+      const inside = zoneStrays(layerPage(editor.page, doc.layers), zone).map(
+        (n) => n.id,
+      );
       editor.updateAnnotation('zones', id, {
         nodes: [...(zone.nodes ?? []), ...inside],
       });

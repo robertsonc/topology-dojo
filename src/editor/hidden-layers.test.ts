@@ -95,6 +95,31 @@ describe('hiding a layer', () => {
   });
 });
 
+describe('a zone with a member on a hidden layer', () => {
+  it('is framed round the members that show, and marks no hidden node', () => {
+    const page = scene();
+    page.zones = [{ id: 'z', label: 'Z', nodes: ['a', 'b'] }];
+    // Stands in the middle of the zone without belonging to it.
+    page.nodes.push({
+      ...{ id: 's', type: 'router', x: 210, y: 210 },
+      layer: 'ov',
+    });
+    const { h, hide } = layered(page);
+    h.editor.selectZone('z');
+    const width = (): number =>
+      Number(
+        /data-zone-sel=""[^>]* width="([\d.]+)"/.exec(h.overlay.innerHTML)![1],
+      );
+    const both = width();
+    expect(both).toBeGreaterThan(300);
+    expect(h.overlay.innerHTML).toContain('data-zone-stray="s"');
+    hide();
+    expect(width()).toBeLessThan(200);
+    expect(h.overlay.innerHTML).not.toContain('data-zone-stray');
+    expect(h.overlay.innerHTML).not.toContain('data-zone-member="b"');
+  });
+});
+
 describe('a jump to something hidden', () => {
   it('names the layer and selects nothing', () => {
     const { h, hide } = layered();

@@ -218,7 +218,7 @@ function renderPageUnthemed(
   for (const a of page.anchors) topo.anchor(a.id, { x: a.x, y: a.y });
   // Port pills (W4) are overlay art the engine never sees; hand it each
   // node's pill band so zone boxes grow around the pills.
-  const bands = pageHasPills(page) ? pillBands(page, customNodes) : null;
+  const bands = pageHasPills(shown) ? pillBands(shown, customNodes) : null;
   for (const n of nodes) {
     const { id, ...cfg } = n;
     const band = bands?.get(id);

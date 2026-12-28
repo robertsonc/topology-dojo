@@ -910,7 +910,7 @@ export class Editor {
         for (const p of poly) grow({ x: p.x, y: p.y, w: 0, h: 0 });
     }
     const zone = this.getSelectedZone();
-    const zb = zone ? zoneBounds(this.page, zone) : null;
+    const zb = zone ? this.zoneRect(zone) : null;
     if (zb) grow(zb);
     return Number.isFinite(x0)
       ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
@@ -1575,7 +1575,7 @@ export class Editor {
     }
     if (t.kind === 'zone') {
       const z = this.page.zones.find((m) => m.id === t.id);
-      return z ? zoneBounds(this.page, z) : null;
+      return z ? this.zoneRect(z) : null;
     }
     const link = this.page.links.find((l) => l.id === t.id);
     const pts = link ? linkPolyline(this.page, link) : [];
@@ -1616,7 +1616,7 @@ export class Editor {
     if (this.zoneSel === null) return '';
     const zone = this.page.zones.find((z) => z.id === this.zoneSel);
     if (!zone) return '';
-    const b = zoneBounds(this.page, zone);
+    const b = this.zoneRect(zone);
     if (!b) return '';
     let out =
       `<rect data-zone-sel="" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" ` +
@@ -1625,7 +1625,7 @@ export class Editor {
     // Who belongs: members get a frame, a node that only stands inside gets a
     // dashed amber one.
     const members = new Set(zoneMemberIds(this.page, zone.id));
-    const strays = new Set(zoneStrays(this.page, zone).map((n) => n.id));
+    const strays = new Set(zoneStrays(this.hitPage(), zone).map((n) => n.id));
     const px = this.handleSize() / 7;
     for (const n of this.hitPage().nodes) {
       const stray = strays.has(n.id);
@@ -1652,7 +1652,7 @@ export class Editor {
    */
   private zoneEdgeAt(p: { x: number; y: number }): ZoneEdge | null {
     const zone = this.getSelectedZone();
-    const box = zone ? zoneBounds(this.page, zone) : null;
+    const box = zone ? this.zoneRect(zone) : null;
     const edge = box ? zoneEdgeAt(box, p, this.handleSize()) : null;
     if (!edge || this.nodeAt(p) || this.linkAt(p)) return null;
     return hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad())
@@ -1817,6 +1817,11 @@ export class Editor {
       (a) => seen.has(a.id) || !used.has(a.id),
     );
     return page;
+  }
+
+  /** A zone's box as it is drawn: round the members that show. */
+  private zoneRect(zone: ZoneConfig): BoundsRect | null {
+    return zoneBounds(this.hitPage(), zone);
   }
 
   /** The node under `p`: its glyph first, then its caption (label). */
@@ -5510,7 +5515,7 @@ export class Editor {
     zone: ZoneConfig,
     p?: { x: number; y: number },
   ): InlineEditRequest {
-    const b = zoneBounds(this.page, zone);
+    const b = this.zoneRect(zone);
     const at = b
       ? { x: b.x + b.w / 2, y: b.y + 6 }
       : (p ?? {
@@ -5937,7 +5942,7 @@ export class Editor {
         this.zoneResize = {
           id: zone.id,
           edge,
-          box: zoneBounds(this.page, zone)!,
+          box: this.zoneRect(zone)!,
           padding: zonePadding(zone),
           start: p,
           moved: false,

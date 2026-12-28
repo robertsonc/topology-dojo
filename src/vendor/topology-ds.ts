@@ -730,7 +730,7 @@ export function renderPageSVG(
   for (const a of page.anchors ?? []) topo.anchor(a.id, { x: a.x, y: a.y });
   // Port pills (W4) are overlay art the engine never sees; hand it each
   // node's pill band so zone boxes grow around the pills.
-  const bands = pageHasPills(page as Page) ? pillBands(page as Page) : null;
+  const bands = pageHasPills(shown as Page) ? pillBands(shown as Page) : null;
   for (const n of nodes) {
     const { id, ...cfg } = n;
     const band = bands?.get(id);
