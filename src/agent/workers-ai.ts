@@ -84,7 +84,7 @@ export interface ModelFailure {
  */
 export function modelFailure(error: unknown): ModelFailure {
   const text = error instanceof Error ? error.message : String(error);
-  if (/spending limit|\b3036\b|daily free allocation/i.test(text))
+  if (/spend(ing)? limit|\b3036\b|daily free allocation/i.test(text))
     return {
       code: 'budget',
       message: 'The assistant has used up its budget for today.',

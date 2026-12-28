@@ -574,7 +574,9 @@ describe('the model call', () => {
 
   it('tells a used-up budget from a busy model', () => {
     const code = (text: string) => modelFailure(new Error(text));
+    // A gateway policy's words, and those of the older spend limits.
     expect(code('Spending limit exceeded').code).toBe('budget');
+    expect(code('2045: Spend limit exceeded').code).toBe('budget');
     expect(code('3036: you have used up your daily free allocation')).toEqual(
       expect.objectContaining({ code: 'budget', retry: false }),
     );

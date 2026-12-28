@@ -453,15 +453,28 @@ answers 503 `assistant_disabled`, `/api/me` reports `assistant: false`, the
 editor shows no button, and no model is called.
 
 **Before staging: create the gateway.** Calls name an AI Gateway that has to
-exist. In the Cloudflare dashboard, under **AI → AI Gateway**, create
-`topology-dojo-chat-staging`, turn its log collection off, and add a spending
-limit per user on the `user_id` metadata field (the spec asks for $0.50 a
-day).
+exist, in the Worker's own account. In the Cloudflare dashboard, under **AI →
+AI Gateway**:
+
+1. **Create Gateway**, name `topology-dojo-chat-staging`, **Standard billing**.
+   (With unified billing, requests are logged whatever the setting.)
+2. **Settings**: turn **Logs** off. Leave authentication on; the Worker's
+   binding is authenticated already.
+3. **Policies → Add policy**: **Who** = **Actor bucket**
+   `user:{metadata.user_id}`, **Resources** = **All models and providers**,
+   **Allow until capped** at $0.50, **Daily** (the spec's figure). Then **Stage
+   policy** and **Publish changes**, which can take 15 minutes to apply.
+
+From the first policy on, a gateway refuses every request that matches none. If
+all messages fail after this, check the actor string first. Policies replace the
+older spend limits, which Cloudflare has deprecated.
+
 Production needs its own, `topology-dojo-chat`, before Gate C. To run without a
 gateway, set `IN_UI_AGENT_GATEWAY` to `""`; the Worker's own quotas still hold.
-Check the current steps in Cloudflare's
-[AI Gateway documentation](https://developers.cloudflare.com/ai-gateway/): they
-were not run from this repository.
+These steps are from Cloudflare's documentation for
+[gateways](https://developers.cloudflare.com/ai-gateway/configuration/manage-gateway/)
+and [policies](https://developers.cloudflare.com/ai-gateway/features/policies/)
+of December 2026; they were not run from this repository.
 
 1. **Gate A — staging proof.** Dispatch `deploy-staging.yml`. It applies `v6`
    to the staging script, where the flag is `"true"`. The Worker now has a
