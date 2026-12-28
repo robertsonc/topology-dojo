@@ -54,6 +54,19 @@ describe('hiding a layer', () => {
     expect(h.editor.selectionCount()).toBe(0);
   });
 
+  it('shows no dots or arrows where a node on it was', () => {
+    const { h, hide } = layered();
+    const hover = (x: number): string => {
+      h.move(x, 200, { buttons: 0 });
+      return h.overlay.innerHTML;
+    };
+    hide();
+    const bare = hover(900);
+    // From its centre outwards, past its dots and its arrows.
+    for (let x = 500; x <= 600; x += 4) expect(hover(x), `${x}`).toBe(bare);
+    expect(hover(200)).not.toBe(bare);
+  });
+
   it('keeps the rest of a selection', () => {
     const { h, hide } = layered();
     h.editor.selectAll();
