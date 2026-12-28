@@ -1472,7 +1472,7 @@ export function mountWorkspacePanel(
           workspace.paused = true;
           return false;
         }
-        const steps = stepsFor(workspace, snapshot, request.operationId);
+        const steps = stepsFor(snapshot, request.operationId);
         host.loadDoc(next, false, true);
         host.recordSteps(steps);
         target = snapshot.document;
@@ -1533,20 +1533,12 @@ export function mountWorkspacePanel(
   }
 
   /** The undo steps for a snapshot that is about to reach the canvas; see
-   * `recordSteps`. Revisions the canvas has got to meanwhile are left out. */
+   * `recordSteps`. The canvas shows the revision it was asked for with. */
   function stepsFor(
-    workspace: ActiveWorkspace,
     { changes = [] }: WorkspaceSnapshot,
     ownOperationId?: string,
   ): DocumentStep[] | null {
-    return (
-      changes &&
-      assistantSteps(
-        host.getDoc(),
-        changes.filter((change) => change.revision > workspace.revision),
-        ownOperationId,
-      )
-    );
+    return changes && assistantSteps(host.getDoc(), changes, ownOperationId);
   }
 
   function adoptWorkspaceSnapshot(
@@ -1562,7 +1554,7 @@ export function mountWorkspacePanel(
       snapshot.revision < workspace.revision
     )
       return;
-    const steps = stepsFor(workspace, snapshot);
+    const steps = stepsFor(snapshot);
     workspace.revision = snapshot.revision;
     workspace.lastSynced = structuredClone(snapshot.document);
     workspace.pending = null;
@@ -1617,10 +1609,8 @@ export function mountWorkspacePanel(
         paused: workspace.paused,
       });
       if (action === 'adopt') {
-        const snapshot = await getWorkspaceSince(
-          workspace.id,
-          workspace.revision,
-        );
+        const since = workspace.revision;
+        const snapshot = await getWorkspaceSince(workspace.id, since);
         if (
           activeWorkspace !== workspace ||
           workspace.syncing ||
@@ -1630,6 +1620,8 @@ export function mountWorkspacePanel(
           snapshot.revision <= workspace.revision
         )
           return;
+        // Another refresh got the canvas further meanwhile: go on from there.
+        if (workspace.revision !== since) return await refreshWorkspaceState();
         adoptWorkspaceSnapshot(snapshot, 'synced · agent update received');
       } else if (action === 'rebase') {
         await syncWorkspace(); // coordinator rebases disjoint work or reports conflict

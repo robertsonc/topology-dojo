@@ -42,6 +42,8 @@ class Server {
   logDown = false;
   /** How many of the next reads of the diagram get lost. */
   lostReads = 0;
+  /** Hold the answers to the next reads, one each, until these resolve. */
+  readonly heldReads: Promise<void>[] = [];
   proposal: { id: string; operations: WorkspaceOperation[] } | null = null;
   readonly accepted: unknown[] = [];
   /** Set to hold the canvas's saves until it resolves. */
@@ -193,7 +195,9 @@ class Server {
         const newer = this.log.filter((c) => c.revision > Number(since));
         const turns = newer.some((c) => c.source === 'in-ui-agent');
         const changes = !turns ? [] : newer.length > 50 ? null : newer;
-        return json({ ...snapshot(), changes });
+        const answer = structuredClone({ ...snapshot(), changes });
+        await this.heldReads.shift();
+        return json(answer);
       }
     }
     if (path.endsWith('/operations')) {
@@ -512,24 +516,27 @@ test('what was selected and shown when a message is sent goes with it', async ({
   });
 });
 
+/** Someone else renames the user on the second page. */
+const otherChange = (server: Server, index: number): number =>
+  server.commit(
+    [
+      {
+        type: 'element.patch',
+        pageId: server.document.pages[1]!.id,
+        kind: 'nodes',
+        elementId: 'user',
+        patch: { set: { label: `User ${index}` } },
+      },
+    ],
+    'ui',
+    `op_other_${index}`,
+  );
+
 /** Others make `count` changes, then the assistant renames the firewalls. */
 const renameAfter =
   (server: Server, count: number): Turn =>
   () => {
-    for (let index = 1; index <= count; index++)
-      server.commit(
-        [
-          {
-            type: 'element.patch',
-            pageId: server.document.pages[1]!.id,
-            kind: 'nodes',
-            elementId: 'user',
-            patch: { set: { label: `User ${index}` } },
-          },
-        ],
-        'ui',
-        `op_other_${index}`,
-      );
+    for (let index = 1; index <= count; index++) otherChange(server, index);
     return rename('Edge guard')(server.document);
   };
 
@@ -597,6 +604,35 @@ test('a save that meets another change keeps the undo history, log or no log', a
   await page.keyboard.press('Control+z');
   await expect.poll(() => [at().x, at().y]).toEqual([start.x, start.y]);
   expect(label(server, 0)).toBe('Theirs');
+});
+
+test('two updates that cross do not cost the undo step', async ({ page }) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const before = label(server, 1)!;
+  const arrive: (() => void)[] = [];
+  for (let n = 0; n < 2; n++)
+    server.heldReads.push(new Promise((resolve) => arrive.push(resolve)));
+
+  // The first brings the turn, as far back as can be followed; the second is
+  // asked from the same revision and is one too many.
+  server.turn = renameAfter(server, 49);
+  await ask(page, 'Rename the firewalls');
+  await expect.poll(() => server.heldReads.length).toBe(1);
+  otherChange(server, 50);
+  await page.locator('#workspaceChip').click();
+  await expect.poll(() => server.heldReads.length).toBe(0);
+  arrive[0]!();
+  await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+  arrive[1]!();
+  await expect(page.locator('#workspaceLabel')).toHaveText(
+    `Cloud · r${server.revision}`,
+  );
+
+  await page.keyboard.press('Escape');
+  await page.locator('#page-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => label(server, 1)).toBe(before);
 });
 
 test('a partly accepted proposal is not offered with its old numbering', async ({
