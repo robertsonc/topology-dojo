@@ -40,6 +40,13 @@ describe('GET /login', () => {
     expect(body).toContain('/auth/github?go=%2F');
   });
 
+  it('tells Cloudflare not to add its analytics script to a page', async () => {
+    const page = await handle.fetch('/login');
+    expect(page.headers.get('cache-control')).toBe('no-store, no-transform');
+    const data = await handle.fetch('/healthz');
+    expect(data.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('renders the cinematic hero with a static poster', async () => {
     const res = await handle.fetch('/login');
     const body = await res.text();
