@@ -3,7 +3,7 @@
  * labels, padding and nesting, no zone lies over another or round a node that
  * is not its own.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Page } from '../pages/model.js';
 import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
 import { zoneBox, zoneMemberIds } from '../render/zone-box.js';
@@ -267,6 +267,24 @@ describe('auto-arrange with zones', () => {
         algorithm,
       ).toEqual([]);
     }
+  });
+
+  it('does not go through every zone for every two parts of a long row', () => {
+    const count = 100;
+    const ids = Array.from({ length: count + 1 }, (_, i) => `n${i}`);
+    const p = page({
+      nodes: ids.map((id) => ({ id, type: 'server', x: 0, y: 0, label: id })),
+      zones: ids
+        .slice(1)
+        .map((id, i) => ({ id: `z${i}`, nodes: [ids[i]!, id] })),
+    });
+    // Each check whether a zone is one of a part's is a lookup in a set.
+    const has = vi.spyOn(Set.prototype, 'has');
+    layoutPage(p, { algorithm: 'grid' });
+    const lookups = has.mock.calls.length;
+    has.mockRestore();
+    expect(zoneFaults(p)).toEqual([]);
+    expect(lookups).toBeLessThan(count ** 3 / 2);
   });
 
   it('works out the port pills once per arrangement, not once per node', () => {

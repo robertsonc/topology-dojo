@@ -423,11 +423,13 @@ export function layoutZones(
       for (const part of parts) {
         const b = blocks.get(part)!;
         const [near, far] = across ? [b.l, b.r] : [b.t, b.b];
-        const from = Math.max(
-          ...[...before, ...placed].map(
-            (o) => o.end + gap + paddingBetween(o.part, part, all, across),
-          ),
-        );
+        let from = -Infinity;
+        for (const those of [before, placed])
+          for (const o of those)
+            from = Math.max(
+              from,
+              o.end + gap + paddingBetween(o.part, part, across),
+            );
         const c = back ? -(from + far) : from + near;
         put(b, across ? c : level, across ? level : c);
         placed.push({ part, end: from + near + far });
@@ -647,23 +649,19 @@ function inOrder(parts: readonly Part[], fixed = 0): Part[] {
 }
 
 /** The padding of the zones whose border runs between two parts. */
-function paddingBetween(
-  a: Part,
-  b: Part,
-  zones: readonly ZoneConfig[],
-  across: boolean,
-): number {
-  const side = (z: ZoneConfig): number => {
-    const p = zonePadding(z);
-    return across
-      ? Math.max(p.paddingLeft, p.paddingRight)
-      : Math.max(p.paddingTop, p.paddingBottom);
+function paddingBetween(a: Part, b: Part, across: boolean): number {
+  // Runs for every two parts of a line: look at their own zones only.
+  const widest = (from: Part, to: Part): number => {
+    let most = 0;
+    for (const z of from.zones) {
+      if (to.zones.has(z)) continue;
+      const p = zonePadding(z);
+      most = across
+        ? Math.max(most, p.paddingLeft, p.paddingRight)
+        : Math.max(most, p.paddingTop, p.paddingBottom);
+    }
+    return most;
   };
-  const widest = (from: Part, to: Part): number =>
-    Math.max(
-      0,
-      ...zones.filter((z) => from.zones.has(z) && !to.zones.has(z)).map(side),
-    );
   return widest(a, b) + widest(b, a);
 }
 
