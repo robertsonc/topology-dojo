@@ -298,7 +298,9 @@ every event):
 > in the repository's production configuration. No migration has been added
 > since `v5`; the two later flags, `API_KEYS_ENABLED` (staging `"true"`,
 > production `"false"`) and `LIVE_DATA_ENABLED` (`"false"` in both), have no
-> Durable Object or migration and are routine releases to change. The `v3`–`v5` sections below are completed rollout examples,
+> Durable Object or migration and are routine releases to change. `v6`
+> (`TopologyChat`, proposal 0017) is in the repository and has not been released:
+> see its section below. The `v3`–`v5` sections below are completed rollout examples,
 > retained because they show the required three-gate pattern. For a new tag,
 > copy the pattern with the new class/binding/flag; do not repeat a completed
 > bootstrap or treat these examples as pending work. Where an example says
@@ -441,6 +443,42 @@ gate fails **closed** if it is ever unset.
    forward-deploying with the flag removed — never roll back across `v5`.
    Note: analytics only capture data **going forward**; there is no historical
    backfill of logins that happened before activation.
+
+### Pending: migration `v6` — `TopologyChat` (in-app assistant)
+
+Proposal [0017](proposals/0017-in-ui-assistant.md). `IN_UI_AGENT_ENABLED` is
+**opt-in** (only `"true"` enables it) and is `"false"` in production, so the
+migration release is the flag-off bootstrap. While it is off, `/api/agent/*`
+answers 503 `assistant_disabled`, `/api/me` reports `assistant: false`, the
+editor shows no button, and no model is called.
+
+**Before staging: create the gateway.** Calls name an AI Gateway that has to
+exist. In the Cloudflare dashboard, under **AI → AI Gateway**, create
+`topology-dojo-chat-staging`, turn its log collection off, and add a spending
+limit per user on the `user_id` metadata field (the spec asks for $0.50 a
+day).
+Production needs its own, `topology-dojo-chat`, before Gate C. To run without a
+gateway, set `IN_UI_AGENT_GATEWAY` to `""`; the Worker's own quotas still hold.
+Check the current steps in Cloudflare's
+[AI Gateway documentation](https://developers.cloudflare.com/ai-gateway/): they
+were not run from this repository.
+
+1. **Gate A — staging proof.** Dispatch `deploy-staging.yml`. It applies `v6`
+   to the staging script, where the flag is `"true"`. The Worker now has a
+   Workers AI binding: if the upload is refused for a permission, the staging
+   deploy token needs Workers AI access. Run the smoke, then the staging
+   acceptance list in the proposal. For the forward-recovery drill, redeploy
+   staging with the flag `"false"` and check that the editor, workspaces and
+   `/mcp` are unaffected and that timelines still show earlier assistant turns.
+2. **Gate B — production bootstrap (inert).** The merge is held at
+   `migration-guard`. Release it by dispatching `release.yml` from `main` with
+   `apply_migration_tag=v6`. Confirm `v6` and the `CHAT_AGENT` binding, run the
+   normal smoke, and check that the editor shows no Assistant button.
+3. **Gate C — activation.** After the staging acceptance passes and the
+   production gateway exists, merge a one-line PR that sets the top-level
+   `"IN_UI_AGENT_ENABLED": "true"`. Watch the `assistant_turn` log lines and the
+   gateway's spend through the observation window. Recover by deploying the
+   flag as `"false"`; never roll back across `v6`.
 
 ## Smoke checklist
 

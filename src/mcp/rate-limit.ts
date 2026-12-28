@@ -95,7 +95,7 @@ export const SNAPSHOT_GET_LIMIT: RateLimitSpec = {
 /**
  * Messages to the in-app assistant. Each one runs a model for up to eight
  * steps, so these bound what one person can spend: 50 worst-case turns a day
- * is about $0.40 on the default model (docs/proposals/0017).
+ * is about $0.33 on the default model (docs/proposals/0017).
  */
 export const ASSISTANT_MINUTE_LIMIT: RateLimitSpec = {
   label: 'assistant messages',
