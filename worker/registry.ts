@@ -33,6 +33,21 @@ const LEGACY_PREFIX = 'tdoc:';
 const API_KEY_PREFIX = 'apikey:';
 /** `apikeytomb:<keyId>` → ISO time: reconciliation owns this id; confirm/reserve refuse it. */
 const API_KEY_TOMBSTONE_PREFIX = 'apikeytomb:';
+/** The one assistant turn this owner has running, on any of their diagrams. */
+const ASSISTANT_TURN_KEY = 'assistant:turn';
+
+interface AssistantTurnLock {
+  turnId: string;
+  /** Epoch ms after which the lock is stale (the turn's object was lost). */
+  until: number;
+}
+
+/** Whether an assistant turn may start; see `beginAssistantTurn`. */
+export type AssistantTurnAdmission =
+  | { ok: true; remainingToday: number }
+  | { ok: false; reason: 'busy' }
+  | { ok: false; reason: 'quota'; limit: RateLimitResult };
+
 interface ApiKeyIndexRecord {
   createdAt: string;
   expiresAt?: string;
@@ -279,6 +294,49 @@ export class TopologyRegistry
     const outcome = consumeSlidingWindow(hits, now, spec);
     await this.ctx.storage.put(key, outcome.hits);
     return outcome.result;
+  }
+
+  /**
+   * Admit one assistant turn for this owner: at most one runs at a time across
+   * all their diagrams, 6 a minute and 50 a day. All three are checked before
+   * anything is recorded, so a refused turn uses up nothing. The lock expires
+   * after `ttlMs` in case the chat object is lost before it can release it.
+   */
+  async beginAssistantTurn(
+    turnId: string,
+    ttlMs: number,
+    now = Date.now(),
+  ): Promise<AssistantTurnAdmission> {
+    return this.ctx.storage.transaction(async (tx) => {
+      const lock = await tx.get<AssistantTurnLock>(ASSISTANT_TURN_KEY);
+      if (lock && lock.until > now) return { ok: false, reason: 'busy' };
+      const windows: { key: string; hits: number[] }[] = [];
+      let remainingToday = 0;
+      for (const bucket of ['assistant-minute', 'assistant-day'] as const) {
+        const key = registryRateLimitKey(bucket);
+        const outcome = consumeSlidingWindow(
+          (await tx.get<number[]>(key)) ?? [],
+          now,
+          RATE_LIMITS[bucket],
+        );
+        if (!outcome.result.allowed)
+          return { ok: false, reason: 'quota', limit: outcome.result };
+        remainingToday = outcome.result.remaining;
+        windows.push({ key, hits: outcome.hits });
+      }
+      for (const { key, hits } of windows) await tx.put(key, hits);
+      const next: AssistantTurnLock = { turnId, until: now + ttlMs };
+      await tx.put(ASSISTANT_TURN_KEY, next);
+      return { ok: true, remainingToday };
+    });
+  }
+
+  /** Release the lock, if `turnId` still holds it. */
+  async endAssistantTurn(turnId: string): Promise<void> {
+    await this.ctx.storage.transaction(async (tx) => {
+      const lock = await tx.get<AssistantTurnLock>(ASSISTANT_TURN_KEY);
+      if (lock?.turnId === turnId) await tx.delete(ASSISTANT_TURN_KEY);
+    });
   }
 
   /**

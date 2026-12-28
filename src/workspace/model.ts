@@ -87,7 +87,15 @@ export interface WorkspaceChange {
   baseRevision: number;
   operationId: string;
   actor: WorkspaceActor;
-  source: 'ui' | 'agent-lease' | 'proposal' | 'migration' | 'restore';
+  /** `in-ui-agent` is one turn of the in-app assistant; `agent-lease` is a
+   * remote (MCP) agent writing under a page lease. */
+  source:
+    | 'ui'
+    | 'agent-lease'
+    | 'in-ui-agent'
+    | 'proposal'
+    | 'migration'
+    | 'restore';
   createdAt: string;
   summary: OperationSummary;
   operations: WorkspaceOperation[];
@@ -193,6 +201,9 @@ export interface CheckpointSummary {
   /** The document revision captured. */
   revision: number;
   pageCount: number;
+  /** Made automatically before an in-app assistant turn (they roll over and
+   * do not count toward the owner's named checkpoints). */
+  assistant?: true;
 }
 
 /** Result of forking a checkpoint into a brand-new workspace. */

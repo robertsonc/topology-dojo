@@ -16,7 +16,6 @@ import { parseDoc } from '../src/pages/persist.js';
 import { TEXT_LIMITS, normalizeText } from '../src/api/text.js';
 import {
   applyOperations,
-  assertDisplayTextLimits,
   conflictAttribution,
   conflictingTargets,
   diffDocuments,
@@ -25,35 +24,32 @@ import {
   subsetDependencyErrors,
   summarizeOperations,
   supersededTargets,
-  validateOperations,
   type CommittedChange,
 } from '../src/workspace/operations.js';
-import {
-  normalizeOperations,
-  type WorkspaceOperationInput,
-} from '../src/workspace/upsert.js';
+import { prepareOperations } from '../src/workspace/prepare.js';
+import type { WorkspaceOperationInput } from '../src/workspace/upsert.js';
+import { elementPage, pageSummary } from '../src/workspace/views.js';
 import { extractFeatures } from '../src/profile/features.js';
 import type { AuthoringOutcome } from '../src/profile/model.js';
-import {
-  ELEMENT_KINDS,
-  type ChangesResult,
-  type CheckpointSummary,
-  type CommitRequest,
-  type CommitResult,
-  type ConflictAttribution,
-  type ElementKind,
-  type ElementPageResult,
-  type ProposalResult,
-  type ProposalSummary,
-  type WorkspaceActor,
-  type WorkspaceChange,
-  type WorkspaceLease,
-  type WorkspaceManifest,
-  type WorkspaceNotice,
-  type WorkspaceOperation,
-  type WorkspacePresence,
-  type WorkspaceProposal,
-  type WorkspaceSnapshot,
+import type {
+  ChangesResult,
+  CheckpointSummary,
+  CommitRequest,
+  CommitResult,
+  ConflictAttribution,
+  ElementKind,
+  ElementPageResult,
+  ProposalResult,
+  ProposalSummary,
+  WorkspaceActor,
+  WorkspaceChange,
+  WorkspaceLease,
+  WorkspaceManifest,
+  WorkspaceNotice,
+  WorkspaceOperation,
+  WorkspacePresence,
+  WorkspaceProposal,
+  WorkspaceSnapshot,
 } from '../src/workspace/model.js';
 import {
   sanitizeActorKind,
@@ -88,6 +84,12 @@ const OPERATION_SCHEMA_REVISION = 2;
 const MAX_PENDING_PROPOSALS = 20;
 const MAX_PROPOSALS = 50;
 const MAX_CHECKPOINTS = 12;
+/**
+ * Checkpoints the in-app assistant's turns leave behind, newest kept. They are
+ * made by the machine, one per turn that changed the document, so they roll
+ * over and never use up the owner's named checkpoints above.
+ */
+const MAX_ASSISTANT_CHECKPOINTS = 3;
 /** Hard bounds on the authoring-profile learner's coordinator-side window: at
  * most this many agent-authorship entries are retained (oldest evicted), and
  * the agent operations captured per entry are dropped past these limits so the
@@ -111,6 +113,8 @@ interface StoredMeta {
   requestKeys: string[];
   /** Named checkpoint ids (Packet R3). Absent on pre-R3 records ⇒ treat as []. */
   checkpointIds?: string[];
+  /** The assistant's rolling checkpoints, oldest first. Absent ⇒ treat as []. */
+  assistantCheckpointIds?: string[];
 }
 
 /** A stored named checkpoint: its metadata plus the document head. The page
@@ -123,6 +127,8 @@ interface StoredCheckpoint {
   revision: number;
   pageIds: string[];
   head: Omit<TopologyDocumentModel, 'pages'>;
+  /** Made for an assistant turn; see `MAX_ASSISTANT_CHECKPOINTS`. */
+  assistant?: true;
 }
 
 /**
@@ -211,23 +217,10 @@ function normalizeRequest(
   request: CommitRequest,
   document: TopologyDocumentModel,
 ): void {
-  const { operations } = normalizeOperations(
+  request.operations = prepareOperations(
     document,
     request.operations as WorkspaceOperationInput[],
   );
-  validateOperations(operations);
-  // Display text over the catalog caps is refused here, before anything is
-  // stored, so a proposal never previews text `parseDoc` would truncate on
-  // accept (#277). Runs on the normalized batch so an `element.upsert` is
-  // checked as the add/patch it becomes, under its input index.
-  assertDisplayTextLimits(operations);
-  // An upsert expands into a larger add/patch (minted id, embedded source), so
-  // the advertised 512 KiB limit is enforced again on what is actually stored.
-  if (bytes(operations) > MAX_BATCH_BYTES)
-    throw new Error(
-      'operation batch exceeds the 512 KiB limit after element.upsert normalization',
-    );
-  request.operations = operations;
 }
 
 function activeLease(meta: StoredMeta): WorkspaceLease | null {
@@ -276,6 +269,7 @@ function checkpointSummary(record: StoredCheckpoint): CheckpointSummary {
     createdAt: record.createdAt,
     revision: record.revision,
     pageCount: record.pageIds.length,
+    ...(record.assistant ? { assistant: true } : {}),
   };
 }
 
@@ -483,16 +477,7 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       operationSchemaRevision: OPERATION_SCHEMA_REVISION,
       historyFloor: meta.historyFloor,
       updatedAt: meta.updatedAt,
-      pages: document.pages.map((page) => ({
-        id: page.id,
-        name: page.name,
-        nodes: page.nodes.length,
-        links: page.links.length,
-        anchors: page.anchors.length,
-        zones: page.zones.length,
-        flowPaths: page.flowPaths.length,
-        policyMarkers: page.policyMarkers.length,
-      })),
+      pages: document.pages.map(pageSummary),
       lease: activeLease(meta),
       pendingProposals: [...proposals.values()].filter(
         (proposal) =>
@@ -559,40 +544,16 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     pageId: string,
     ids: string[] | undefined,
     kinds: ElementKind[] | undefined,
-    cursor = 0,
-    limit = 50,
-    sourcedOnly = false,
+    cursor?: number,
+    limit?: number,
+    sourcedOnly?: boolean,
   ): Promise<ElementPageResult> {
     const meta = await this.requiredMeta(this.ctx.storage, ownerId);
     if (!meta.pageIds.includes(pageId))
       throw new Error(`unknown page "${pageId}"`);
     const page = await this.ctx.storage.get<Page>(PAGE_PREFIX + pageId);
     if (!page) throw new Error(`workspace page "${pageId}" is unavailable`);
-    const idSet = ids?.length ? new Set(ids.slice(0, 100)) : null;
-    const kindSet = new Set(kinds?.length ? kinds : ELEMENT_KINDS);
-    const all: ElementPageResult['elements'] = [];
-    for (const kind of ELEMENT_KINDS) {
-      if (!kindSet.has(kind)) continue;
-      for (const element of page[kind] as unknown as Record<
-        string,
-        unknown
-      >[]) {
-        if (sourcedOnly && !element.source) continue;
-        if (!idSet || idSet.has(String(element.id)))
-          all.push({ kind, element });
-      }
-    }
-    const start = Math.max(0, cursor);
-    const boundedLimit = Math.max(1, Math.min(100, limit));
-    const selected = all.slice(start, start + boundedLimit);
-    const next = start + selected.length;
-    return {
-      workspaceId: meta.id,
-      revision: meta.revision,
-      page: { id: page.id, name: page.name, viewBox: page.viewBox },
-      elements: selected,
-      nextCursor: next < all.length ? next : null,
-    };
+    return elementPage(meta, page, { ids, kinds, cursor, limit, sourcedOnly });
   }
 
   async applyUserOperations(
@@ -613,6 +574,39 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     if (actor.kind !== 'agent')
       throw new Error('leased commits require an agent actor');
     return this.commit(ownerId, actor, request, 'agent-lease', true);
+  }
+
+  /**
+   * Commit one in-app assistant turn as one revision, with no page lease.
+   *
+   * A lease lets a remote agent write one page for a while; it does not fit a
+   * turn the owner started from their own signed-in editor, which may touch
+   * several pages and has to land (and be undone) as one change. So this is a
+   * separate entry with its own source in the log. Only the chat Durable
+   * Object calls it (`worker/chat.ts`): no route and no MCP tool reaches it,
+   * and the lease rule for remote agents is unchanged.
+   *
+   * The state before the turn is kept as a rolling checkpoint in the same
+   * transaction, so it exists exactly when the revision does.
+   */
+  async applyChatTurn(
+    ownerId: string,
+    actor: WorkspaceActor,
+    request: CommitRequest,
+    checkpoint: { id: string; name: string },
+  ): Promise<CommitResult> {
+    if (actor.kind !== 'agent')
+      throw new Error('assistant turns require an agent actor');
+    if (request.supersede)
+      throw new Error('assistant turns never supersede other writes');
+    return this.commit(
+      ownerId,
+      actor,
+      request,
+      'in-ui-agent',
+      false,
+      checkpoint,
+    );
   }
 
   async propose(
@@ -942,20 +936,13 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       // Copies are of an already-valid document, but assert before any write so
       // an oversize state fails visibly rather than mid-mutation.
       this.assertDocumentSizes(document);
-      const { pages, ...head } = document;
       const id = crypto.randomUUID();
-      const record: StoredCheckpoint = {
+      const record = await this.writeCheckpoint(tx, document, {
         id,
         name: trimmed,
         createdBy: actor,
-        createdAt: nowIso(),
         revision: meta.revision,
-        pageIds: pages.map((page) => page.id),
-        head,
-      };
-      for (const page of pages)
-        await tx.put(this.checkpointPageKey(id, page.id), page);
-      await tx.put(CHECKPOINT_PREFIX + id, record);
+      });
       meta.checkpointIds = [...ids, id];
       await tx.put(META_KEY, meta);
       return checkpointSummary(record);
@@ -969,10 +956,75 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     return summary;
   }
 
+  /** Store a copy of `document` under the checkpoint keys (list it yourself). */
+  private async writeCheckpoint(
+    tx: WorkspaceStorage,
+    document: TopologyDocumentModel,
+    fields: Pick<
+      StoredCheckpoint,
+      'id' | 'name' | 'createdBy' | 'revision' | 'assistant'
+    >,
+  ): Promise<StoredCheckpoint> {
+    const { pages, ...head } = document;
+    const record: StoredCheckpoint = {
+      ...fields,
+      createdAt: nowIso(),
+      pageIds: pages.map((page) => page.id),
+      head,
+    };
+    for (const page of pages)
+      await tx.put(this.checkpointPageKey(record.id, page.id), page);
+    await tx.put(CHECKPOINT_PREFIX + record.id, record);
+    return record;
+  }
+
+  private async removeCheckpoint(
+    tx: WorkspaceStorage,
+    record: StoredCheckpoint,
+  ): Promise<void> {
+    for (const pageId of record.pageIds)
+      await tx.delete(this.checkpointPageKey(record.id, pageId));
+    await tx.delete(CHECKPOINT_PREFIX + record.id);
+  }
+
+  /** Keep the state before an assistant turn, dropping the oldest such copy
+   * past `MAX_ASSISTANT_CHECKPOINTS`. */
+  private async keepAssistantCheckpoint(
+    tx: WorkspaceStorage,
+    meta: StoredMeta,
+    before: TopologyDocumentModel,
+    revision: number,
+    actor: WorkspaceActor,
+    checkpoint: { id: string; name: string },
+  ): Promise<void> {
+    await this.writeCheckpoint(tx, before, {
+      id: checkpoint.id,
+      name:
+        normalizeText(checkpoint.name).slice(0, TEXT_LIMITS.checkpointName) ||
+        'Before an assistant change',
+      createdBy: actor,
+      revision,
+      assistant: true,
+    });
+    const ids = [...(meta.assistantCheckpointIds ?? []), checkpoint.id];
+    while (ids.length > MAX_ASSISTANT_CHECKPOINTS) {
+      const old = ids.shift();
+      const record = old
+        ? await tx.get<StoredCheckpoint>(CHECKPOINT_PREFIX + old)
+        : undefined;
+      if (record) await this.removeCheckpoint(tx, record);
+    }
+    meta.assistantCheckpointIds = ids;
+    await tx.put(META_KEY, meta);
+  }
+
   async listCheckpoints(ownerId: string): Promise<CheckpointSummary[]> {
     const meta = await this.requiredMeta(this.ctx.storage, ownerId);
     const summaries: CheckpointSummary[] = [];
-    for (const id of meta.checkpointIds ?? []) {
+    for (const id of [
+      ...(meta.checkpointIds ?? []),
+      ...(meta.assistantCheckpointIds ?? []),
+    ]) {
       const record = await this.ctx.storage.get<StoredCheckpoint>(
         CHECKPOINT_PREFIX + id,
       );
@@ -992,12 +1044,14 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       const meta = await this.requiredMeta(tx, ownerId);
       const record = await tx.get<StoredCheckpoint>(CHECKPOINT_PREFIX + id);
       if (!record) throw new Error(`unknown checkpoint "${id}"`);
-      for (const pageId of record.pageIds)
-        await tx.delete(this.checkpointPageKey(id, pageId));
-      await tx.delete(CHECKPOINT_PREFIX + id);
+      await this.removeCheckpoint(tx, record);
       meta.checkpointIds = (meta.checkpointIds ?? []).filter(
         (candidate) => candidate !== id,
       );
+      if (record.assistant)
+        meta.assistantCheckpointIds = (
+          meta.assistantCheckpointIds ?? []
+        ).filter((candidate) => candidate !== id);
       await tx.put(META_KEY, meta);
     });
   }
@@ -1127,6 +1181,8 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     request: CommitRequest,
     source: WorkspaceChange['source'],
     requireLease: boolean,
+    /** Keep the state before this commit as an assistant checkpoint. */
+    checkpoint?: { id: string; name: string },
   ): Promise<CommitResult> {
     assertRequestShape(request);
     const { result, created } = await this.ctx.storage.transaction(
@@ -1167,6 +1223,7 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
           }
         }
         const previous = meta.revision;
+        const before = checkpoint ? await this.loadDocument(tx, meta) : null;
         const result = await this.commitWithin(
           tx,
           meta,
@@ -1175,7 +1232,17 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
           source,
           {},
         );
-        return { result, created: result.ok && result.revision > previous };
+        const created = result.ok && result.revision > previous;
+        if (created && before && checkpoint)
+          await this.keepAssistantCheckpoint(
+            tx,
+            meta,
+            before,
+            previous,
+            actor,
+            checkpoint,
+          );
+        return { result, created };
       },
     );
     // A retry acknowledged from the cache or log must not emit another
