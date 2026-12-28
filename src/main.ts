@@ -6301,7 +6301,10 @@ function openPresent(): void {
       doc.sheet !== undefined ||
       doc.legend?.show === true ||
       together.some((p) => captionSVG(p) || portTablesSVG(doc, p));
-    framedAs.set(viewBox, (keep ? null : presentFrame(together)) ?? viewBox);
+    framedAs.set(
+      viewBox,
+      (keep ? null : presentFrame(together, doc.layers)) ?? viewBox,
+    );
   }
   /** Mark the elements that lead to another page (`#page=…`). */
   const markPageLinks = (page: Page): void => {

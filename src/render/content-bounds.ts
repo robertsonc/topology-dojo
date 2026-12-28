@@ -10,6 +10,7 @@
  */
 import type { Page } from '../pages/model.js';
 import { nodeBounds, type BoundsRect } from '../api/geometry.js';
+import { layerView, type LayerDef } from '../api/layers.js';
 import { nodeLabelRect } from './label-placement.js';
 import {
   labelLines,
@@ -79,7 +80,7 @@ function wireBounds(page: Page): BoundsRect[] {
     const from = at.get(l.from);
     const to = at.get(l.to);
     if (!from || !to) continue;
-    const bends = l.waypoints ?? [];
+    const bends = Array.isArray(l.waypoints) ? l.waypoints : [];
     for (const p of bends) around(p, 4, 4);
     if (l.lineStyle === 'curved' && !bends.length) {
       // A curve bows out by half its bulge (`_buildLinkPath` in the engine).
@@ -94,7 +95,9 @@ function wireBounds(page: Page): BoundsRect[] {
     label('link', l.toLabel, to, l.toLabelOffset, undefined, 24);
   }
   for (const f of page.flowPaths) {
-    const pts = f.waypoints.flatMap((id) => at.get(id) ?? []);
+    // An imported path may lack its waypoints; it is then not drawn.
+    const ids = Array.isArray(f.waypoints) ? f.waypoints : [];
+    const pts = ids.flatMap((id) => at.get(id) ?? []);
     const run = longestSegment(polylineSegments(pts));
     label('flow', f.label, run?.mid, f.labelOffset, f.labelWidth);
   }
@@ -107,16 +110,26 @@ function wireBounds(page: Page): BoundsRect[] {
  * The frame to present pages in that share one: their `viewBox` cut down to
  * what is drawn on them plus `margin`, so a diagram fills the screen instead
  * of sitting in the middle of an empty sheet. One frame for all of them: a
- * node that stays put from page to page must not jump. Null when there is
- * nothing to frame.
+ * node that stays put from page to page must not jump. What a hidden layer
+ * holds is not drawn, so it does not count. Null when there is nothing to
+ * frame.
  */
 export function presentFrame(
   pages: readonly Page[],
+  layers: readonly LayerDef[] = [],
   margin = 40,
 ): string | null {
   const parts = pages[0]?.viewBox.trim().split(/\s+/).map(Number) ?? [];
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
-  const all = pages.flatMap((p) => {
+  const all = pages.flatMap((page) => {
+    const p: Page = {
+      ...page,
+      nodes: layerView(page.nodes, layers),
+      links: layerView(page.links, layers),
+      zones: layerView(page.zones, layers),
+      flowPaths: layerView(page.flowPaths, layers),
+      policyMarkers: layerView(page.policyMarkers, layers),
+    };
     const content = pageContentBounds(p);
     return content ? [content, ...wireBounds(p)] : [];
   });

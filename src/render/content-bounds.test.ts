@@ -167,6 +167,32 @@ describe('presentFrame', () => {
     expect(holds(q, 850, 1100)).toBe(true);
   });
 
+  it('leaves out what a hidden layer holds', () => {
+    const p = at(500, 300);
+    const shown = presentFrame([p]);
+    p.nodes.push({ id: 'c', type: 'router', x: 1900, y: 60, layer: 'later' });
+    p.links.push({
+      id: 'l',
+      type: 'line',
+      from: 'a',
+      to: 'b',
+      layer: 'later',
+      waypoints: [{ x: 1700, y: 60 }],
+    });
+    const later = { id: 'later', name: 'Later' };
+    expect(presentFrame([p], [later])).not.toBe(shown);
+    expect(presentFrame([p], [{ ...later, defaultVisible: false }])).toBe(
+      shown,
+    );
+  });
+
+  it('takes a flow path that came without its waypoints', () => {
+    const p = at(500, 300);
+    const plain = presentFrame([p]);
+    p.flowPaths.push({ id: 'f', label: 'F' } as Page['flowPaths'][number]);
+    expect(presentFrame([p])).toBe(plain);
+  });
+
   it('is one frame for several pages, so nothing jumps between them', () => {
     const [x, , w] = box(presentFrame([at(100, 100), at(900, 500)]));
     expect(x).toBeLessThan(100);
