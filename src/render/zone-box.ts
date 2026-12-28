@@ -72,9 +72,13 @@ export function zoneMemberIds(
 }
 
 /** The padded box the engine draws around a zone's members, or null when no
- * member resolves (the engine draws nothing then). */
-export function zoneBox(page: Page, zone: ZoneConfig): BoundsRect | null {
-  const bands = pageHasPills(page) ? pillBands(page) : null;
+ * member resolves (the engine draws nothing then). `bands`: the page's pill
+ * bands, for a caller that measures many zones and has them already. */
+export function zoneBox(
+  page: Page,
+  zone: ZoneConfig,
+  bands = pageHasPills(page) ? pillBands(page) : null,
+): BoundsRect | null {
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,

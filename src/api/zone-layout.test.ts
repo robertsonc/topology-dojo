@@ -191,6 +191,89 @@ describe('auto-arrange with zones', () => {
       }
   });
 
+  it('keeps a zone on the far side of its neighbour, not across a shared node', () => {
+    const nodes = ['m', 'n', 'p', 'x', 'y'].map((id, i) => ({
+      id,
+      type: 'server',
+      x: 200 + i * 150,
+      y: 300,
+      label: id,
+    }));
+    const chain = [
+      { id: 'b', nodes: ['m', 'n'] },
+      { id: 'c', nodes: ['n', 'p'] },
+    ];
+    for (const algorithm of ALGORITHMS)
+      for (const zones of [
+        // Round a map, and round a node of three zones.
+        [{ id: 'a', nodes: ['m'], backdrop: 'us' as const }, ...chain],
+        [
+          { id: 'a', nodes: ['m', 'x'] },
+          { id: 'd', nodes: ['m', 'y'] },
+          ...chain,
+        ],
+      ]) {
+        const p = page({ nodes: structuredClone(nodes), zones });
+        layoutPage(p, { algorithm });
+        expect(zoneFaults(p), `${algorithm} ${zones.length}`).toEqual([]);
+      }
+  });
+
+  it('puts several zones on one side of a map, next to each other', () => {
+    const cities = [0, 1, 2, 3, 4, 5].map((i) => ({
+      id: `m${i}`,
+      type: 'server',
+      x: 800 - 60 * (i % 2),
+      y: 100 + 260 * i,
+      label: `m${i}`,
+    }));
+    for (const algorithm of ALGORITHMS) {
+      const p = page({
+        nodes: [
+          ...structuredClone(cities),
+          ...cities.map((c, i) => ({ ...c, id: `n${i}`, x: 0, y: 0 })),
+        ],
+        zones: [
+          { id: 'map', nodes: cities.map((c) => c.id), backdrop: 'us' },
+          ...cities.map((c, i) => ({ id: `z${i}`, nodes: [c.id, `n${i}`] })),
+        ],
+      });
+      layoutPage(p, { algorithm });
+      expect(zoneFaults(p), algorithm).toEqual([]);
+    }
+  });
+
+  it('works out the port pills once per arrangement, not once per node', () => {
+    let reads = 0;
+    const ids = Array.from({ length: 60 }, (_, i) => `n${i}`);
+    const p = page({
+      nodes: ids.map((id, i) => ({
+        id,
+        type: 'server',
+        x: 180 * (i % 10),
+        y: 160 * Math.floor(i / 10),
+        label: id,
+      })),
+      zones: [{ id: 'z', nodes: ['n0', 'n1'] }],
+      links: [
+        {
+          id: 'l',
+          type: 'line',
+          from: 'n5',
+          to: 'n6',
+          get fromLabel() {
+            reads++;
+            return '1/1/1';
+          },
+        },
+      ],
+    });
+    Object.assign(p, { portLabels: 'pill' });
+    layoutPage(p, { algorithm: 'hierarchical' });
+    expect(reads).toBeGreaterThan(0);
+    expect(reads).toBeLessThan(60);
+  });
+
   it('hierarchical puts zones in the order of the links between them', () => {
     const linked = (direction: 'TB' | 'LR'): Page => {
       const p = page({
