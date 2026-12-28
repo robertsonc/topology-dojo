@@ -842,6 +842,12 @@ function markDirty(): void {
     if (activeSlot === 'local') scheduleWorkspaceSync();
   }, 400);
 }
+/** A layer was shown or hidden. What is on it comes and goes on the canvas, and
+ * so do its problem badges, its dots on the minimap and the paths over it. */
+function layersChanged(): void {
+  editor.rerender();
+  onDocChange();
+}
 function onDocChange(): void {
   if (statusReady) updateMiniBar();
   renderFilmstrip();
@@ -952,7 +958,7 @@ editor.onHiddenTarget = (id, layerId) => {
       label: 'Show layer',
       run: () => {
         if (layer) layer.defaultVisible = true;
-        editor.rerender();
+        layersChanged();
         const { nodes, links } = editor.page;
         const kind = nodes.some((n) => n.id === id)
           ? 'node'
@@ -961,7 +967,6 @@ editor.onHiddenTarget = (id, layerId) => {
             : 'zone';
         editor.selectElement(kind, id);
         renderInspector();
-        markDirty();
       },
     },
   );
@@ -3362,6 +3367,7 @@ const inspectorContext: InspectorContext = {
   run: (id) => commands.run(id),
   rerender: renderInspector,
   markDirty,
+  layersChanged,
   titleChanged: () => {
     docTitleEl.value = doc.title;
   },

@@ -2196,13 +2196,15 @@ export class Editor {
    * The node to treat as "hovered": the one under the cursor, or one whose
    * connection dot / quick-connect chevron the cursor is poised over (so the
    * affordances stay reachable even though they sit outside the node's body).
+   * A node on a hidden layer has none.
    */
   private hoverNodeAt(p: { x: number; y: number }): string | null {
     const direct = this.nodeAt(p);
     if (direct) return direct;
     const r = this.dotRadius() * 1.8;
-    for (let i = this.page.nodes.length - 1; i >= 0; i--) {
-      const id = this.page.nodes[i]!.id;
+    const { nodes } = this.hitPage();
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const id = nodes[i]!.id;
       for (const d of this.connectionDots(id)) {
         if (Math.abs(p.x - d.x) <= r && Math.abs(p.y - d.y) <= r) return id;
       }
