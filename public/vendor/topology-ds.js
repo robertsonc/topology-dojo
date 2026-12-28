@@ -3358,16 +3358,16 @@ ${grid}`;
     // the smaller of the two, so it keeps its proportions.
     const { kx, ky } = _cloudHalf(cfg) || { kx: 1, ky: 1 };
     const oval = (dx, dy, rx, ry, rest) =>
-      `<ellipse cx="${x + round2(dx * kx)}" cy="${y + round2(dy * ky)}" rx="${round2(rx * kx)}" ry="${round2(ry * ky)}" fill="${c}" ${rest}/>`;
+      `<ellipse cx="${x + round2(dx * kx)}" cy="${y - 4 + round2((dy + 4) * ky)}" rx="${round2(rx * kx)}" ry="${round2(ry * ky)}" fill="${c}" ${rest}/>`;
     let svg = oval(0, 0, 42, 26, 'opacity=".04" filter="url(#tds-glow)"') +
       oval(0, -4, 34, 20, `opacity=".08" stroke="${c}" stroke-width="1"`) +
       oval(-14, -11, 16, 11, 'opacity=".05"') +
       oval(16, -9, 14, 10, 'opacity=".05"');
     const k = Math.min(kx, ky);
-    // About the cloud's centre, 4 above the node's (scaled).
+    // About the cloud's centre, which is 4 above the node's at every size.
     const scaled = kx !== 1 || ky !== 1;
     if (scaled)
-      svg += `<g transform="translate(${x} ${y - round2(4 * ky)}) scale(${round2(k)}) translate(${-x} ${-(y - 4)})">`;
+      svg += `<g transform="translate(${x} ${y - 4}) scale(${round2(k)}) translate(${-x} ${-(y - 4)})">`;
     // Logo image takes priority over default icon squares
     if (cfg.logoUrl) {
       svg += `<image href="${cfg.logoUrl}" x="${x-14}" y="${y-12}" width="28" height="28" preserveAspectRatio="xMidYMid meet"/>`;
@@ -4330,8 +4330,8 @@ ${grid}`;
       // Node Designer types (stock pack + custom) fill their hit box, so the
       // fixed 24px baseline sits on the glyph's bottom edge: clear the box.
       if (designerBox && Number(designerBox.ry) > 0) dy = Math.max(24, Number(designerBox.ry) + 14);
-      // The SaaS outline ends 4/5 down its half-height (16 of 20 by default).
-      if (cloud) dy = nodeCfg.type === 'saas' ? round2(cloud.ry * 0.8) + 8 : cloud.ry + 14;
+      // The SaaS outline stands 4 above the node's point.
+      if (cloud) dy = nodeCfg.type === 'saas' ? cloud.ry + 4 : cloud.ry + 14;
     }
     else dy = 4; // pure east/west: vertically centred on the glyph
     const ox = Number(nodeCfg.labelOffsetX);

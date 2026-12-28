@@ -262,6 +262,6 @@ export function nodeBounds(node: NodeConfig): BoundsRect {
 /** The box of what is drawn (see `drawnHalf`). */
 export function drawnBounds(node: NodeConfig): BoundsRect {
   const h = drawnHalf(node);
-  const y = node.y - h.h - cloudRise(node, h.h * 2);
+  const y = node.y - h.h - cloudRise(node);
   return { x: node.x - h.w, y, w: h.w * 2, h: h.h * 2 };
 }

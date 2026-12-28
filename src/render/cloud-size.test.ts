@@ -4,11 +4,13 @@
  * did (the goldens pin that byte for byte).
  */
 import { describe, expect, it } from 'vitest';
-import { drawnHalf, nodeHalf } from '../api/geometry.js';
+import { drawnBounds, drawnHalf, nodeHalf } from '../api/geometry.js';
 import { drawnLinkColor } from '../api/link-styles.js';
 import { LINK_TYPES } from '../api/builtins.js';
 import type { Page } from '../pages/model.js';
+import { hitTestNode } from '../editor/geometry.js';
 import { renderPageToSVG } from '../server/render.js';
+import { pageFramedForExport } from './content-bounds.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
 import { cloudSize } from './cloud-size.js';
 import { nodeLabelPos } from './label-placement.js';
@@ -71,11 +73,28 @@ describe('cloud size', () => {
     };
     expect(outline(n)).toEqual({ rx: 102, ry: 40 });
     const svg = renderPageToSVG(page([n]));
-    expect(svg).toContain('translate(400 292) scale(2)');
+    expect(svg).toContain('translate(400 296) scale(2)');
     const at = /<text x="400" y="([\d.]+)"[^>]*>(?:<[^>]*>)*Apps/.exec(svg);
     expect(Number(at?.[1])).toBe(nodeLabelPos(n).y);
-    // Bottom of the outline: 292 + 40.
-    expect(nodeLabelPos(n).y).toBeGreaterThan(332);
+    // Bottom of the outline: 296 + 40.
+    expect(nodeLabelPos(n).y).toBeGreaterThan(336);
+  });
+
+  it('a tall saas is clicked and framed as it is drawn', () => {
+    const n: NodeConfig = {
+      id: 'c',
+      type: 'saas',
+      x: 400,
+      y: 300,
+      shapeHeight: 600,
+    };
+    const p = page([n]);
+    const drawn = drawnBounds(n);
+    expect(drawn).toMatchObject({ y: -4, h: 600 });
+    expect(hitTestNode(p, 400, drawn.y + 1)).toBe('c');
+    expect(hitTestNode(p, 400, drawn.y + drawn.h - 1)).toBe('c');
+    const frame = pageFramedForExport(p);
+    expect(Number(frame.viewBox.split(' ')[1])).toBeLessThan(drawn.y);
   });
 
   it('a link stops at the outline of a sized cloud', () => {

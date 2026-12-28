@@ -124,7 +124,7 @@ export function resizeTo(
         ? node.y
         : Math.round(
             (opts.fromCentre ? fixed.y : fixed.y + (sy * h) / 2) +
-              cloudRise(node, h),
+              cloudRise(node),
           ),
     size: Object.fromEntries(spec.keys.map((key, i) => [key, i === 0 ? w : h])),
   };

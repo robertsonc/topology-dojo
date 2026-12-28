@@ -111,12 +111,8 @@ export function nodeLabelPos(n: NodeConfig): NodeLabelPos {
     dy = image ? hh + 14 : 24;
     // Node Designer types fill their hit box: clear it (engine mirror).
     if (hb && hb.ry > 0) dy = Math.max(24, hb.ry + 14);
-    // The SaaS outline ends 4/5 down its half-height (engine mirror).
-    if (cloud)
-      dy =
-        n.type === 'saas'
-          ? Math.round(cloud.h * 0.4 * 100) / 100 + 8
-          : cloud.h / 2 + 14;
+    // The SaaS outline stands 4 above the node's point (engine mirror).
+    if (cloud) dy = n.type === 'saas' ? cloud.h / 2 + 4 : cloud.h / 2 + 14;
   } else dy = 4;
   const x = n.x + finiteOr(n.labelOffsetX, dx);
   const labelY = finiteOr((n as { labelY?: unknown }).labelY, NaN);

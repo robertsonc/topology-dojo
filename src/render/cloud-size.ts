@@ -60,10 +60,10 @@ export function cloudSize(n: CloudLike): CloudSize | null {
   };
 }
 
-/** How far the middle of a cloud of height `h` stands above the node's point:
- * the SaaS outline is drawn a tenth of its height up, the others on it. */
-export function cloudRise(n: CloudLike, h: number): number {
-  return n.type === 'saas' ? h / 10 : 0;
+/** How far the middle of a cloud stands above the node's point: the SaaS
+ * outline is drawn 4 up at every size, the others on it. */
+export function cloudRise(n: CloudLike): number {
+  return n.type === 'saas' ? 4 : 0;
 }
 
 /** The engine's hit half-extents of a sized cloud (`_getNodeAABB`), else null. */
