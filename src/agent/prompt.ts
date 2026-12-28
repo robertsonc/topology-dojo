@@ -56,7 +56,7 @@ Port names, and a new label:
 change_elements {"changes":[{"id":"l2","set":{"fromLabel":"Eth1/1","toLabel":"Eth1/49"}},{"id":"core-1","set":{"label":"Core A"},"unset":["sublabel"]}]}
 - Node fields: label, sublabel, color (#rrggbb), status, meta. Link fields: label, fromLabel, toLabel (the port names at each end), color, lineStyle (straight, orthogonal, curved), vlan, subnet, bandwidth.
 - A physical link and a protocol running over it are two links between the same nodes.
-- One call can take about 30 devices, or 50 links. Use mesh whenever every device in one group links to every device in another.
+- One call can take about 30 devices, or 50 links. Use mesh whenever every device in one group links to every device in another, and leave those links out of links.
 
 apply_workspace_changes is only for pages, the title, flow paths, anchors and policy markers. Its operations:
 {"type":"page.add","page":{"id":"p-wan","name":"WAN"}}

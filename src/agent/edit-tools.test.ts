@@ -156,6 +156,86 @@ describe('adding devices and links', () => {
     expect(lost.activity.detail).toContain('hub, spoke');
   });
 
+  describe('a pair named more than once', () => {
+    const [spines, leaves] = [many('spine', 2, 1), many('leaf', 4, 2)];
+    const nodes = [...spines, ...leaves];
+    const mesh = { from: names(spines), to: names(leaves) };
+    const back = { from: mesh.to, to: mesh.from };
+    const list = ({ from, to }: typeof mesh) =>
+      from.flatMap((a) => to.map((b) => ({ from: a, to: b })));
+    const pairs = (page: Page) =>
+      new Set(page.links.map((l) => [l.from, l.to].sort().join()));
+
+    it.each<[string, object[]]>([
+      ['in links and in mesh', [{ nodes, links: list(mesh), mesh: [mesh] }]],
+      [
+        'in links with its ports, and in mesh',
+        [
+          {
+            nodes,
+            links: list(mesh).map((l) => ({ ...l, fromLabel: 'Eth1' })),
+            mesh: [mesh],
+          },
+        ],
+      ],
+      ['in mesh from both ends', [{ nodes, mesh: [mesh, back] }]],
+      [
+        'in links from both ends',
+        [{ nodes, links: [mesh, back].flatMap(list) }],
+      ],
+      ['in two calls', [{ nodes, links: list(mesh) }, { mesh: [back] }]],
+    ])('%s is one link', async (_, calls) => {
+      const { call, page } = open();
+      for (const args of calls) {
+        const { ok, said } = await call('add_elements', args);
+        expect(ok).toBe(true);
+        expect(said).not.toHaveProperty('nowSeveralLinksBetween');
+      }
+      expect(page().links).toHaveLength(8);
+      expect(pairs(page()).size).toBe(8);
+    });
+
+    it('is asked about where it could be meant, and drawn as often as told', async () => {
+      const { turn, call, page } = open(branch);
+      const link = { from: 'hub', to: 'spoke', type: 'tunnel' };
+      const twice = await call('add_elements', { links: [link, link] });
+      expect(twice.ok).toBe(false);
+      expect(twice.activity.detail).toContain('listed twice');
+      expect(twice.activity.detail).toContain('"count"');
+      expect(turn.operations).toEqual([]);
+
+      await call('add_elements', { links: [{ ...link, count: 2 }] });
+      expect(page().links.map((l) => l.type)).toEqual([
+        'line',
+        'tunnel',
+        'tunnel',
+      ]);
+      expect(page().links[1]).not.toHaveProperty('count');
+      // One more like the one that was there.
+      await call('add_elements', {
+        links: [{ from: 'spoke', to: 'hub', count: 2 }],
+      });
+      expect(page().links.filter((l) => l.type === 'line')).toHaveLength(2);
+    });
+
+    it('keeps a link and a protocol over it apart', async () => {
+      const { call, page } = open();
+      await call('add_elements', {
+        nodes,
+        mesh: [mesh, { ...mesh, type: 'tunnel' }],
+      });
+      expect(page().links).toHaveLength(16);
+      expect(pairs(page()).size).toBe(8);
+      const ports = ['Eth1', 'Eth2'].map((fromLabel) => ({
+        from: 'spine-1',
+        to: 'spine-2',
+        fromLabel,
+      }));
+      await call('add_elements', { links: ports });
+      expect(page().links).toHaveLength(18);
+    });
+  });
+
   it('says that two devices now have several links', async () => {
     const { call } = open(branch);
     const { said } = await call('add_elements', {

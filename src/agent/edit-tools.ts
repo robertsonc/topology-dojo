@@ -43,6 +43,16 @@ type Fields = Record<string, unknown>;
 const pageId = z.string().optional().describe('Default: the open page.');
 const ids = z.array(z.string()).min(1).max(MAX_ITEMS);
 
+const count = z
+  .number()
+  .int()
+  .min(1)
+  .max(8)
+  .optional()
+  .describe(
+    'How many alike the two are to have, e.g. 2 in parallel. Default 1.',
+  );
+
 const ADD = {
   nodes: z
     .array(
@@ -75,6 +85,7 @@ const ADD = {
         label: z.string().optional(),
         fromLabel: z.string().optional().describe('Port at the from end.'),
         toLabel: z.string().optional().describe('Port at the to end.'),
+        count,
       }),
     )
     .max(MAX_ITEMS)
@@ -85,6 +96,7 @@ const ADD = {
         from: ids,
         to: ids,
         type: z.string().optional().describe('Default: line.'),
+        count,
       }),
     )
     .max(20)
@@ -221,14 +233,29 @@ function fieldsOf(item: Fields, ...without: string[]): Fields {
 const finite = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
-/** Whether two links say the same, whatever their ids. */
-function sameLink(a: LinkConfig, b: LinkConfig): boolean {
-  const said = (link: LinkConfig): string => {
-    const { id: _id, ...rest } = link;
-    return JSON.stringify(Object.entries(rest).sort());
-  };
-  return said(a) === said(b);
+/** All that a link says, apart from its id. */
+function said(link: LinkConfig): string {
+  const { id: _id, ...rest } = link;
+  return JSON.stringify(Object.entries(rest).sort());
 }
+
+/** The same link, told from its other end. */
+function turned(link: LinkConfig): LinkConfig {
+  const other = { from: 'to', to: 'from' } as const;
+  return Object.fromEntries(
+    Object.entries(link).map(([key, value]) => [
+      key.replace(
+        /^(from|to)(?=[A-Z]|$)/,
+        (end) => other[end as 'from' | 'to'],
+      ),
+      value,
+    ]),
+  ) as LinkConfig;
+}
+
+/** Whether two links say the same, whatever their ids and direction. */
+const sameLink = (a: LinkConfig, b: LinkConfig): boolean =>
+  said(a) === said(b) || said(a) === said(turned(b));
 
 const pair = (link: { from: string; to: string }): string =>
   [link.from, link.to].sort().join(' – ');
@@ -425,7 +452,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         turn.place(page.id, id, how);
       });
 
-      const connect = (item: Fields): void => {
+      const linkOf = (item: Fields): LinkConfig => {
         const type = String(item.type ?? 'line').trim();
         if (!getLinkType(type))
           throw new Error(
@@ -435,26 +462,53 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         const to = endOf(page, String(item.to));
         if (from === to) throw new Error(`links "${from}" to itself`);
         const wanted = typeof item.id === 'string' ? item.id.trim() : '';
-        const link: LinkConfig = {
-          ...fieldsOf(item, 'id'),
-          id: wanted,
+        return {
+          ...fieldsOf(item, 'id', 'count'),
+          id: wanted || `${from}-${to}`,
           type,
           from,
           to,
         };
-        if (linksBefore.some((l) => sameLink(l, link))) {
-          thereAlready.push(`${from} – ${to}`);
-          return;
-        }
-        addLink(page, {
-          ...link,
-          id: freeId(page, wanted || `${from}-${to}`),
-        });
       };
-      mistakes.each(given.links, 'links', connect);
-      mistakes.each(given.mesh, 'mesh', ({ from, to, type }) => {
+      /** Draw `link` until there are `wanted` like it. */
+      const draw = (
+        link: LinkConfig,
+        wanted: number,
+        alike: (there: LinkConfig) => boolean,
+      ): void => {
+        const there = page.links.filter(alike);
+        if (
+          there.length >= wanted &&
+          there.some((l) => linksBefore.includes(l))
+        )
+          thereAlready.push(`${link.from} – ${link.to}`);
+        for (let n = there.length; n < wanted; n++)
+          addLink(page, { ...link, id: freeId(page, link.id) });
+      };
+      // A small model names a pair more than once: from both of its ends, or
+      // in links and in mesh. That is one link. The very same entry twice can
+      // be either, so it is asked for.
+      const listed = new Set<string>();
+      mistakes.each(given.links, 'links', (item) => {
+        const link = linkOf(item);
+        if (listed.has(said(link)))
+          throw new Error(
+            `${link.from} – ${link.to} is listed twice; list it once, and only if several alike are meant give it a "count"`,
+          );
+        listed.add(said(link));
+        draw(link, item.count ?? 1, (there) => sameLink(there, link));
+      });
+      const older = new Set(before?.links.map((l) => l.id));
+      mistakes.each(given.mesh, 'mesh', ({ from, to, type, count = 1 }) => {
         for (const a of from)
-          for (const b of to) connect({ from: a, to: b, type });
+          for (const b of to) {
+            const link = linkOf({ from: a, to: b, type });
+            draw(link, count, (there) =>
+              older.has(there.id)
+                ? sameLink(there, link)
+                : there.type === link.type && pair(there) === pair(link),
+            );
+          }
       });
 
       // After the links: one that was listed as well is not drawn twice.
