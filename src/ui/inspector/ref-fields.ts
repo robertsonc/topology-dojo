@@ -139,8 +139,9 @@ export function wireLinkFields(
       const web = kind.value === WEB;
       row.hidden = !web;
       if (!web) return store(kind.value);
-      if (pageLinkTarget(text.value) !== null) store('');
+      // Focus first: a change made with the focus elsewhere redraws the panel.
       text.focus();
+      if (pageLinkTarget(text.value) !== null) store('');
     });
     text.addEventListener('change', () => {
       const meant = resolveTypedLink(text.value.trim(), pages());

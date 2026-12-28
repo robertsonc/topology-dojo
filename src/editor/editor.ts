@@ -1578,11 +1578,19 @@ export class Editor {
     return out;
   }
 
-  /** The edge or corner of the selected zone under `p`, if any. */
+  /**
+   * The edge or corner of the selected zone that a press at `p` would grab, if
+   * any. Whatever is drawn over the frame there wins: a node or an anchor, or
+   * a link that leads out of the zone.
+   */
   private zoneEdgeAt(p: { x: number; y: number }): ZoneEdge | null {
     const zone = this.getSelectedZone();
     const box = zone ? zoneBounds(this.page, zone) : null;
-    return box ? zoneEdgeAt(box, p, this.handleSize()) : null;
+    const edge = box ? zoneEdgeAt(box, p, this.handleSize()) : null;
+    if (!edge || this.nodeAt(p) || this.linkAt(p)) return null;
+    return hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad())
+      ? null
+      : edge;
   }
 
   /** A drag of a zone's edge or corner: sets the padding on those sides. */
@@ -5843,9 +5851,8 @@ export class Editor {
       return;
     }
 
-    // An edge or corner of the selected zone resizes it. A node there wins:
-    // the frame may run across one that is not the zone's.
-    if (this.tool === 'select' && !additive && !this.nodeAt(p)) {
+    // An edge or corner of the selected zone resizes it.
+    if (this.tool === 'select' && !additive) {
       const edge = this.zoneEdgeAt(p);
       if (edge) {
         const zone = this.getSelectedZone()!;
@@ -6265,6 +6272,12 @@ export class Editor {
       return;
     }
     const p = clientToUser(this.overlay, e.clientX, e.clientY);
+    if (this.marquee) {
+      this.marquee.x1 = p.x;
+      this.marquee.y1 = p.y;
+      // The move that makes it a drag of the zone also moves the zone (below).
+      if (this.zonePress) this.dragZone(this.zonePress);
+    }
     if (this.drag) {
       const rawX = p.x - this.drag.startX;
       const rawY = p.y - this.drag.startY;
@@ -6282,10 +6295,6 @@ export class Editor {
         this.applyDrag();
         this.scheduleArt();
       }
-    } else if (this.marquee) {
-      this.marquee.x1 = p.x;
-      this.marquee.y1 = p.y;
-      if (this.zonePress) this.dragZone(this.zonePress);
     }
     this.renderOverlay();
   }

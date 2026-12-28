@@ -3429,6 +3429,15 @@ function onSelectionChange(_count: number): void {
 // One snapshot per edit "session": reset on each focus into the inspector.
 let editing = false;
 inspector.addEventListener('focusin', () => (editing = false));
+// A page picked for a link is written through the address field, but it is a
+// choice of its own, not more typing: each one is an undo step.
+inspector.addEventListener(
+  'change',
+  (e) => {
+    if ((e.target as HTMLElement).matches('[data-link-kind]')) editing = false;
+  },
+  { capture: true },
+);
 
 /* ── Compass placement picker ───────────────────────────────────────
  * The 3×3 grid classic Topology Studio had for label placement. Cells are
@@ -4175,7 +4184,7 @@ function renderInspector(): void {
         ? `<div class="insp-rows insp-top"><div class="insp-row"><span>Path</span><span class="insp-btns"><button type="button" class="btn btn-sm" id="i-path" title="Trace the routes between these two nodes over the links this page draws">${icon('route')} Analyze path</button></span></div></div>`
         : '');
   }
-  closeColourPopover();
+  closeColourPopover(inspector);
   const focusMark = markFocus(inspector);
   if (tab !== 'page') leavePageTab();
   inspector.innerHTML = html;

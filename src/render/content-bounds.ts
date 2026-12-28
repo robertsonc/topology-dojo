@@ -11,6 +11,14 @@
 import type { Page } from '../pages/model.js';
 import { nodeBounds, type BoundsRect } from '../api/geometry.js';
 import { nodeLabelRect } from './label-placement.js';
+import {
+  labelLines,
+  longestSegment,
+  pillSize,
+  polylineSegments,
+  type Pt,
+  type WireLabelKind,
+} from './wire-labels.js';
 import { zoneBox } from './zone-box.js';
 
 /** Bounds of all drawn content (nodes, their labels, anchors, zone boxes),
@@ -40,6 +48,62 @@ export function pageContentBounds(page: Page): BoundsRect | null {
 }
 
 /**
+ * About where a page's wires and their labels are: the bends of its links, and
+ * the labels of links, flow paths and policy markers with the offsets they are
+ * given. Near enough for a frame with a margin; what a route or a label shifts
+ * by when it is drawn is within that.
+ */
+function wireBounds(page: Page): BoundsRect[] {
+  const at = new Map<string, Pt>();
+  for (const e of [...page.nodes, ...page.anchors])
+    at.set(e.id, { x: e.x, y: e.y });
+  const out: BoundsRect[] = [];
+  const around = (p: Pt, halfW: number, halfH: number): void => {
+    const r = { x: p.x - halfW, y: p.y - halfH, w: 2 * halfW, h: 2 * halfH };
+    if (Object.values(r).every(Number.isFinite)) out.push(r);
+  };
+  const label = (
+    kind: WireLabelKind,
+    text: unknown,
+    p: Pt | undefined,
+    offset?: { x?: number; y?: number },
+    width?: unknown,
+    reach = 12,
+  ): void => {
+    if (!p || typeof text !== 'string' || !text) return;
+    const { w, h } = pillSize(kind, labelLines(kind, text, width));
+    const spot = { x: p.x + (offset?.x ?? 0), y: p.y + (offset?.y ?? 0) };
+    around(spot, w / 2 + reach, h / 2 + reach);
+  };
+  for (const l of page.links) {
+    const from = at.get(l.from);
+    const to = at.get(l.to);
+    if (!from || !to) continue;
+    const bends = l.waypoints ?? [];
+    for (const p of bends) around(p, 4, 4);
+    if (l.lineStyle === 'curved' && !bends.length) {
+      // A curve bows out by half its bulge (`_buildLinkPath` in the engine).
+      const len = Math.hypot(to.x - from.x, to.y - from.y);
+      const bow =
+        Math.min(Math.abs(Number(l.cornerRadius) || 20), len * 0.15) / 2;
+      around({ x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, bow, bow);
+    }
+    const run = longestSegment(polylineSegments([from, ...bends, to]));
+    label('link', l.label, run?.mid, l.labelOffset);
+    label('link', l.fromLabel, from, l.fromLabelOffset, undefined, 24);
+    label('link', l.toLabel, to, l.toLabelOffset, undefined, 24);
+  }
+  for (const f of page.flowPaths) {
+    const pts = f.waypoints.flatMap((id) => at.get(id) ?? []);
+    const run = longestSegment(polylineSegments(pts));
+    label('flow', f.label, run?.mid, f.labelOffset, f.labelWidth);
+  }
+  for (const m of page.policyMarkers)
+    label('marker', m.label, at.get(m.nodeId), undefined, m.labelWidth, 40);
+  return out;
+}
+
+/**
  * The frame to present pages in that share one: their `viewBox` cut down to
  * what is drawn on them plus `margin`, so a diagram fills the screen instead
  * of sitting in the middle of an empty sheet. One frame for all of them: a
@@ -52,7 +116,10 @@ export function presentFrame(
 ): string | null {
   const parts = pages[0]?.viewBox.trim().split(/\s+/).map(Number) ?? [];
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
-  const all = pages.flatMap((p) => pageContentBounds(p) ?? []);
+  const all = pages.flatMap((p) => {
+    const content = pageContentBounds(p);
+    return content ? [content, ...wireBounds(p)] : [];
+  });
   if (!all.length) return null;
   const x0 = Math.floor(Math.min(...all.map((b) => b.x)) - margin);
   const y0 = Math.floor(Math.min(...all.map((b) => b.y)) - margin);

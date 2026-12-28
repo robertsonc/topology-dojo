@@ -93,6 +93,13 @@ test('a page link is picked by name and followed in Present mode', async ({
   expect((await first(page)).nodes.find((n) => n.id === 'a')!.href).toBe(
     '#page=pg-region',
   );
+  // Each choice is an undo step, also without leaving the list in between.
+  const href = async () =>
+    (await first(page)).nodes.find((n) => n.id === 'a')!.href;
+  await kind.selectOption({ label: 'Page 1: Overview (this page)' });
+  await expect.poll(href).not.toBe('#page=pg-region');
+  await page.locator('#tUndo').click();
+  await expect.poll(href).toBe('#page=pg-region');
 
   // Typed by its number, it finds the page all the same.
   await kind.selectOption('web');
@@ -238,9 +245,17 @@ test('colours: a TIA-598 preset, then any colour at all, in one undo step', asyn
   await page.locator('#mbColour').click();
   const hue = panel.locator('[data-colour-slider="h"]');
   await hue.focus();
+  const start = Number(await hue.inputValue());
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  // Still open after the first step, and so is it while a hex value is typed.
+  await expect(hue).toHaveValue(String(start + 5));
+  await panel.locator('input.hex').fill('');
+  await panel.locator('input.hex').pressSequentially('#3a7bd5');
+  await expect(panel.locator('input.hex')).toHaveValue('#3a7bd5');
   await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
   const fine = await colour();
+  expect(fine).toBe('#3a7bd5');
   expect(fine).toMatch(/^#[0-9a-f]{6}$/);
   expect(fine).not.toBe('#8246af');
   await page.keyboard.press('Control+z');

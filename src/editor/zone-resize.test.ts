@@ -64,4 +64,37 @@ describe('resizing a zone on the canvas', () => {
     h.editor.undo();
     expect(zoneBox(h.editor.page, zone())).toEqual(was);
   });
+
+  it('a link or an anchor on the edge is picked before the edge', () => {
+    const page = zoned();
+    page.nodes.push({ id: 'out', type: 'router', x: 900, y: 300, label: 'O' });
+    page.links = [{ id: 'l', type: 'line', from: 'b', to: 'out' }];
+    const h = harness(page);
+    const box = zoneBox(h.editor.page, h.editor.page.zones[0]!)!;
+    page.anchors = [{ id: 'p', x: box.x, y: 300 }];
+    h.editor.setPage(page);
+    h.click(box.x + 60, box.y + box.h - 15);
+    expect(h.editor.getSelectedZone()?.id).toBe('z');
+    h.click(box.x + box.w, 300);
+    expect(h.editor.getSelectedLink()?.id).toBe('l');
+    h.click(box.x + 60, box.y + box.h - 15);
+    h.click(box.x, 300);
+    expect(h.editor.getSelectedZone()).toBeNull();
+  });
+});
+
+describe('dragging inside a zone', () => {
+  it('moves it as far as the pointer went, even in a single move', () => {
+    const h = harness(zoned());
+    h.editor.toggleSnap(); // off: exact
+    h.down(400, 330);
+    h.move(480, 370, { buttons: 1 });
+    h.up(480, 370);
+    expect(h.editor.page.nodes.map((n) => [n.x, n.y])).toEqual([
+      [380, 340],
+      [580, 340],
+    ]);
+    h.editor.undo();
+    expect(h.editor.page.nodes.map((n) => n.x)).toEqual([300, 500]);
+  });
 });

@@ -135,6 +135,38 @@ describe('presentFrame', () => {
     expect(y + h).toBeGreaterThanOrEqual(b.y + b.h + 40);
   });
 
+  it('holds a link bent far away, and labels moved off their wire', () => {
+    const holds = (p: Page, x: number, y: number): boolean => {
+      const [fx, fy, fw, fh] = box(presentFrame([p])) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      return x > fx && x < fx + fw && y > fy && y < fy + fh;
+    };
+    const p = at(500, 300);
+    expect(holds(p, 1700, 60)).toBe(false);
+    p.links.push({
+      id: 'l',
+      type: 'line',
+      from: 'a',
+      to: 'b',
+      waypoints: [{ x: 1700, y: 60 }],
+    });
+    expect(holds(p, 1700, 60)).toBe(true);
+    const q = at(500, 300);
+    q.links.push({
+      id: 'l',
+      type: 'line',
+      from: 'a',
+      to: 'b',
+      label: 'Out of the way',
+      labelOffset: { x: 0, y: 600 },
+    });
+    expect(holds(q, 850, 1100)).toBe(true);
+  });
+
   it('is one frame for several pages, so nothing jumps between them', () => {
     const [x, , w] = box(presentFrame([at(100, 100), at(900, 500)]));
     expect(x).toBeLessThan(100);

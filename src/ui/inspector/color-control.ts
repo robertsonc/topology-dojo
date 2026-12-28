@@ -186,9 +186,14 @@ let open: {
 const hexOf = (pop: HTMLElement): string =>
   pop.querySelector<HTMLInputElement>('input.hex')!.value.trim();
 
-/** Close the open popover (if any). The panel calls this before it redraws. */
-export function closeColourPopover(): void {
-  if (!open) return;
+/**
+ * Close the open popover, if any. The panel calls this for its own (`within`)
+ * before it redraws: one that belongs to another part of the page stays, or
+ * it would close at the first step of a slider, whose change redraws the
+ * panel.
+ */
+export function closeColourPopover(within?: Node): void {
+  if (!open || (within && !within.contains(open.pop))) return;
   const { pop, button, release, stop, was } = open;
   open = null;
   // A colour made here, not taken from a palette, is offered again.
