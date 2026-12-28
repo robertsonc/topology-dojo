@@ -14,6 +14,7 @@
  */
 import {
   MAX_REQUEST_CHARS,
+  MAX_KEPT_TURNS,
   MAX_SELECTION,
   SELECTION_KINDS,
   selectionSize,
@@ -92,6 +93,12 @@ function turnIdField(value: unknown): string {
   if (typeof value !== 'string' || !TURN_ID.test(value))
     throw new BadRequest('turnId must be a UUID');
   return value;
+}
+
+function undoneField(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > MAX_KEPT_TURNS)
+    throw new BadRequest(`undone must be at most ${MAX_KEPT_TURNS} turn ids`);
+  return value.map(turnIdField);
 }
 
 function messageField(value: unknown): string {
@@ -270,6 +277,9 @@ export async function handleAgentApi(
       ...(body.selection === undefined
         ? {}
         : { selection: selectionField(body.selection) }),
+      ...(body.undone === undefined
+        ? {}
+        : { undone: undoneField(body.undone) }),
     });
     return outcome instanceof Response ? outcome : refuse(outcome as Refused);
   } catch (error) {

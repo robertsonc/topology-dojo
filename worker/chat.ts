@@ -77,6 +77,9 @@ export interface StartTurnInput {
   request: string;
   pageId?: string;
   selection?: TurnSelection;
+  /** Earlier turns the person has taken back. Only the browser knows: an undo
+   * reaches the server as an edit like any other. */
+  undone?: string[];
 }
 
 /** What the routes get back when a request cannot be served. */
@@ -453,6 +456,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
           document: snapshot.document,
           pageId: input.pageId,
           selection: input.selection,
+          undone: input.undone,
         },
         earlier,
       ),

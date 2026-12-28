@@ -350,6 +350,14 @@ test('a turn over two pages keeps the view and is one Ctrl+Z', async ({
   await expect(
     drawer(page).getByRole('button', { name: 'Undo', exact: true }),
   ).toBeVisible();
+
+  // The server cannot tell an undo from another edit, so it is told.
+  await page.keyboard.press('Control+z');
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+  await ask(page, 'Rename them again');
+  await expect.poll(() => server.asked.length).toBe(2);
+  expect(server.asked[0]).not.toHaveProperty('undone');
+  expect(server.asked[1]!.undone).toEqual([server.asked[0]!.turnId]);
 });
 
 test('the drawer undoes a turn under later edits, or offers the version before it', async ({

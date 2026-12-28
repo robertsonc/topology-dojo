@@ -23,6 +23,7 @@ import {
   ASSISTANT_MODEL,
   ASSISTANT_MODEL_LABEL,
   MAX_REQUEST_CHARS,
+  MAX_KEPT_TURNS,
   MAX_SELECTION,
   TURN_LIMITS,
   TURN_RETENTION_DAYS,
@@ -530,6 +531,9 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
       showProblem(tooMuch);
       return;
     }
+    const undone = [...views.keys()].filter(
+      (id) => host.undoState(id) === 'undone',
+    );
     const mine = generation;
     const turnId = crypto.randomUUID();
     const turn = {
@@ -586,6 +590,7 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
           message: request,
           pageId,
           selection,
+          ...(undone.length ? { undone: undone.slice(-MAX_KEPT_TURNS) } : {}),
         },
         (event) => {
           if (mine !== generation) return;

@@ -371,6 +371,44 @@ describe('the prompt', () => {
   });
 });
 
+it('does not tell of an undone turn as if its result were there', () => {
+  // Seen on staging: after an undo, the same request again was answered with
+  // "that is already a fabric" about the devices that were there before it.
+  const turn = (id: string, request: string): TurnRecord => ({
+    id,
+    at: '2026-01-01T00:00:00.000Z',
+    request,
+    status: 'done',
+    reply: `Did ${id}.`,
+    activity: [],
+    usage: emptyUsage(),
+    change: { revision: 2, operations: 14, pages: [], checkpointId: 'c' },
+  });
+  const earlier = [
+    turn('one', 'Build a fabric'),
+    turn('two', 'Rename the hub'),
+    turn('three', 'Build a fabric'),
+  ];
+  const context = { revision: 5, document: diagram() };
+  const all = turnMessages('Build a fabric', context, earlier);
+  expect(all).toHaveLength(8);
+  expect(all.at(-1)!.content).not.toContain('undone since');
+
+  const some = turnMessages(
+    'Build a fabric',
+    { ...context, undone: ['one', 'three', 'no-such-turn'] },
+    earlier,
+  );
+  expect(some.map(({ content }) => content).join()).not.toMatch(
+    /Did (one|three)/,
+  );
+  expect(some).toHaveLength(4);
+  expect(some.at(-1)!.content).toContain(
+    'nothing of it is in the diagram: ["Build a fabric"].',
+  );
+  expect(some.at(-1)!.content).toMatch(/\n\nRequest: Build a fabric$/);
+});
+
 it('keeps notes about the outcome out of the answers', () => {
   // Seen on staging: the model copied a line it had been shown.
   const copied =

@@ -189,7 +189,20 @@ through.
 
 The edit tools in decision 2, the outcome of earlier turns moved out of the
 model's own answers (it had started to write “[Applied as revision …]” itself),
-and the history count are changed since. The list has to be run again.
+and the history count came after that.
+
+2026-12-28, `e415301`, by hand, on the first-run diagram.
+
+| Request                                | Result                                                                                                             |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1, three times with Ctrl+Z in between  | Passed: 6 nodes, 8 links, no problems, nothing refused. One extra try was answered with “that is already a fabric” |
+| 2, firewall between a spine and a leaf | Passed: the link was replaced, no problems                                                                         |
+| Ctrl+Z after it                        | Passed                                                                                                             |
+
+The odd answer came right after an undo. Only the browser knows of one, so the
+model was still told that the fabric had been built. The browser now names the
+turns that were undone, and those are told of as such and not as finished work.
+Items 3 and 5 to 8 of the list are still to be run.
 
 ## Not in this phase
 

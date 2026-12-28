@@ -491,6 +491,9 @@ describe('who may use it', () => {
       { turnId, message: 'hi', selection: ['a'] },
       { turnId, message: 'hi', selection: { nodes: [1] } },
       { turnId, message: 'hi', selection: { pages: ['p1'] } },
+      { turnId, message: 'hi', undone: turnId },
+      { turnId, message: 'hi', undone: ['a:b'] },
+      { turnId, message: 'hi', undone: Array(51).fill(turnId) },
       {
         turnId,
         message: 'hi',
@@ -664,6 +667,20 @@ describe('a turn', () => {
       'user: Earlier request (applied as revision 1, 1 changes): Rename it #label',
     );
     expect(text[2]).toBe('assistant: Renamed.');
+
+    // Taken back in the browser, it is not told of as if it were in effect.
+    const { turns } = await me.history();
+    const res = await me.post('chat', {
+      turnId: crypto.randomUUID(),
+      message: 'Again #question',
+      pageId: 'p1',
+      undone: [turns[0]!.id],
+    });
+    expect(res.status).toBe(200);
+    await readEvents(res);
+    const said = JSON.stringify((await modelCalls())[0]!.input.messages);
+    expect(said).not.toContain('Renamed.');
+    expect(said).toContain('undone since');
   });
 
   it('is one turn however often it is sent', async () => {
