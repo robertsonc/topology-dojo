@@ -24,13 +24,17 @@ const option = (o: RefOption, chosen: string): string =>
 /** A pick list for a reference; one to something that is gone stays visible. */
 export function refSelectHtml(
   attr: Attr,
-  field: { key: string; label: string },
+  field: { key: string; label: string; required?: boolean },
   value: unknown,
   none: string,
   options: readonly RefOption[],
 ): string {
   const v = typeof value === 'string' ? value : '';
-  const all = [{ value: '', label: none }, ...options];
+  // A field that has to have a value offers nothing to clear it with.
+  const all =
+    field.required && v
+      ? [...options]
+      : [{ value: '', label: none }, ...options];
   if (v && !options.some((o) => o.value === v))
     all.push({ value: v, label: `Missing (${v})` });
   return (

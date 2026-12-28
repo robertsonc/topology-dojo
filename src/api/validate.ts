@@ -10,6 +10,7 @@ import { BACKDROP_NAMES, isBackdropName } from '../render/backdrops.js';
 import { pageLinkHref, pageLinkTarget } from './page-link.js';
 import { PANEL_SCALE_MAX, PANEL_SCALE_MIN } from '../render/wiresheet-scale.js';
 import type { TopologyDocument } from '../pages/model.js';
+import { flowGaps } from '../pages/flow-gaps.js';
 import { isBuiltinNodeType, isLinkType } from './builtins.js';
 import { isStockNodeType } from '../nodes/stock.js';
 import { LAYER_KINDS } from './layers.js';
@@ -454,7 +455,7 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       if (!anchorRefs.has(a.id))
         warn(
           `${at} anchor "${a.id}"`,
-          'orphan anchor — no link or flow path references it',
+          'orphan anchor — nothing ends on it: draw a link to it (an anchor is a link end that is not on a device), or delete it',
         );
     // A callout's leader-line target must reference a present node/anchor.
     for (const n of page.nodes) {
@@ -593,6 +594,15 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       for (const w of wps)
         if (!endpoints.has(w))
           warn(where, `waypoint references missing "${w}"`);
+      wps.forEach((w, i) => {
+        if (i > 0 && w === wps[i - 1])
+          warn(where, `"${w}" is a waypoint twice in a row — remove one`);
+      });
+      for (const [a, b] of flowGaps(page, f))
+        warn(
+          where,
+          `the way from "${a}" to "${b}" was deleted, so the flow goes straight across: draw a link between them, change the waypoints, or turn off Follow link geometry (followLinks) to keep it straight`,
+        );
       // Per-hop annotations must point back into the path and the page.
       for (const h of f.hops ?? []) {
         if (!wps.includes(h.ref))

@@ -112,6 +112,17 @@ function sanitizeLink(l: RawElement): boolean {
  * against values of the wrong type that the renderer would choke on.
  */
 function sanitizeElements(pg: Page): void {
+  // An empty reference names nothing: the field is not set. (A cleared field
+  // used to be saved this way.)
+  for (const el of [
+    ...pg.nodes,
+    ...pg.links,
+    ...pg.zones,
+    ...pg.flowPaths,
+    ...pg.policyMarkers,
+  ] as unknown as RawElement[])
+    for (const ref of ['layer', 'parentZone', 'flowPathId'])
+      if (el[ref] === '') delete el[ref];
   for (const n of pg.nodes as unknown as RawElement[]) sanitizeNode(n);
   pg.links = (pg.links as unknown as RawElement[]).filter(
     sanitizeLink,

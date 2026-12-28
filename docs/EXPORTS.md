@@ -168,6 +168,11 @@ Import reads those classes back as node types, splits `<br/>` labels into
 label + sublabel, nests subgraphs as `parentZone`, then auto-lays the graph
 out. Mermaid has no coordinates, layers, port labels or metadata — those drop.
 
+Links between the same two nodes that have no label, or the same one, would be
+identical lines. Each of those gets a label that tells it apart: its ports
+(`Eth1 - ge-0/0/1`), else its link type, else a number (`(1)`, `(2)`). It
+comes back as the link's label on import.
+
 Labels are written as quoted strings, with the characters that would end
 them as Mermaid entity codes (`#quot;`, `#124;` for a pipe, `#93;` for a
 closing bracket, `#35;` for `#`), and read back the same way on nodes, links

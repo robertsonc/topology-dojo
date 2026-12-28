@@ -1231,6 +1231,12 @@ const PAGES = [
     group: 'pages',
     icon: 'play',
   },
+  {
+    id: 'page.stop',
+    title: 'Stop the flipbook',
+    group: 'pages',
+    icon: 'stop',
+  },
   { id: 'page.emphasis.clear', title: 'Clear emphasis', group: 'pages' },
 ] as const satisfies readonly CommandSpec[];
 

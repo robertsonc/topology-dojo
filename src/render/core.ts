@@ -20,7 +20,7 @@ import { withMarkerIcon } from '../api/markers.js';
 import { viewBoxAttr } from '../api/layout.js';
 import { ROOT_FONT_ATTR } from './fonts.js';
 import { captionSVG } from './caption.js';
-import { layerView, type LayerDef } from '../api/layers.js';
+import { layerPage, type LayerDef } from '../api/layers.js';
 import { resolveLinkStyle, type LinkStyleDef } from '../api/link-styles.js';
 import { withInterfaceLabels } from '../api/hardware.js';
 import { pageHasPills, pillBands, stripPillLabels } from './port-pills.js';
@@ -191,15 +191,11 @@ function renderPageUnthemed(
   // The layer view: hidden layers dropped, the rest stacked bottom → top
   // (insertion order is the engine's paint order within each collection).
   const layers = opts.layers ?? [];
-  const nodes = layerView(page.nodes, layers, opts.visibleLayers);
-  const links = layerView(page.links, layers, opts.visibleLayers);
-  const zones = layerView(page.zones ?? [], layers, opts.visibleLayers);
-  const flows = layerView(page.flowPaths ?? [], layers, opts.visibleLayers);
-  const markers = layerView(
-    page.policyMarkers ?? [],
-    layers,
-    opts.visibleLayers,
-  );
+  const shown = layerPage(page, layers, opts.visibleLayers);
+  const { nodes, links } = shown;
+  const zones = shown.zones ?? [];
+  const flows = shown.flowPaths ?? [];
+  const markers = shown.policyMarkers ?? [];
 
   // Fold per-layer opacity (B.3) and per-frame emphasis (2.2) into each
   // node/link's opacity — mirrors renderPageSVG so the headless/MCP path dims
@@ -363,7 +359,11 @@ function renderDocumentInScope(
   // Mirrors what the editor composites, so MCP/headless output matches the GUI.
   const overlay =
     (ws ? ws.overlay : '') +
-    documentOverlaySVG(ws ? ws.doc : doc, ws ? ws.overlayPage : page) +
+    documentOverlaySVG(
+      ws ? ws.doc : doc,
+      ws ? ws.overlayPage : page,
+      opts.visibleLayers,
+    ) +
     // The frame's narration, as the editor draws it on the canvas.
     captionSVG(page);
   if (overlay) svg = svg.replace('</svg>', `${overlay}</svg>`);

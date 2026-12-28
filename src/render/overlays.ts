@@ -14,11 +14,16 @@ import { portTablesSVG } from './port-table.js';
 import { sheetInset } from '../api/sheet.js';
 
 /** The overlay `<g>`s for a page, bottom → top. '' when nothing is on. */
-export function documentOverlaySVG(doc: TopologyDocument, page: Page): string {
+export function documentOverlaySVG(
+  doc: TopologyDocument,
+  page: Page,
+  /** The layers this render shows, when it does not go by the document's. */
+  visibleLayers?: readonly string[],
+): string {
   return (
     sheetSVG(doc, page) +
     portTablesSVG(doc, page) +
-    portPillsSVG(doc, page) +
+    portPillsSVG(doc, page, visibleLayers) +
     legendSVG(doc, page, { margin: sheetInset(doc.sheet) })
   );
 }

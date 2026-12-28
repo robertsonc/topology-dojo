@@ -14,6 +14,8 @@
  */
 import type { Page } from '../pages/model.js';
 import { cascadeEndpointRemoval, pruneEmphasis } from '../pages/cascade.js';
+import { recordLinkRemoval } from '../pages/flow-gaps.js';
+import type { LinkConfig } from '../vendor/topology-ds.js';
 import { sameSource, type SourceRef } from './source.js';
 import {
   addFlowPath,
@@ -190,6 +192,7 @@ export function removeElement(
     // it removes).
     for (const f of page.flowPaths)
       for (const h of f.hops ?? []) if (h.linkId === id) delete h.linkId;
+    recordLinkRemoval(page, [found.element as unknown as LinkConfig]);
     pruneEmphasis(page, new Set([id]));
   }
 

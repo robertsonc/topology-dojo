@@ -5710,34 +5710,38 @@ ${grid}`;
         const waypoints = fp.waypoints || [];
         if (waypoints.length < 2) continue;
 
-        const points = waypoints.map(wId => this._posCached(wId)).filter(Boolean);
-        if (points.length < 2) continue;
+        // A waypoint that is not here (its layer is hidden, or the reference
+        // is broken) has no place: the legs to and from it are left out, as
+        // the links on it are, and the rest of the flow stays where it is.
+        const here = id => this._nodes.has(id) || this._anchors.has(id);
+        const legs = [];
+        for (let i = 1; i < waypoints.length; i++)
+          if (here(waypoints[i - 1]) && here(waypoints[i])) legs.push(i);
+        if (!legs.length) continue;
+        const points = [this._posCached(waypoints[legs[0] - 1])];
 
-        let pathD;
+        let pathD = '';
         // Label sites: the hops as drawn (the stitch segments across a node
         // between two hops are never label sites), or the straight hops.
         const labelSegs = [];
-        if (fp.followLinks !== false) {
+        let prev = 0;
+        for (const i of legs) {
+          const a = this._posCached(waypoints[i - 1]), b = this._posCached(waypoints[i]);
           // Default: ride the drawn link between each consecutive pair
           // (curves, bus waypoints, orthogonal routes, ports); a pair with
           // no link keeps the straight centre→centre hop. Hops are stitched
           // with an L so the flow crosses each node from the previous link's
           // arrival point to the next link's exit point. `followLinks:false`
           // opts out to plain centre→centre segments.
-          pathD = '';
-          for (let i = 1; i < waypoints.length; i++) {
-            const a = this._posCached(waypoints[i - 1]), b = this._posCached(waypoints[i]);
-            const hop = this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer) ||
-              `M${a.x},${a.y} L${b.x},${b.y}`;
-            labelSegs.push(..._pathDSegments(hop));
-            pathD += pathD ? ' ' + hop.replace(/^M/, 'L') : hop;
-          }
-        } else {
-          pathD = `M${points[0].x},${points[0].y}`;
-          for (let i = 1; i < points.length; i++) {
-            pathD += ` L${points[i].x},${points[i].y}`;
-          }
-          labelSegs.push(..._pathDSegments(pathD));
+          const hop = (fp.followLinks !== false &&
+            this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer)) ||
+            `M${a.x},${a.y} L${b.x},${b.y}`;
+          labelSegs.push(..._pathDSegments(hop));
+          pathD += !pathD ? hop
+            : ' ' + (i === prev + 1
+              ? hop.replace(fp.followLinks !== false ? /^M/ : /^M\S+ /, fp.followLinks !== false ? 'L' : '')
+              : hop);
+          prev = i;
         }
 
         const color = fp.color || '#01a982';

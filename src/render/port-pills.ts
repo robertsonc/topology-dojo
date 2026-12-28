@@ -21,6 +21,7 @@
 import { nodeLabelRect } from './label-placement.js';
 import { endPortLabel } from '../api/hardware.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
+import { layerPage } from '../api/layers.js';
 import type { CustomNodeSpec } from '../nodes/spec.js';
 import type { LinkConfig, NodeConfig } from '../vendor/topology-ds.js';
 import type { BoundsRect } from '../api/geometry.js';
@@ -328,8 +329,16 @@ const PILL_TEXT = '#141820';
 const OUTLINE = '#7d8a92';
 
 /** The pills + bundle outlines overlay `<g>` for a page, or '' when none. */
-export function portPillsSVG(doc: TopologyDocument, page: Page): string {
-  const pills = portPills(page, doc.customNodes);
+export function portPillsSVG(
+  doc: TopologyDocument,
+  page: Page,
+  visibleLayers?: readonly string[],
+): string {
+  // A pill goes with its link: none is left behind for one that is hidden.
+  const pills = portPills(
+    layerPage(page, doc.layers, visibleLayers),
+    doc.customNodes,
+  );
   if (!pills.length) return '';
   let s = `<g class="tds-port-pills" font-family="ui-monospace,monospace">`;
   for (const o of bundleOutlines(pills, doc.bundles)) {

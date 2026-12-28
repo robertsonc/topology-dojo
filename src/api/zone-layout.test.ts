@@ -1,0 +1,250 @@
+/**
+ * Auto-arrange with zones, on the boxes that are really drawn: whatever the
+ * labels, padding and nesting, no zone lies over another or round a node that
+ * is not its own.
+ */
+import { describe, expect, it } from 'vitest';
+import type { Page } from '../pages/model.js';
+import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
+import { zoneBox, zoneMemberIds } from '../render/zone-box.js';
+import { layoutPage, type LayoutAlgorithm } from './autolayout.js';
+import { drawnBounds, type BoundsRect } from './geometry.js';
+
+const ALGORITHMS = ['hierarchical', 'grid', 'circular', 'force'] as const;
+
+const page = (over: Partial<Page>): Page => ({
+  id: 'p',
+  name: 'P',
+  viewBox: '0 0 1050 700',
+  nodes: [],
+  links: [],
+  anchors: [],
+  zones: [],
+  flowPaths: [],
+  policyMarkers: [],
+  ...over,
+});
+const hit = (a: BoundsRect, b: BoundsRect): boolean =>
+  a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/** What is wrong with a page's zones, in words; empty when nothing is. */
+function zoneFaults(p: Page): string[] {
+  const out: string[] = [];
+  const inside = (a: ZoneConfig, b: ZoneConfig): boolean => {
+    let at: ZoneConfig | undefined = a;
+    for (let i = 0; at?.parentZone && i < 20; i++) {
+      if (at.parentZone === b.id) return true;
+      at = p.zones.find((z) => z.id === at!.parentZone);
+    }
+    return false;
+  };
+  const boxes = p.zones.flatMap((z) => {
+    const box = zoneBox(p, z);
+    return box ? [{ z, box, members: new Set(zoneMemberIds(p, z.id)) }] : [];
+  });
+  boxes.forEach((a, i) => {
+    for (const b of boxes.slice(i + 1))
+      if (
+        !inside(a.z, b.z) &&
+        !inside(b.z, a.z) &&
+        ![...a.members].some((id) => b.members.has(id)) &&
+        hit(a.box, b.box)
+      )
+        out.push(`${a.z.id} over ${b.z.id}`);
+    for (const n of p.nodes)
+      if (!a.members.has(n.id) && hit(a.box, drawnBounds(n)))
+        out.push(`${n.id} in ${a.z.id}`);
+  });
+  const [x, y, w, h] = p.viewBox.split(' ').map(Number) as number[];
+  for (const { z, box } of boxes)
+    if (
+      box.x < x! ||
+      box.y < y! ||
+      box.x + box.w > x! + w! ||
+      box.y + box.h > y! + h!
+    )
+      out.push(`${z.id} off the page`);
+  return out;
+}
+
+/** Pages that differ in everything a zone's box depends on. */
+function randomPage(seed: number): Page {
+  let s = seed * 7919 + 1;
+  const rnd = (): number => {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    return s / 0x7fffffff;
+  };
+  const types = ['router', 'switch', 'firewall', 'server', 'cloud', 'database'];
+  const p = page({});
+  const node = (id: string): void => {
+    const n: NodeConfig = {
+      id,
+      type: types[Math.floor(rnd() * types.length)]!,
+      x: rnd() * 1000,
+      y: rnd() * 650,
+      label: rnd() < 0.4 ? `a-long-hostname-${id}.site.example.net` : id,
+    };
+    if (rnd() < 0.3) n.sublabel = '10.20.30.40 / management';
+    p.nodes.push(n);
+  };
+  const count = 2 + Math.floor(rnd() * 3);
+  for (let z = 0; z < count; z++) {
+    const ids = Array.from(
+      { length: 1 + Math.floor(rnd() * 5) },
+      (_, i) => `n${z}${i}`,
+    );
+    ids.forEach(node);
+    const zone: ZoneConfig = { id: `z${z}`, label: `Zone ${z}`, nodes: ids };
+    if (rnd() < 0.4) Object.assign(zone, { padding: 80, paddingLeft: 150 });
+    if (z > 0 && rnd() < 0.4) zone.parentZone = `z${Math.floor(rnd() * z)}`;
+    // Two zones that share a node.
+    if (z > 0 && !zone.parentZone && rnd() < 0.2) zone.nodes.push('n00');
+    p.zones.push(zone);
+  }
+  for (let i = 0; i < 3; i++) node(`free${i}`);
+  p.nodes.forEach((n, i) => {
+    const to = p.nodes[Math.floor(rnd() * p.nodes.length)]!;
+    if (to !== n)
+      p.links.push({ id: `l${i}`, type: 'line', from: n.id, to: to.id });
+  });
+  return p;
+}
+
+const at = (p: Page, id: string): NodeConfig =>
+  p.nodes.find((n) => n.id === id)!;
+
+describe('auto-arrange with zones', () => {
+  it.each(ALGORITHMS)(
+    '%s keeps zones apart, with only their own nodes inside, on any page',
+    (algorithm) => {
+      for (let seed = 1; seed <= 40; seed++) {
+        const p = randomPage(seed);
+        layoutPage(p, { algorithm });
+        expect(zoneFaults(p), `page ${seed}`).toEqual([]);
+      }
+    },
+  );
+
+  it('keeps nodes on a map where they stand on it, and moves the map', () => {
+    const p = page({
+      nodes: [
+        { id: 'sea', type: 'server', x: 300, y: 200, label: 'Seattle' },
+        { id: 'nyc', type: 'server', x: 760, y: 260, label: 'New York' },
+        { id: 'mia', type: 'server', x: 740, y: 470, label: 'Miami' },
+        { id: 'fw', type: 'firewall', x: 500, y: 350, label: 'FW' },
+      ],
+      zones: [
+        { id: 'us', label: 'US', nodes: ['sea', 'nyc', 'mia'], backdrop: 'us' },
+      ],
+    });
+    layoutPage(p, { algorithm: 'hierarchical' });
+    const from = at(p, 'sea');
+    const off = (id: string): number[] => [
+      Math.round(at(p, id).x - from.x),
+      Math.round(at(p, id).y - from.y),
+    ];
+    expect(off('nyc')).toEqual([460, 60]);
+    expect(off('mia')).toEqual([440, 270]);
+    // The firewall stood in the middle of the map without belonging to it.
+    expect(zoneFaults(p)).toEqual([]);
+  });
+
+  it('hierarchical puts zones in the order of the links between them', () => {
+    const linked = (direction: 'TB' | 'LR'): Page => {
+      const p = page({
+        nodes: ['s1', 's2', 'd1', 'd2', 'net'].map((id) => ({
+          id,
+          type: 'server',
+          x: 100,
+          y: 100,
+          label: id,
+        })),
+        links: [
+          { id: 'l1', type: 'line', from: 'net', to: 'd1' },
+          { id: 'l2', type: 'line', from: 'd1', to: 's1' },
+          { id: 'l3', type: 'line', from: 'd2', to: 's2' },
+          // One link the other way does not turn the order round.
+          { id: 'l4', type: 'line', from: 's2', to: 'd1' },
+        ],
+        zones: [
+          { id: 'servers', nodes: ['s1', 's2'] },
+          { id: 'dmz', nodes: ['d1', 'd2'] },
+        ],
+      });
+      layoutPage(p, { algorithm: 'hierarchical', direction });
+      return p;
+    };
+    const down = linked('TB');
+    expect(at(down, 'net').y).toBeLessThan(at(down, 'd1').y);
+    expect(at(down, 'd2').y).toBeLessThan(at(down, 's1').y);
+    const across = linked('LR');
+    expect(at(across, 'net').x).toBeLessThan(at(across, 'd1').x);
+    expect(at(across, 'd2').x).toBeLessThan(at(across, 's1').x);
+  });
+
+  it('builds a zone round its locked node, clear of the others', () => {
+    for (const algorithm of ALGORITHMS)
+      for (let seed = 1; seed <= 20; seed++) {
+        const p = randomPage(seed);
+        for (const z of p.zones) z.nodes = z.nodes.filter((id) => id !== 'n00');
+        p.zones[0]!.nodes.push('n00');
+        const locked = at(p, 'n00');
+        Object.assign(locked, { x: 640, y: 420, locked: true });
+        layoutPage(p, { algorithm });
+        expect(locked, algorithm).toMatchObject({ x: 640, y: 420 });
+        expect(
+          zoneFaults(p).filter((f) => !f.endsWith('off the page')),
+          `${algorithm} ${seed}`,
+        ).toEqual([]);
+      }
+  });
+
+  it('takes the anchors of a zone along', () => {
+    const p = page({
+      nodes: [
+        { id: 'a', type: 'server', x: 100, y: 100, label: 'A' },
+        { id: 'b', type: 'server', x: 900, y: 600, label: 'B' },
+      ],
+      anchors: [{ id: 'jack', x: 140, y: 130 }],
+      zones: [{ id: 'z', nodes: ['a', 'jack'] }],
+    });
+    layoutPage(p, { algorithm: 'grid' });
+    expect(p.anchors[0]!.x - at(p, 'a').x).toBeCloseTo(40, 0);
+    expect(p.anchors[0]!.y - at(p, 'a').y).toBeCloseTo(30, 0);
+  });
+
+  it('grows the page rather than squeezing zones into it', () => {
+    const p = page({ viewBox: '0 0 400 300' });
+    for (let z = 0; z < 4; z++) {
+      p.nodes.push({ id: `n${z}`, type: 'server', x: 50, y: 50 });
+      p.zones.push({ id: `z${z}`, nodes: [`n${z}`], padding: 80 });
+    }
+    layoutPage(p, { algorithm: 'grid' });
+    expect(zoneFaults(p)).toEqual([]);
+    const [, , w, h] = p.viewBox.split(' ').map(Number) as number[];
+    expect(w).toBeGreaterThan(400);
+    expect(h).toBeGreaterThan(300);
+  });
+
+  it('copes with zones that name each other as parent, and empty ones', () => {
+    for (const algorithm of ALGORITHMS as readonly LayoutAlgorithm[]) {
+      const p = page({
+        nodes: ['a', 'b', 'c'].map((id) => ({
+          id,
+          type: 'server',
+          x: 9,
+          y: 9,
+        })),
+        zones: [
+          { id: 'x', nodes: ['a'], parentZone: 'y' },
+          { id: 'y', nodes: ['b'], parentZone: 'x' },
+          { id: 'empty', nodes: [] },
+          { id: 'gone', nodes: ['nobody'], parentZone: 'nowhere' },
+        ],
+      });
+      layoutPage(p, { algorithm });
+      expect(p.nodes.every((n) => Number.isFinite(n.x + n.y))).toBe(true);
+      expect(new Set(p.nodes.map((n) => `${n.x},${n.y}`)).size).toBe(3);
+    }
+  });
+});

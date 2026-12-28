@@ -7,6 +7,9 @@
  *   - links touching a removed endpoint are removed;
  *   - policy markers targeting a removed node are removed;
  *   - removed ids leave zone memberships and flow-path waypoints;
+ *   - a waypoint that then follows itself (A → B → A without B) is kept once;
+ *   - where that leaves a flow with a leg no link joins any more, the flow
+ *     says so (`gaps`, see flow-gaps), and validation reports it;
  *   - a flow path the removal touched that is left with fewer than two
  *     waypoints is removed, and markers pointing at it lose their `flowPathId`;
  *   - hop annotations arriving at a removed waypoint are removed, and a
@@ -20,6 +23,7 @@
  */
 import type { Page } from './model.js';
 import type { FlowPathConfig } from '../vendor/topology-ds.js';
+import { recordFlowGaps } from './flow-gaps.js';
 
 export interface EndpointCascade {
   /** Dependents removed or cleaned (counts mirror api/edit's RemoveResult). */
@@ -90,6 +94,7 @@ export function cascadeEndpointRemoval(
     }
   }
 
+  const linksBefore = [...page.links];
   const droppedLinkIds = new Set<string>();
   out.links = pruneInPlace(page.links, (l) => {
     const keep = !removed.has(l.from) && !removed.has(l.to);
@@ -103,13 +108,19 @@ export function cascadeEndpointRemoval(
   for (const z of page.zones)
     out.zoneMemberships += pruneInPlace(z.nodes, (n) => !removed.has(n));
   out.flowPaths = pruneInPlace(page.flowPaths, (f) => {
+    const stops = [...f.waypoints];
     const removedCount = pruneInPlace(f.waypoints, (w) => !removed.has(w));
     out.waypoints += removedCount;
+    // A → B → A without B is one stop, not two in a row.
+    if (removedCount > 0)
+      for (let i = f.waypoints.length - 1; i > 0; i--)
+        if (f.waypoints[i] === f.waypoints[i - 1]) f.waypoints.splice(i, 1);
     // Only a path the removal actually touched can be dropped for shortness.
     if (removedCount > 0 && f.waypoints.length < 2) {
       out.droppedFlowPathIds.push(f.id);
       return false;
     }
+    if (removedCount > 0) recordFlowGaps(page, f, stops, linksBefore);
     out.hops += cleanHops(f, removed, droppedLinkIds);
     return true;
   });

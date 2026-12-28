@@ -1,0 +1,87 @@
+{
+  "title": "Named elements",
+  "customNodes": [],
+  "layers": [{ "id": "lay9q", "name": "Overlay", "kind": "overlay" }],
+  "pages": [
+    {
+      "id": "pg-1",
+      "name": "One",
+      "viewBox": "0 0 1050 700",
+      "caption": "The first step",
+      "duration": 1000,
+      "nodes": [
+        {
+          "id": "nmy6a",
+          "type": "router",
+          "x": 200,
+          "y": 120,
+          "label": "Router"
+        },
+        {
+          "id": "nmy6b",
+          "type": "router",
+          "x": 380,
+          "y": 120,
+          "label": "Router"
+        },
+        {
+          "id": "nmy6c",
+          "type": "firewall",
+          "x": 560,
+          "y": 120,
+          "label": "Firewall",
+          "layer": "lay9q"
+        },
+        {
+          "id": "nmy6d",
+          "type": "server",
+          "x": 740,
+          "y": 120,
+          "label": "Server"
+        }
+      ],
+      "links": [
+        { "id": "kmy1", "type": "line", "from": "nmy6a", "to": "nmy6b" },
+        { "id": "kmy2", "type": "line", "from": "nmy6b", "to": "nmy6c" },
+        { "id": "kmy3", "type": "line", "from": "nmy6c", "to": "nmy6d" },
+        { "id": "kmy4", "type": "tunnel", "from": "nmy6a", "to": "nmy6b" },
+        { "id": "kmy5", "type": "line", "from": "amy6x", "to": "nmy6d" }
+      ],
+      "anchors": [{ "id": "amy6x", "x": 740, "y": 260 }],
+      "zones": [
+        { "id": "zmy1", "label": "DC", "nodes": ["nmy6a"] },
+        { "id": "zmy2", "label": "Branch", "nodes": ["nmy6d"] }
+      ],
+      "flowPaths": [
+        {
+          "id": "fmy1",
+          "label": "Web",
+          "waypoints": ["nmy6a", "nmy6b", "nmy6c", "nmy6d"]
+        }
+      ],
+      "policyMarkers": [
+        {
+          "id": "mmy1",
+          "nodeId": "nmy6b",
+          "type": "inspect",
+          "flowPathId": "fmy1"
+        }
+      ]
+    },
+    {
+      "id": "pg-2",
+      "name": "Two",
+      "viewBox": "0 0 1050 700",
+      "caption": "The second step",
+      "duration": 60000,
+      "nodes": [
+        { "id": "nmy7a", "type": "router", "x": 200, "y": 100, "label": "Edge" }
+      ],
+      "links": [],
+      "anchors": [],
+      "zones": [],
+      "flowPaths": [],
+      "policyMarkers": []
+    }
+  ]
+}

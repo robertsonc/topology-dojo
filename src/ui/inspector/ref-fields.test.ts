@@ -71,3 +71,16 @@ describe('reference pick lists', () => {
     ]);
   });
 });
+
+describe('a reference field that must have a value', () => {
+  const field = { key: 'nodeId', label: 'On node', required: true };
+  const nodes = [{ value: 'n1', label: 'Core <1>' }];
+  it('offers None only while it has none', () => {
+    const set = refSelectHtml('data-akey', field, 'n1', 'None', nodes);
+    expect(set).not.toContain('>None<');
+    expect(set).toContain('selected>Core &lt;1&gt;');
+    expect(refSelectHtml('data-akey', field, '', 'None', nodes)).toContain(
+      '>None<',
+    );
+  });
+});

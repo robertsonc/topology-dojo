@@ -72,6 +72,7 @@ import { placeSelectionBar, type EdgeBox } from './ui/selection-bar-place.js';
 import { drawnBounds } from './api/geometry.js';
 import { documentOverlaySVG } from './render/overlays.js';
 import { sheetPaperPt } from './api/sheet.js';
+import { layerPage } from './api/layers.js';
 import { captionSVG } from './editor/caption.js';
 import {
   applyRenderTheme,
@@ -165,6 +166,7 @@ import {
   layerOptions,
   linkFieldHtml,
   parentZoneOptions,
+  type RefOption,
   refSelectHtml,
   wireLinkFields,
 } from './ui/inspector/ref-fields.js';
@@ -236,6 +238,7 @@ import {
   type ElementKind,
   type PageElements,
 } from './ui/page-elements.js';
+import { elementNames, type ElementNames } from './ui/element-names.js';
 import { problemField, problemsDockView } from './ui/problems-dock.js';
 import {
   typeOptionGroups,
@@ -471,7 +474,7 @@ app.innerHTML = `
       <button type="button" class="icon-btn icon-btn-lg on" id="tSelect" title="${tip('tool.select')}" aria-label="Select/move tool" aria-pressed="true">${icon('tool-select')}</button>
       <button type="button" class="icon-btn icon-btn-lg" id="ccHand" title="${tip('tool.hand')} — or hold Space to pan anytime" aria-label="Hand / pan tool" aria-pressed="false">${icon('hand')}</button>
       <button type="button" class="icon-btn icon-btn-lg" id="tLink" title="${tip('tool.link')}" aria-label="Draw link tool" aria-pressed="false">${icon('tool-link')}</button>
-      <button type="button" class="icon-btn icon-btn-lg" id="tAnchor" title="${tip('tool.anchor')} — free-floating link endpoints" aria-label="Drop anchor tool" aria-pressed="false">${icon('anchor')}</button>
+      <button type="button" class="icon-btn icon-btn-lg" id="tAnchor" title="${tip('tool.anchor')} — a spot for a link to end on where there is no device (a wall jack, a handoff, the page edge)" aria-label="Drop anchor tool" aria-pressed="false">${icon('anchor')}</button>
       </div>
       <span class="rail-sep" aria-hidden="true"></span>
       <button type="button" class="icon-btn icon-btn-lg" id="palette-toggle" title="${tip('view.toggleLibrary', 'Hide node library')}" aria-label="Node library" aria-pressed="true">${icon('panel-left-close')}</button>
@@ -486,6 +489,7 @@ app.innerHTML = `
     </aside>
     <div class="canvas-col">
       <div class="canvas-area" id="canvas-area">
+        <div class="canvas-note" id="canvas-note" role="status"></div>
         <div class="tds-root">
           <div class="tds-canvas-row">
             <div class="tds-canvas canvas-host">
@@ -905,6 +909,62 @@ const renderLayerOpts = (): {
   linkStyles: doc.linkStyles,
 });
 editor.setRenderOpts(renderLayerOpts);
+// Find, a problem or the palette can point at something on a hidden layer: go
+// to where it is, say why it does not show, and offer to show it.
+editor.onHiddenTarget = (id, layerId) => {
+  const layer = doc.layers?.find((l) => l.id === layerId);
+  const name = elementNames(editor.page).of(id) ?? 'This element';
+  showCanvasNote(
+    `${name} is on the layer “${layer?.name || layerId}”, which is hidden.`,
+    {
+      label: 'Show layer',
+      run: () => {
+        if (layer) layer.defaultVisible = true;
+        editor.rerender();
+        const { nodes, links } = editor.page;
+        const kind = nodes.some((n) => n.id === id)
+          ? 'node'
+          : links.some((l) => l.id === id)
+            ? 'link'
+            : 'zone';
+        editor.selectElement(kind, id);
+        renderInspector();
+        markDirty();
+      },
+    },
+  );
+};
+
+/** A line over the canvas about something just done or asked for, with one
+ * thing to do about it; it goes by itself, or with the next press there. */
+let canvasNoteTimer: ReturnType<typeof setTimeout> | undefined;
+function hideCanvasNote(): void {
+  clearTimeout(canvasNoteTimer);
+  document.querySelector('#canvas-note')?.replaceChildren();
+}
+function showCanvasNote(
+  text: string,
+  action?: { label: string; run: () => void },
+): void {
+  const el = document.querySelector<HTMLElement>('#canvas-note');
+  if (!el) return;
+  clearTimeout(canvasNoteTimer);
+  const words = document.createElement('span');
+  words.textContent = text;
+  el.replaceChildren(words);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-sm';
+    b.textContent = action.label;
+    b.addEventListener('click', () => {
+      hideCanvasNote();
+      action.run();
+    });
+    el.append(b);
+  }
+  canvasNoteTimer = setTimeout(hideCanvasNote, 10000);
+}
 
 /* ── inline label editing (double-click a node / link / zone) ─────────
  * The editor resolves the double-click into a selected element + a client-
@@ -1467,6 +1527,7 @@ miniBar.addEventListener('change', (e) => {
 });
 // Hide while a canvas gesture is in flight; re-anchor when it settles.
 overlaySvg.addEventListener('pointerdown', () => {
+  hideCanvasNote();
   miniBarSuppressed = true;
   miniBar.hidden = true;
   // Working on the canvas ends flipbook playback: each flip would otherwise
@@ -2352,12 +2413,17 @@ function statusProblemsHTML(): string {
     severity === 'error' ? 'has-error' : severity === 'warn' ? 'has-warn' : '';
   return `<button class="sb-problems ${cls}" id="sb-problems" title="${esc(statusTitle)}" aria-label="${esc(statusTitle)}">${icon(statusIcon)}${statusLabel ? ` ${esc(statusLabel)}` : ''}</button>`;
 }
+/** What an anchor is for, wherever the editor explains it. */
+const ANCHOR_HELP =
+  'An anchor is a fixed spot a link can end on where there is no device: a wall jack, a provider handoff, the edge of the page. A flow can pass through one too.';
 /** What the pointer does with the tool in hand. */
 function toolHint(): string {
   if (editor.linkPending())
     return 'now click the node to link to · Esc to cancel';
   if (editor.tool === 'link')
     return 'drag from one node to another, or click one then the other · Esc when done';
+  if (editor.tool === 'anchor')
+    return 'click where a link should end without a device, then draw a link to that spot · Esc when done';
   if (editor.getSelectedLink())
     return 'drag the link to bend it · double-click to name it · ? shortcuts';
   return 'drag move · wheel zoom · space/middle-drag pan · ? shortcuts';
@@ -2465,8 +2531,8 @@ function renderMinimap(): void {
   const { s, ox, oy, px, py } = minimapXform();
   const mx = (x: number): number => ox + (x - px) * s;
   const my = (y: number): number => oy + (y - py) * s;
-  const dots = p.nodes
-    .map((n) =>
+  const dots = layerPage(p, doc.layers)
+    .nodes.map((n) =>
       // A node's own colour is the document's; the rest is the theme's
       // (the mm-* rules in shell.css), so it follows light and dark and
       // the brand accent.
@@ -2730,7 +2796,7 @@ function problemText(
   if (!page || !els) return { message: p.message, where: p.where };
   const named = (text: string): string =>
     text.replace(/(["'])([^"']+)\1/g, (whole, _q: string, id: string) => {
-      const name = els.labelOf(id);
+      const name = els.nameOf(id);
       return name ? `“${name}”` : whole;
     });
   // What `where` says beyond the page (e.g. `node "n1"`, `.link 'l3'`).
@@ -2895,6 +2961,8 @@ function renderProblems(): void {
       // and the field at fault when there is one.
       const fix = problemField(p);
       const onPage = problemPage(p);
+      // A flow or a marker is edited on the Page tab, in the list there.
+      const anno = / (flow path|policy marker) "([^"]+)"/.exec(p.where);
       // With every page listed, each page's problems stand under its name.
       const head =
         allPagesProblems && onPage !== null && onPage !== headed
@@ -2902,19 +2970,20 @@ function renderProblems(): void {
           : '';
       headed = onPage;
       const tabOnly = !loc && fix && fix.tab !== 'selection';
-      const attrs =
-        (loc
-          ? ` data-prob-page="${loc.pageIndex}" data-prob-kind="${loc.kind}" data-prob-id="${esc(loc.id)}"`
-          : tabOnly
-            ? ` data-prob-tab="${fix.tab}"${onPage === null ? '' : ` data-prob-page="${onPage}"`}`
-            : '') +
-        ((loc || tabOnly) && fix?.field
-          ? ` data-prob-field="${esc(fix.field)}"`
-          : '');
+      const attrs = anno
+        ? ` data-prob-anno="${esc(annoKey(anno[1] === 'flow path' ? 'flowPaths' : 'policyMarkers', anno[2]!))}"${onPage === null ? '' : ` data-prob-page="${onPage}"`}`
+        : (loc
+            ? ` data-prob-page="${loc.pageIndex}" data-prob-kind="${loc.kind}" data-prob-id="${esc(loc.id)}"`
+            : tabOnly
+              ? ` data-prob-tab="${fix.tab}"${onPage === null ? '' : ` data-prob-page="${onPage}"`}`
+              : '') +
+          ((loc || tabOnly) && fix?.field
+            ? ` data-prob-field="${esc(fix.field)}"`
+            : '');
       return (
         head +
         `<div class="prob prob-${p.level}${isHidden ? ' prob-hidden' : ''}">` +
-        `<button type="button" class="prob-go${loc || tabOnly ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${p.message} — ${p.where}`)}">` +
+        `<button type="button" class="prob-go${loc || tabOnly || anno ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${p.message} — ${p.where}`)}">` +
         `<span class="prob-dot"></span>` +
         `<span class="prob-msg">${esc(text.message)}<span class="prob-where">${esc(text.where)}</span></span>` +
         `</button>` +
@@ -2966,6 +3035,28 @@ function renderProblems(): void {
         selectProblemTarget({ kind, id: b.dataset.probId! });
         editor.spotlight(problemTargets(listed[Number(b.dataset.i)]!));
         revealProblemField(b.dataset.probField);
+      }),
+    );
+  // A problem of a flow or a marker opens its editor and rings its stops.
+  problemsPanel
+    .querySelectorAll<HTMLButtonElement>('.prob-go[data-prob-anno]')
+    .forEach((b) =>
+      b.addEventListener('click', () => {
+        const page = Number(b.dataset.probPage);
+        if (Number.isInteger(page) && page !== current) gotoPage(page);
+        const key = b.dataset.probAnno!;
+        const [col, id] = [
+          key.slice(0, key.indexOf(':')),
+          key.slice(key.indexOf(':') + 1),
+        ];
+        annoOpen.add(key);
+        annoGroupClosed.delete(col);
+        inspectorTabs.reveal('page');
+        renderInspector();
+        editor.spotlight(problemTargets(listed[Number(b.dataset.i)]!));
+        revealProblemField(
+          `[data-acol="${col}"][data-aid="${CSS.escape(id)}"] > summary`,
+        );
       }),
     );
   // A problem about a page or the document shows that tab.
@@ -3548,20 +3639,63 @@ function linkField(
 ): string {
   return linkFieldHtml(attr, f.key, v, doc.pages, editor.page.id);
 }
-/** The Layer field: the document's layers by name. */
-function layerField(
+/**
+ * A field that names something else in the document, as a list of what there
+ * is by name; null for any other field. `self` is the element being edited.
+ */
+function refField(
   f: FieldSpec,
   v: unknown,
   attr: 'data-key' | 'data-akey',
-): string {
-  const options = layerOptions(doc.layers);
-  return refSelectHtml(
-    attr,
-    f,
-    v,
-    options.length ? 'None' : 'None (add layers on the Document tab)',
-    options,
-  );
+  self: string,
+): string | null {
+  const named = (all: ReadonlyMap<string, string>): RefOption[] =>
+    [...all]
+      .filter(([id]) => id !== self)
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) =>
+        a.label.localeCompare(b.label, undefined, { numeric: true }),
+      );
+  const pick = (options: readonly RefOption[], none = 'None'): string =>
+    refSelectHtml(attr, f, v, none, options);
+  switch (f.key) {
+    case 'layer': {
+      const layers = layerOptions(doc.layers);
+      return pick(
+        layers,
+        layers.length ? 'None' : 'None (add layers on the Document tab)',
+      );
+    }
+    case 'parentZone':
+      return pick(
+        parentZoneOptions(editor.page.zones, self).map((o) => ({
+          ...o,
+          label: names().zones.get(o.value) ?? o.label,
+        })),
+      );
+    case 'nodeId':
+      return pick(named(names().nodes));
+    case 'flowPathId':
+      return pick(named(names().flowPaths));
+    case 'target':
+      return pick(
+        [...named(names().nodes), ...named(names().anchors)],
+        'Nothing',
+      );
+    case 'tier':
+      return pick(
+        (doc.tiers ?? []).map((t) => ({ value: t.id, label: t.name || t.id })),
+      );
+    case 'style':
+      return pick(
+        (doc.linkStyles ?? []).map((d) => ({
+          value: d.id,
+          label: d.label || d.id,
+        })),
+      );
+    default:
+      return null;
+  }
 }
 
 /**
@@ -3576,7 +3710,8 @@ function fieldControl(
   const v = cfg[f.key];
   if (f.widget === 'compass') return compassControl(f, v, 'data-key');
   if (f.key === 'href') return linkField(f, v, 'data-key');
-  if (f.key === 'layer') return layerField(f, v, 'data-key');
+  const picker = refField(f, v, 'data-key', String(cfg.id ?? ''));
+  if (picker) return picker;
   const row = rowClass(f, nested);
   const label = nested ? `${labelMark('nested')} ${f.label}` : f.label;
   switch (f.kind) {
@@ -4056,6 +4191,7 @@ function inspectorSelection(): {
 function renderInspector(): void {
   // What the sections on show are, before they are drawn again.
   keepSections(inspector, inspectorSections);
+  panelNames = null;
   const link = editor.getSelectedLink();
   // One node with links selected beside it is a selection of several.
   const node = editor.selectedLinkIds().length
@@ -4083,7 +4219,7 @@ function renderInspector(): void {
       headerHtml({
         kind: 'node',
         kindLabel: 'Node',
-        title: String(node.label ?? '').trim() || node.id,
+        title: endpointLabel(node.id),
         id: node.id,
         typeSelect: typeSelect(node.type, nodeCatalog(doc.customNodes)),
         locked: editor.selectionLocked(),
@@ -4128,12 +4264,17 @@ function renderInspector(): void {
       );
   } else if (anchor) {
     html +=
-      headerHtml({ kind: 'anchor', kindLabel: 'Anchor', title: anchor.id }) +
+      headerHtml({
+        kind: 'anchor',
+        kindLabel: 'Anchor',
+        title: endpointLabel(anchor.id),
+      }) +
       `<div class="insp-rows insp-top">` +
       `<div class="insp-row"><span>Position</span><span class="insp-pair">` +
       `<input type="number" id="a-x" value="${anchor.x}" aria-label="Anchor x" title="X"/>` +
       `<input type="number" id="a-y" value="${anchor.y}" aria-label="Anchor y" title="Y"/></span></div>` +
       `<div class="insp-row"><span>Links</span><span class="insp-val data">${editor.anchorLinkCount(anchor.id)}</span></div>` +
+      `<div class="insp-hint">${ANCHOR_HELP}${editor.anchorLinkCount(anchor.id) ? '' : ' Nothing ends on this one yet: pick the link tool and drag from it to a device.'}</div>` +
       `<div class="insp-row"><span>Anchor</span><span class="insp-btns"><button type="button" class="btn btn-sm btn-danger" id="a-del" title="Delete anchor" aria-label="Delete anchor">${icon('delete')} Delete</button></span></div></div>`;
   } else if (zone) {
     // A zone region was clicked on canvas — edit it directly (the same control
@@ -4143,7 +4284,7 @@ function renderInspector(): void {
       headerHtml({
         kind: 'zone',
         kindLabel: 'Zone',
-        title: label || zone.id,
+        title: label || (names().zones.get(zone.id) ?? 'Zone'),
         id: zone.id,
       }) + zoneEditorHtml(zone);
   } else {
@@ -4322,29 +4463,12 @@ function endpointSelect(
   current: string,
   other: string,
 ): string {
-  const p = editor.page;
-  const opt = (id: string, text: string): string =>
-    `<option value="${esc(id)}"${id === current ? ' selected' : ''}>${esc(text)}</option>`;
-  const nodes = p.nodes
-    .filter((n) => n.id !== other)
-    .map((n) => {
-      const label = String(n.label ?? '').trim();
-      return {
-        id: n.id,
-        text: label && label !== n.id ? `${label} (${n.id})` : n.id,
-      };
-    })
-    .sort((a, b) => a.text.localeCompare(b.text));
-  const anchors = p.anchors.filter((a) => a.id !== other);
-  let opts = nodes.map((n) => opt(n.id, n.text)).join('');
-  if (anchors.length)
-    opts += `<optgroup label="Anchors">${anchors.map((a) => opt(a.id, a.id)).join('')}</optgroup>`;
   // A dangling reference still shows (and stays selected) so it can be fixed.
-  if (
-    !p.nodes.some((n) => n.id === current) &&
-    !p.anchors.some((a) => a.id === current)
-  )
-    opts = opt(current, `${current} (missing)`) + opts;
+  const missing =
+    names().nodes.has(current) || names().anchors.has(current)
+      ? ''
+      : `<option value="${esc(current)}" selected>${esc(`Missing (${current})`)}</option>`;
+  const opts = missing + endpointOptions(current, new Set([other]));
   return `<select id="i-${end}" aria-label="Link ${end} endpoint" title="Re-attach the ${end} end (or drag its handle on the canvas)">${opts}</select>`;
 }
 
@@ -4558,32 +4682,27 @@ const ANNO_GROUPS: { kind: AnnotationKind; col: AnnoCol }[] = [
 ];
 type AnnoCol = 'zones' | 'flowPaths' | 'policyMarkers';
 
+/** What this page's elements are called, worked out once per drawn panel. */
+let panelNames: ElementNames | null = null;
+const names = (): ElementNames => (panelNames ??= elementNames(editor.page));
+
 /** Whether a waypoint/member ref points at a free-floating anchor. */
 function isAnchorRef(id: string): boolean {
-  return editor.page.anchors.some((a) => a.id === id);
+  return names().anchors.has(id);
 }
 
-/**
- * Human label for a waypoint/member ref, as plain text for accessible names:
- * the node's label, "anchor <id>", or the raw id.
- */
+/** What a waypoint/member ref names, as plain text for accessible names. */
 function endpointLabel(id: string): string {
-  const n = editor.page.nodes.find((m) => m.id === id);
-  if (n) {
-    const label = (n as { label?: unknown }).label;
-    return typeof label === 'string' && label ? label : n.id;
-  }
-  if (isAnchorRef(id)) return `anchor ${id}`;
-  return id; // dangling ref — surface the id so it can be fixed
+  // A dangling ref shows its id, so it can be fixed.
+  return names().nodes.get(id) ?? names().anchors.get(id) ?? `Missing (${id})`;
 }
 
 /** One removable, reorderable chip in a refs editor. */
 function refChip(id: string): string {
   const name = esc(endpointLabel(id));
-  // An anchor shows its icon and id; its accessible names spell it out. The
-  // icon is 14px, the height of the label's line, which clips its overflow.
+  // The icon is 14px, the height of the label's line, which clips its overflow.
   const shown = isAnchorRef(id)
-    ? `${icon('anchor', { size: 14 })} ${esc(id)}`
+    ? `${icon('anchor', { size: 14 })} ${name}`
     : name;
   return (
     `<span class="refchip" data-id="${esc(id)}">` +
@@ -4595,23 +4714,48 @@ function refChip(id: string): string {
   );
 }
 
-/** "add…" picker options: every node (by label), then the anchors as a group. */
-function refAddOptions(): string {
-  const nodes = editor.page.nodes
-    .map((n) => {
-      const label = (n as { label?: unknown }).label;
-      const text = typeof label === 'string' && label ? label : n.id;
-      return `<option value="${esc(n.id)}">${esc(text)}</option>`;
-    })
-    .join('');
-  const anchors = editor.page.anchors
-    .map((a) => `<option value="${esc(a.id)}">${esc(a.id)}</option>`)
-    .join('');
+/** Options for every node, then the anchors as a group, each by its name;
+ * `without` leaves some out, `off` greys out one that cannot be chosen. */
+function endpointOptions(
+  chosen: string,
+  without: ReadonlySet<string> = new Set(),
+  off?: { id: string; why: string },
+): string {
+  const list = (all: ReadonlyMap<string, string>): string =>
+    [...all]
+      .filter(([id]) => !without.has(id))
+      .sort(([, a], [, b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([id, name]) =>
+        id === off?.id
+          ? `<option value="${esc(id)}" disabled>${esc(`${name} (${off.why})`)}</option>`
+          : `<option value="${esc(id)}"${id === chosen ? ' selected' : ''}>${esc(name)}</option>`,
+      )
+      .join('');
+  const anchors = list(names().anchors);
   return (
-    `<option value="">add…</option>${nodes}` +
+    list(names().nodes) +
     (anchors ? `<optgroup label="Anchors">${anchors}</optgroup>` : '')
   );
 }
+
+/** "add…" picker of a refs editor. A zone's members are there once; a flow
+ * cannot stop at the same place twice in a row. */
+function refAddOptions(key: string, ids: readonly string[]): string {
+  const last = ids[ids.length - 1];
+  return (
+    `<option value="">add…</option>` +
+    (key === 'waypoints'
+      ? endpointOptions(
+          '',
+          new Set(),
+          last === undefined ? undefined : { id: last, why: 'last stop' },
+        )
+      : endpointOptions('', new Set(ids)))
+  );
+}
+
+/** What a flow's editor has to say about its last change, by flow id. */
+let flowNote: { id: string; text: string } | null = null;
 
 /** A control for one annotation field (distinct attrs so node wiring won't grab it). */
 function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
@@ -4621,15 +4765,8 @@ function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
   // same 3×3 placement picker a link label has; wired in renderAnnotations.
   if (f.widget === 'compass') return compassControl(f, v, 'data-akey');
   if (f.key === 'href') return linkField(f, v, 'data-akey');
-  if (f.key === 'layer') return layerField(f, v, 'data-akey');
-  if (f.key === 'parentZone')
-    return refSelectHtml(
-      'data-akey',
-      f,
-      v,
-      'None',
-      parentZoneOptions(editor.page.zones, String(cfg.id)),
-    );
+  const picker = refField(f, v, 'data-akey', String(cfg.id));
+  if (picker) return picker;
   switch (f.kind) {
     case 'boolean':
       // A real checkbox: typed into a text box, "false" is stored as a string,
@@ -4654,15 +4791,20 @@ function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
       return `<label class="insp-row"><span>${f.label}</span><input type="number" data-akey="${f.key}" data-akind="number" value="${esc(String(v ?? ''))}" placeholder="auto"${boundsAttrs(numberBounds(f))}/></label>`;
     case 'refs': {
       const ids = Array.isArray(v) ? (v as string[]) : [];
+      const note =
+        f.key === 'waypoints' && flowNote?.id === cfg.id
+          ? (flowNote?.text ?? '')
+          : '';
       const hint =
         f.key === 'waypoints'
-          ? `<div class="refhint">Order is the route. Add nodes below or select them in order, then “+ flow”. Reorder with the arrows.</div>`
+          ? `<div class="refhint" role="status" data-flow-note>${esc(note)}</div>` +
+            `<div class="refhint">Order is the route. Add nodes below or select them in order, then “+ flow”. Reorder with the arrows.</div>`
           : '';
       return (
         `<div class="insp-row col"><span>${f.label}${req}</span>` +
         `<div class="refchips" data-refkey="${f.key}">` +
         ids.map(refChip).join('') +
-        `<select class="refadd" title="Add by node">${refAddOptions()}</select>` +
+        `<select class="refadd" title="Add by node">${refAddOptions(f.key, ids)}</select>` +
         `</div>${hint}</div>`
       );
     }
@@ -4703,12 +4845,12 @@ function zoneEditorHtml(zone: { id: string }): string {
   const cfg = zone as Record<string, unknown>;
   // Standing inside a zone is not belonging to it: say so, and offer it.
   const strays = zoneStrays(editor.page, zone as Page['zones'][number]);
-  const names = strays.map((n) => String(n.label || n.id));
+  const straying = strays.map((n) => endpointLabel(n.id));
   const strayRow = strays.length
     ? `<div class="insp-hint zone-strays" role="status"><span>${esc(
-        names.length > 3
-          ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
-          : names.join(', '),
+        straying.length > 3
+          ? `${straying.slice(0, 2).join(', ')} and ${straying.length - 2} more`
+          : straying.join(', '),
       )} ${strays.length === 1 ? 'stands' : 'stand'} inside but ${strays.length === 1 ? 'is not a member' : 'are not members'} (dashed amber), so moving the zone leaves ${strays.length === 1 ? 'it' : 'them'} behind.</span>` +
       `<button type="button" class="btn btn-sm" data-azadopt>Add to zone</button></div>`
     : '';
@@ -4762,7 +4904,7 @@ function annotationsHtml(): string {
       `<summary class="anno-group-h">${esc(info.label)}s<span class="badge data anno-count">${items.length}</span></summary>`;
     for (const item of items) {
       const cfg = item as Record<string, unknown>;
-      const title = String(cfg.label ?? cfg.type ?? item.id);
+      const title = names()[g.col].get(item.id) ?? info.label;
       // Zones are containers (C.2): offer move-members + duplicate-with-contents.
       const zoneBtns =
         g.col === 'zones'
@@ -5006,7 +5148,20 @@ function wireAnnotations(): void {
             (c) => c.dataset.id!,
           );
         const commit = (next: string[]): void => {
-          setA(key, next, true);
+          // Taking a stop out, or moving one, can put another next to itself.
+          const kept =
+            key === 'waypoints'
+              ? next.filter((ref, i) => ref !== next[i - 1])
+              : next;
+          const twice = next.find((ref, i) => ref === next[i - 1]);
+          flowNote =
+            kept.length < next.length && twice
+              ? {
+                  id,
+                  text: `${endpointLabel(twice)} came twice in a row, so it is in the route once.`,
+                }
+              : null;
+          setA(key, kept, true);
           renderInspector();
         };
         const indexOfChip = (el: HTMLElement): number =>
@@ -5388,19 +5543,43 @@ function setPlayFlip(playing: boolean): void {
   if (!b) return;
   b.innerHTML = playFlipLabel(playing);
   b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  const stop = pagesLead.querySelector<HTMLButtonElement>('#stopFlip');
+  if (!stop) return;
+  // Stop goes away once used: its place in the tab order passes to Play.
+  if (playedFrom === null && document.activeElement === stop) b.focus();
+  stop.hidden = playedFrom === null;
 }
 
 /* Flipbook playback: step through pages on their durations (loop). The same
- * timing model drives the MCP export_flipbook artifact (pages/playback). */
-function stopPlayback(): void {
+ * timing model drives the MCP export_flipbook artifact (pages/playback).
+ * Pausing stays on the page shown, to play on from there; Stop goes back to
+ * the page it was started on; working on a page ends it where it is. */
+/** The page playback was started on, until it ends; null when it is not on. */
+let playedFrom: number | null = null;
+function pausePlayback(): void {
   if (playTimer === null) return;
   clearTimeout(playTimer);
   playTimer = null;
   setPlayFlip(false);
 }
+function stopPlayback(): void {
+  if (playedFrom === null) return;
+  playedFrom = null;
+  if (playTimer === null) setPlayFlip(false);
+  else pausePlayback();
+}
+/** Stop, on the page it was started from. */
+function endPlayback(): void {
+  const from = playedFrom;
+  stopPlayback();
+  if (from !== null) selectPage(Math.min(from, doc.pages.length - 1));
+}
 function startPlayback(): void {
   if (doc.pages.length < 2) return;
-  stopPlayback();
+  pausePlayback();
+  playedFrom ??= current;
+  // Every page is shown whole, its caption too; so is the one it starts on.
+  editor.resetView();
   const advance = (): void => {
     const next = (current + 1) % doc.pages.length;
     selectPage(next);
@@ -5504,7 +5683,8 @@ function renderFilmstrip(): void {
   const playing = playTimer !== null;
   pagesLead.innerHTML =
     doc.pages.length > 1
-      ? `<button type="button" class="btn btn-ghost" id="playFlip" title="Play the pages on the canvas (each page holds for its duration)" aria-label="${playing ? 'Pause' : 'Play'}">${playFlipLabel(playing)}</button>`
+      ? `<button type="button" class="btn btn-ghost" id="playFlip" title="Play the pages on the canvas (each page holds for its duration)" aria-label="${playing ? 'Pause' : 'Play'}">${playFlipLabel(playing)}</button>` +
+        `<button type="button" class="btn btn-ghost" id="stopFlip" title="Stop playing and go back to the page it started on" aria-label="Stop"${playedFrom === null ? ' hidden' : ''}>${icon('stop')}<span class="pages-label">Stop</span></button>`
       : '';
   // Each chip is a button that goes to its page (Enter or a click; F2 or a
   // double-click renames it), with its delete button beside it, not in it.
@@ -5571,6 +5751,9 @@ function renderFilmstrip(): void {
   pagesLead
     .querySelector('#playFlip')
     ?.addEventListener('click', () => commands.run('page.playPause'));
+  pagesLead
+    .querySelector('#stopFlip')
+    ?.addEventListener('click', () => commands.run('page.stop'));
   pagesTail
     .querySelector('#addPage')
     ?.addEventListener('click', () => commands.run('page.add'));
@@ -5586,9 +5769,9 @@ function renderFilmstrip(): void {
   scrollActiveFrameIntoView();
 }
 
-/** Start the flipbook player, or stop it. */
+/** Start the flipbook player (again), or pause it. */
 function togglePlayback(): void {
-  if (playTimer !== null) stopPlayback();
+  if (playTimer !== null) pausePlayback();
   else startPlayback();
 }
 
@@ -7317,6 +7500,7 @@ bind('page.playPause', {
   run: togglePlayback,
   checked: () => playTimer !== null,
 });
+bind('page.stop', { run: endPlayback, enabled: () => playedFrom !== null });
 bind('page.emphasis.clear', {
   run: () => {
     editor.clearEmphasis();

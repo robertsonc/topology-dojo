@@ -83,6 +83,19 @@ describe('cascadeEndpointRemoval', () => {
     expect(p.links.map((l) => l.id)).toEqual(['ab', 'bc']);
   });
 
+  it('leaves one stop where a removal puts a waypoint next to itself', () => {
+    const p = page();
+    p.flowPaths = [
+      { id: 'there-and-back', waypoints: ['a', 'b', 'a', 'c'] },
+      { id: 'only-back', waypoints: ['a', 'b', 'a'] },
+    ];
+    cascadeEndpointRemoval(p, new Set(['b']));
+    // What is left of the second is one stop, which is no path.
+    expect(p.flowPaths).toEqual([
+      { id: 'there-and-back', waypoints: ['a', 'c'] },
+    ]);
+  });
+
   it('leaves untouched flow paths alone (no drop without a removed waypoint)', () => {
     const p = page();
     p.flowPaths[1]!.waypoints = ['x', 'y']; // already dangling, but untouched

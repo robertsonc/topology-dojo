@@ -22,6 +22,23 @@ describe('persist', () => {
     expect(back!.pages[0]!.name).toBe(doc.pages[0]!.name);
   });
 
+  it('drops references that are empty, and keeps the rest', () => {
+    const doc = sampleDocument();
+    const page = doc.pages[0]!;
+    const node = page.nodes[0]!;
+    node.layer = '';
+    page.zones = [{ id: 'z', nodes: [node.id], parentZone: '', layer: 'ov' }];
+    page.policyMarkers = [
+      { id: 'm', nodeId: node.id, type: 'inspect', flowPathId: '' },
+    ];
+    const back = parseDoc(serializeDoc(doc))!.pages[0]!;
+    expect(back.nodes[0]).not.toHaveProperty('layer');
+    expect(back.zones).toEqual([{ id: 'z', nodes: [node.id], layer: 'ov' }]);
+    expect(back.policyMarkers).toEqual([
+      { id: 'm', nodeId: node.id, type: 'inspect' },
+    ]);
+  });
+
   it('rejects non-document input', () => {
     expect(parseDoc('not json')).toBeNull();
     expect(parseDoc('{}')).toBeNull();

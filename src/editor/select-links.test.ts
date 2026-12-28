@@ -88,17 +88,18 @@ describe('Select all', () => {
     expect(links(h)).not.toContain('ab');
   });
 
-  it('on a page whose links are the only thing drawn, the first is primary', () => {
+  it('takes no link whose nodes are on a hidden layer: it is not drawn', () => {
     const page = scene();
-    for (const n of page.nodes) n.layer = 'u';
-    page.anchors = [];
-    page.links.pop();
+    for (const n of page.nodes) if (n.id !== 'a' && n.id !== 'b') n.layer = 'u';
     const h = harness(page);
     h.editor.setRenderOpts(() => ({
       layers: [{ id: 'u', defaultVisible: false }],
     }));
     h.editor.selectAll();
-    expect(h.editor.getSelectedLink()?.id).toBe('ab');
+    expect(nodes(h)).toEqual(['a', 'b']);
+    expect(links(h)).toEqual(['ab']);
+    // The anchor only that hidden link ends on goes with it.
+    expect(anchorCount(h)).toBe(0);
   });
 });
 

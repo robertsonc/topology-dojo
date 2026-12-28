@@ -317,6 +317,9 @@ export interface FlowPathConfig {
   opacity?: number;
   /** Per-hop annotations (one per segment arrival, machine-authored). */
   hops?: FlowHop[];
+  /** Legs that rode a link until a delete took it, or a node between them,
+   * away. Written by deletes, for validation (see pages/flow-gaps). */
+  gaps?: [from: string, to: string][];
   /** Id of a declared document layer (see api/layers); absent = base layer. */
   layer?: string;
   /** External identity in a source system (see api/source); enables upsert. */
@@ -329,7 +332,7 @@ export interface FlowPathConfig {
  */
 export type { PolicyMarkerType } from '../api/markers.js';
 import { withMarkerIcon, type PolicyMarkerType } from '../api/markers.js';
-import { layerView, type LayerDef } from '../api/layers.js';
+import { layerPage, type LayerDef } from '../api/layers.js';
 import { resolveLinkStyle, type LinkStyleDef } from '../api/link-styles.js';
 import { withInterfaceLabels } from '../api/hardware.js';
 import {
@@ -694,15 +697,11 @@ export function renderPageSVG(
   // The layer view: hidden layers dropped, the rest stacked bottom → top
   // (insertion order is the engine's paint order within each collection).
   const layers = opts.layers ?? [];
-  const nodes = layerView(page.nodes, layers, opts.visibleLayers);
-  const links = layerView(page.links, layers, opts.visibleLayers);
-  const zones = layerView(page.zones ?? [], layers, opts.visibleLayers);
-  const flows = layerView(page.flowPaths ?? [], layers, opts.visibleLayers);
-  const markers = layerView(
-    page.policyMarkers ?? [],
-    layers,
-    opts.visibleLayers,
-  );
+  const shown = layerPage(page, layers, opts.visibleLayers);
+  const { nodes, links } = shown;
+  const zones = shown.zones ?? [];
+  const flows = shown.flowPaths ?? [];
+  const markers = shown.policyMarkers ?? [];
 
   // Per-layer opacity (B.3): fade every element on a dimmed layer by folding the
   // layer's opacity into each member's own opacity (1 = no change).

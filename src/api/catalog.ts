@@ -407,7 +407,7 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
     { key: 'cornerRadius', label: 'Corner radius', kind: 'number' },
   ],
   callout: [
-    { key: 'target', label: 'Points at (element id)', kind: 'ref' },
+    { key: 'target', label: 'Points at', kind: 'ref' },
     { key: 'width', label: 'Note width (wraps text)', kind: 'number' },
     {
       key: 'body',

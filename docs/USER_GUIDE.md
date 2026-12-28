@@ -618,8 +618,10 @@ link and edit the interface (and optic) under **Wiring** in the Selection tab.
 
 ### Anchors
 
-An anchor is a free-floating endpoint for a link when the route should end or
-bend somewhere other than a node.
+An anchor is a fixed spot a link can end on where there is no device: a wall
+jack, a provider handoff, the edge of the page. A flow path can pass through
+one too. (To bend a link, drag its line instead: see
+[Edit waypoints and labels](#edit-waypoints-and-labels).)
 
 1. Choose **anchor** or press **A**.
 2. Click the page to place the anchor.
@@ -627,6 +629,9 @@ bend somewhere other than a node.
 4. Return to **select** to move it, or select it and edit its **Position** in
    the properties panel (which also shows how many links end on it, and a
    **Delete** button).
+
+Lists show anchors by number ("Anchor 1"). An anchor nothing ends on is
+listed in Problems: draw a link to it, or delete it.
 
 Deleting an anchor also cleans up dependent references according to the
 document's cascade rules.
@@ -1102,6 +1107,12 @@ The membership editor uses chips. Zone membership is node-only:
 - the arrows on a chip (**Move earlier** and **Move later**) reorder it;
 - the x on a chip (**Remove**) removes it.
 
+A chip or a list entry reads as the element's label. Elements that share a
+label are told apart: nodes by their second line or a number ("Router #2"),
+links by their ends, ports or type. The same names appear wherever the panel
+asks for an element: a marker's **On node** and **Flow path**, a zone's
+**Parent zone**, a link's ends and the emphasis list.
+
 Anchors are valid link endpoints and flow-path waypoints, but not zone members.
 If an anchor appears in the generic picker, do not select it; validation treats
 that membership as invalid.
@@ -1118,7 +1129,14 @@ route. Select nodes in route order before choosing **flow** under
 Flow paths support label, color, animation style, dashed/pulse/particle
 presentation, speed, direction, width, opacity, layer, source, and optional hop
 metadata. Use a chip's **Move earlier** and **Move later** arrows to correct
-the order.
+the order. A flow stops at a place once at a time: the stop it ends on cannot
+be added again, and a change that would put a stop next to itself keeps one.
+
+Deleting a node takes it out of the flows through it, and a flow left with
+fewer than two stops is deleted. Where that, or deleting a link, leaves two
+stops with nothing to join them, the flow is drawn straight across the gap and
+Problems says which two they are; click the problem to open the flow's editor.
+Two stops that never had a link between them are not a problem.
 
 The label sits on the longest drawn segment of the route, just off the wire,
 in a glass pill that word-wraps at about 26 characters (set **Label width**
@@ -1167,6 +1185,10 @@ While nothing is selected:
    (a node's or link's **Data** section, an annotation's own editor).
 
 Layer visibility and opacity are document settings and affect rendering.
+Hiding a layer takes everything on it off the canvas, together with the links
+to its nodes and the legs of flows through them. Nothing hidden can be clicked
+or stays selected. When Find or a problem leads to something hidden, a line
+over the canvas names the layer and offers **Show layer**.
 
 ### Legend
 
@@ -1277,8 +1299,11 @@ The top bar's **Tidy** button runs tidy; the menu beside it, and
 - **Arrange → Auto-arrange**: rebuild the current page using **hierarchical**,
   **grid**, **circular**, or **force-directed** layout. (The **tiered** wiring-sheet
   layout is available through MCP `layout_topology` only.) On a page with
-  zones, each zone's members stay together: the algorithm arranges the nodes
-  inside each zone, and the zones are then packed side by side.
+  zones, each zone is arranged and moved as one block, nested zones inside
+  their parent, so zones do not overlap or enclose nodes that are not theirs.
+  Members of a zone with a **Map backdrop** keep their places on the map, and
+  zones that share a node are laid out around it. If the zones do not fit, the
+  page grows.
 - Locked nodes are never moved by tidy, balance or arrange. Balance lines a
   row or column up on its locked member, and skips re-centring the page.
 - **Fit page to content**: resize the page around its current content, including
@@ -1317,14 +1342,20 @@ The pages bar under the canvas shows the current page number and total.
 
 ### Playback
 
-When a document has multiple pages, choose **Play** in the pages bar (it
-reads **Pause** while playing). Playback loops through the pages. For each
-page, set:
+When a document has multiple pages, choose **Play** in the pages bar. It
+fits the view to each page, the caption included, and loops through the pages
+until you end it:
+
+- **Pause** (the same button) stays on the page shown; **Play** goes on from
+  there.
+- **Stop** goes back to the page playback was started on.
+
+For each page, set:
 
 - **Hold (ms)** — how long the page remains visible;
 - **Transition** — **cut** or **fade**.
 
-Manual page selection stops playback. During playback, a fade uses a short
+Selecting a page yourself also ends playback, on that page. During playback, a fade uses a short
 visual transition; page hold duration controls when the next page starts.
 
 ### Present mode
@@ -1349,7 +1380,8 @@ With nothing selected, open the Page tab's **Story** section:
   of the page and travels with supported exports.
 - **Emphasis** reads "N of M": how many of the page's elements are
   spotlighted. **Choose…** opens a filtered checklist of the page's nodes and
-  links; tick the ones to spotlight while other elements dim.
+  links; tick the ones to spotlight while other elements dim. The row under
+  the pointer is ringed on the canvas.
 - **Clear** restores equal prominence.
 
 You can also select elements, right-click, and choose

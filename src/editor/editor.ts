@@ -52,12 +52,14 @@ import {
 import { stampableLinks } from './stencil.js';
 import type { Page } from '../pages/model.js';
 import { cascadeEndpointRemoval, pruneEmphasis } from '../pages/cascade.js';
+import { recordLinkRemoval } from '../pages/flow-gaps.js';
 import type {
   ElementKind,
   FieldPatch,
   WorkspaceOperation,
 } from '../workspace/model.js';
-import { layerView, type LayerDef } from '../api/layers.js';
+import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
+import { captionBounds } from '../render/caption.js';
 import {
   WHEEL_BURST_MS,
   fromTrackpad,
@@ -677,7 +679,16 @@ export class Editor {
 
   /** Arrange the current page with a layout algorithm (grid/hierarchical/…). */
   layout(opts: AutoLayoutOptions): void {
-    if (!this.attempt(() => layoutPage(this.page, opts) > 0)) return;
+    const size = this.page.viewBox;
+    const changed = this.attempt(() => {
+      const moved = layoutPage(this.page, opts) > 0;
+      const grew = this.page.viewBox !== size;
+      if (grew) this.markResized();
+      return moved || grew;
+    });
+    if (!changed) return;
+    // A page that grew has parts the view may not show: frame it afresh.
+    if (this.page.viewBox !== size) this.resetView();
     this.renderArt();
     this.renderOverlay();
     this.onChange();
@@ -810,7 +821,17 @@ export class Editor {
   private computeFitView(): { x: number; y: number; w: number; h: number } {
     const b = this.contentBounds();
     if (!b) return parseViewBox(this.page.viewBox);
-    return this.frameView(b);
+    // The caption stands at the foot of the page, wherever the drawing is.
+    const c = captionBounds(this.page);
+    if (!c) return this.frameView(b);
+    const x = Math.min(b.x, c.x);
+    const y = Math.min(b.y, c.y);
+    return this.frameView({
+      x,
+      y,
+      w: Math.max(b.x + b.w, c.x + c.w) - x,
+      h: Math.max(b.y + b.h, c.y + c.h) - y,
+    });
   }
 
   /**
@@ -948,22 +969,12 @@ export class Editor {
 
   /** Select a single node and center the view on it (Find / jump-to-element). */
   focusNode(id: string): void {
-    const n = this.page.nodes.find((m) => m.id === id);
-    if (!n) return;
-    this.setSelection({ nodes: [id] });
-    this.panTo(n.x, n.y);
-    this.renderOverlay();
+    this.selectElement('node', id, { center: true });
   }
 
   /** Select a single link and center the view on its midpoint (click-to-locate). */
   focusLink(id: string): void {
-    const link = this.page.links.find((l) => l.id === id);
-    if (!link) return;
-    const a = resolvePos(this.page, link.from);
-    const b = resolvePos(this.page, link.to);
-    this.setSelection({ links: [id] });
-    if (a && b) this.panTo((a.x + b.x) / 2, (a.y + b.y) / 2);
-    this.renderOverlay();
+    this.selectElement('link', id, { center: true });
   }
 
   /**
@@ -978,6 +989,7 @@ export class Editor {
     id: string,
     opts: { center?: boolean } = {},
   ): boolean {
+    const hidden = this.hiddenLayerOf(id);
     let middle: { x: number; y: number } | null = null;
     if (kind === 'node' || kind === 'anchor') {
       const el = (kind === 'node' ? this.page.nodes : this.page.anchors).find(
@@ -1000,9 +1012,38 @@ export class Editor {
       const b = zoneBounds(this.page, zone);
       if (b) middle = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     }
+    if (hidden) {
+      this.setSelection(null);
+      this.onHiddenTarget(id, hidden);
+    }
     if (opts.center && middle) this.panTo(middle.x, middle.y);
     this.renderOverlay();
     return true;
+  }
+
+  /**
+   * Called when something asked to select an element that is not drawn, with
+   * the layer that hides it. The host says so and offers to show the layer.
+   */
+  onHiddenTarget: (id: string, layer: string) => void = () => {};
+
+  /** The hidden layer an element of this page is on, or null when it shows. */
+  private hiddenLayerOf(id: string): string | null {
+    if (this.shown(id)) return null;
+    const { nodes, links, zones } = this.page;
+    const el = (id: string): (Layered & { id: string }) | undefined =>
+      nodes.find((n) => n.id === id) ??
+      links.find((l) => l.id === id) ??
+      zones.find((z) => z.id === id);
+    // A link also goes when the layer of a node at one of its ends does.
+    const link = links.find((l) => l.id === id);
+    const drawn = new Set(this.hitPage().nodes.map((n) => n.id));
+    const end = link
+      ? [link.from, link.to].find(
+          (e) => nodes.some((n) => n.id === e) && !drawn.has(e),
+        )
+      : undefined;
+    return el(end ?? id)?.layer ?? null;
   }
 
   /**
@@ -1163,8 +1204,27 @@ export class Editor {
   }
   /** Re-paint art + overlay (e.g. after a layer's visibility/opacity changed). */
   rerender(): void {
+    this.dropHidden();
     this.renderArt();
     this.renderOverlay();
+  }
+
+  /**
+   * Let go of what is not drawn (its layer was hidden, or it was moved to a
+   * hidden one): a selection nobody can see still had its handles and its
+   * bar on the canvas, and Delete would have reached it.
+   */
+  private dropHidden(): void {
+    this.pruneSelection();
+    if (this.hoverNode && !this.shown(this.hoverNode)) this.hoverNode = null;
+  }
+
+  /** Whether a node, link or zone of this page is drawn: its layer shows. */
+  private shown(id: string): boolean {
+    const page = this.hitPage();
+    return [page.nodes, page.links, page.zones].some((all) =>
+      all.some((e) => e.id === id),
+    );
   }
 
   private renderArt(): void {
@@ -1467,7 +1527,7 @@ export class Editor {
     holdMs = 6000,
   ): void {
     clearTimeout(this.spotlightTimer);
-    this.spotlit = targets;
+    this.spotlit = targets.filter((t) => this.shown(t.id));
     const boxes = targets
       .map((t) => this.spotlightBox(t))
       .filter((b): b is BoundsRect => b !== null);
@@ -1488,6 +1548,13 @@ export class Editor {
     this.renderOverlay();
     if (targets.length)
       this.spotlightTimer = setTimeout(() => this.clearSpotlight(), holdMs);
+  }
+
+  /** Ring elements where they are, without moving the view, until cleared. */
+  ring(targets: { kind: 'node' | 'link' | 'zone'; id: string }[]): void {
+    clearTimeout(this.spotlightTimer);
+    this.spotlit = targets.filter((t) => this.shown(t.id));
+    this.renderOverlay();
   }
 
   /** Remove the problem rings (no-op when there are none). */
@@ -1588,7 +1655,7 @@ export class Editor {
     const box = zone ? zoneBounds(this.page, zone) : null;
     const edge = box ? zoneEdgeAt(box, p, this.handleSize()) : null;
     if (!edge || this.nodeAt(p) || this.linkAt(p)) return null;
-    return hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad())
+    return hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad())
       ? null
       : edge;
   }
@@ -1739,12 +1806,17 @@ export class Editor {
     const layers = (opts.layers as LayerDef[] | undefined) ?? [];
     const visible = opts.visibleLayers as string[] | undefined;
     if (!layers.length && !visible) return this.page;
-    return {
-      ...this.page,
-      nodes: layerView(this.page.nodes, layers, visible),
-      links: layerView(this.page.links, layers, visible),
-      zones: layerView(this.page.zones ?? [], layers, visible),
-    };
+    const page = layerPage(this.page, layers, visible);
+    if (page.links.length === this.page.links.length) return page;
+    // An anchor has no layer: it goes with the links that end on it.
+    const ends = (all: readonly LinkConfig[]): Set<string> =>
+      new Set(all.flatMap((l) => [l.from, l.to]));
+    const used = ends(this.page.links);
+    const seen = ends(page.links);
+    page.anchors = page.anchors.filter(
+      (a) => seen.has(a.id) || !used.has(a.id),
+    );
+    return page;
   }
 
   /** The node under `p`: its glyph first, then its caption (label). */
@@ -1970,7 +2042,8 @@ export class Editor {
     const link = this.page.links.find((l) => l.id === ed.lid);
     if (!link) return null;
     const t =
-      this.nodeAt(p) ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+      this.nodeAt(p) ??
+      hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
     const other = ed.end === 'from' ? link.to : link.from;
     return t && t !== other ? t : null;
   }
@@ -2358,7 +2431,7 @@ export class Editor {
    */
   private anchorsSvg(): string {
     let out = '';
-    for (const a of this.page.anchors) {
+    for (const a of this.hitPage().anchors) {
       const sel = a.id === this.anchorSel || this.selAnchors.has(a.id);
       const c = sel ? ACCENT : MUTED;
       const r = 5;
@@ -2976,7 +3049,8 @@ export class Editor {
   linkAtClient(clientX: number, clientY: number): string | null {
     const p = clientToUser(this.overlay, clientX, clientY);
     if (this.nodeAt(p)) return null;
-    if (hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad())) return null;
+    if (hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad()))
+      return null;
     return this.linkAt(p);
   }
 
@@ -3105,10 +3179,11 @@ export class Editor {
     }));
     const beforeFlows = this.page.flowPaths.map((f) => ({
       id: f.id,
-      snap: structuredClone({ waypoints: f.waypoints, hops: f.hops }) as Record<
-        string,
-        unknown
-      >,
+      snap: structuredClone({
+        waypoints: f.waypoints,
+        hops: f.hops,
+        gaps: f.gaps,
+      }) as Record<string, unknown>,
     }));
     const beforeMarkers = this.page.policyMarkers.map((m) => ({
       id: m.id,
@@ -3126,8 +3201,11 @@ export class Editor {
     // (and their links) stay on the canvas.
     if (doomed.zone !== null)
       this.page.zones = this.page.zones.filter((z) => z.id !== doomed.zone);
-    if (doomed.links.size > 0)
+    if (doomed.links.size > 0) {
+      const lost = this.page.links.filter((l) => doomed.links.has(l.id));
       this.page.links = this.page.links.filter((l) => !doomed.links.has(l.id));
+      recordLinkRemoval(this.page, lost);
+    }
     if (doomed.anchors.size > 0)
       this.page.anchors = this.page.anchors.filter(
         (a) => !doomed.anchors.has(a.id),
@@ -3203,7 +3281,7 @@ export class Editor {
         this.patchFromChange(
           was.snap,
           f as unknown as Record<string, unknown>,
-          ['waypoints', 'hops'],
+          ['waypoints', 'hops', 'gaps'],
         );
       if (fp) this.emitPatch('flowPaths', f.id, fp);
     }
@@ -3382,7 +3460,7 @@ export class Editor {
       this.renderOverlay();
       return { kind: 'node', id: node };
     }
-    const anchor = hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+    const anchor = hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
     if (anchor) {
       if (!this.selAnchors.has(anchor))
         this.setSelection({ anchors: [anchor] });
@@ -3972,19 +4050,12 @@ export class Editor {
 
   /** Select a zone by id (e.g. from the annotations list) and show its editor. */
   selectZone(id: string): boolean {
-    if (!this.page.zones.some((z) => z.id === id)) return false;
-    this.setSelection({ zone: id });
-    this.renderOverlay();
-    return true;
+    return this.selectElement('zone', id);
   }
 
   /** Select a zone and pan it into view (used by the problems panel). */
   focusZone(id: string): void {
-    const zone = this.page.zones.find((z) => z.id === id);
-    if (!zone || !this.selectZone(id)) return;
-    const b = zoneBounds(this.page, zone);
-    if (b) this.panTo(b.x + b.w / 2, b.y + b.h / 2);
-    this.renderOverlay();
+    this.selectElement('zone', id, { center: true });
   }
 
   /**
@@ -4185,6 +4256,7 @@ export class Editor {
     // Discrete edits render now; continuous edits (typing) coalesce per frame.
     if (commit) this.renderArt();
     else this.scheduleArt();
+    if ('layer' in patch) this.dropHidden();
     this.renderOverlay();
     this.onChange();
   }
@@ -4288,6 +4360,7 @@ export class Editor {
     }
     if (commit) this.renderArt();
     else this.scheduleArt();
+    if ('layer' in patch) this.dropHidden();
     this.renderOverlay();
     this.onChange();
   }
@@ -4401,6 +4474,7 @@ export class Editor {
       el as unknown as Record<string, unknown>,
       patch,
     );
+    if ('layer' in patch) this.dropHidden();
     this.afterAnnotationChange(commit);
   }
 
@@ -4613,19 +4687,21 @@ export class Editor {
   }
 
   /**
-   * Drop from the selection whatever no longer exists on the page (deleted,
-   * undone, or removed behind the editor's back). The rest stays selected.
+   * Drop from the selection whatever is no longer on the page to see (deleted,
+   * undone, removed behind the editor's back, or on a hidden layer). The rest
+   * stays selected.
    */
   private pruneSelection(): void {
+    const page = this.hitPage();
     const present = (all: readonly { id: string }[]): Set<string> =>
       new Set(all.map((e) => e.id));
     if (this.zoneSel !== null) {
-      if (!this.page.zones.some((z) => z.id === this.zoneSel))
+      if (!page.zones.some((z) => z.id === this.zoneSel))
         this.setSelection(null);
     } else {
-      const nodes = present(this.page.nodes);
-      const anchors = present(this.page.anchors);
-      const links = present(this.page.links);
+      const nodes = present(page.nodes);
+      const anchors = present(page.anchors);
+      const links = present(page.links);
       this.setSelection({
         nodes: [...this.sel].filter((id) => nodes.has(id)),
         anchors: [...this.selAnchors].filter((id) => anchors.has(id)),
@@ -4827,7 +4903,8 @@ export class Editor {
       return;
     const p = clientToUser(this.overlay, at.x, at.y);
     const to =
-      this.nodeAt(p) ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+      this.nodeAt(p) ??
+      hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
     if (!to || to === from) return;
     this.linkStart = null;
     this.linkCursor = null;
@@ -4997,9 +5074,10 @@ export class Editor {
   /** Static elements (nodes + anchors) the drag can align/space against. */
   private snapTargets(drag: DragState): { x: number; y: number }[] {
     const out: { x: number; y: number }[] = [];
-    for (const n of this.page.nodes)
+    const page = this.hitPage();
+    for (const n of page.nodes)
       if (!drag.base.has(n.id)) out.push({ x: n.x, y: n.y });
-    for (const a of this.page.anchors)
+    for (const a of page.anchors)
       if (!drag.base.has(a.id)) out.push({ x: a.x, y: a.y });
     return out;
   }
@@ -5965,7 +6043,7 @@ export class Editor {
     // precisely to be link endpoints).
     if (this.tool === 'link') {
       const endpoint =
-        hit ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+        hit ?? hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
       if (endpoint) {
         if (this.linkStart === null) {
           this.linkStart = endpoint;
@@ -6002,7 +6080,12 @@ export class Editor {
       if (this.sel.has(hit)) this.beginGroupDrag(hit, p);
     } else {
       // No node — try an anchor, then a link, else start a marquee.
-      const anchorHit = hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+      const anchorHit = hitTestAnchor(
+        this.hitPage(),
+        p.x,
+        p.y,
+        this.anchorHitPad(),
+      );
       if (anchorHit) {
         if (additive) {
           const anchors = new Set(this.selAnchors);
@@ -6619,7 +6702,7 @@ export class Editor {
         const pp = clientToUser(this.overlay, at.x, at.y);
         const target =
           this.nodeAt(pp) ??
-          hitTestAnchor(this.page, pp.x, pp.y, this.anchorHitPad());
+          hitTestAnchor(this.hitPage(), pp.x, pp.y, this.anchorHitPad());
         if (target && target !== dl.from) this.createLink(dl.from, target);
         else if (!target && this.onConnectEmpty) {
           this.onConnectEmpty({
@@ -6687,7 +6770,7 @@ export class Editor {
           xb = Math.max(x0, x1),
           ya = Math.min(y0, y1),
           yb = Math.max(y0, y1);
-        for (const a of this.page.anchors)
+        for (const a of this.hitPage().anchors)
           if (a.x >= xa && a.x <= xb && a.y >= ya && a.y <= yb)
             anchors.add(a.id);
         this.setSelection({ nodes, anchors, links: this.selBlockLinks });

@@ -1,0 +1,667 @@
+/**
+ * Auto-arrange for a page with zones: every zone is one block, sized by the
+ * box it is really drawn with (`zoneBox`: labels, port pills, the padding of
+ * each side), and blocks are placed clear of each other. So a zone never ends
+ * up over another one or around a node that is not its own, and what is drawn
+ * inside it (a map) stays under its own members.
+ *
+ * - The members of a zone are arranged by the chosen algorithm; zones inside
+ *   it are blocks within it, at any depth.
+ * - A zone with a map backdrop keeps its members where they stand on the map:
+ *   only the zone as a whole moves.
+ * - Zones that share nodes stand side by side, or on the four sides of what
+ *   they share, so each still holds only its own.
+ * - A zone with a locked member stays with that member; the rest go round it.
+ *
+ * Where it does not all fit, the page has to grow (`layoutPage` does that):
+ * squeezing the nodes back in is what used to push them across zone borders.
+ */
+import type { Page } from '../pages/model.js';
+import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
+import type { BoundsRect } from './geometry.js';
+import { nodeFootprint } from './layout.js';
+import { isLocked } from './tidy.js';
+import {
+  ZONE_MEMBER_PAD_X,
+  ZONE_MEMBER_PAD_Y,
+  zoneBox,
+  zoneMemberIds,
+  zonePadding,
+} from '../render/zone-box.js';
+import { pageHasPills, pillBands } from '../render/port-pills.js';
+
+/** Something a layout moves: a node, or an anchor that belongs to a zone. */
+type Item = { id: string; x: number; y: number };
+
+interface Block {
+  items: Item[];
+  /** Where each item sits, relative to the block's origin. */
+  local: { x: number; y: number }[];
+  /** What the block takes up on each side of its origin. */
+  l: number;
+  r: number;
+  t: number;
+  b: number;
+  /** The space its items take up where they are now. */
+  measure: () => BoundsRect;
+}
+
+export interface ZoneLayoutOptions {
+  /** Space between blocks. */
+  gap: number;
+  /** Rank the blocks by the links between them, as `hierarchical` does. */
+  ranked: boolean;
+  direction: 'TB' | 'LR';
+  /** Arrange these nodes among themselves; where they end up is not used. */
+  arrange: (nodes: NodeConfig[]) => void;
+  /** Push overlapping nodes apart without rearranging them. */
+  separate: (nodes: NodeConfig[]) => void;
+}
+
+const union = (rects: readonly (BoundsRect | null)[]): BoundsRect => {
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  for (const r of rects) {
+    if (!r) continue;
+    x0 = Math.min(x0, r.x);
+    y0 = Math.min(y0, r.y);
+    x1 = Math.max(x1, r.x + r.w);
+    y1 = Math.max(y1, r.y + r.h);
+  }
+  return x0 > x1
+    ? { x: 0, y: 0, w: 0, h: 0 }
+    : { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+};
+
+/**
+ * Arrange a page's nodes around its zones (mutates positions). Returns the
+ * ids of the anchors it moved with their zone.
+ */
+export function layoutZones(
+  page: Page,
+  frame: BoundsRect,
+  opts: ZoneLayoutOptions,
+): Set<string> {
+  const { gap } = opts;
+  const zones = page.zones;
+  const zoneById = new Map(zones.map((z) => [z.id, z]));
+  const nodeById = new Map(page.nodes.map((n) => [n.id, n]));
+  const itemById = new Map<string, Item>([
+    ...page.anchors.map((a): [string, Item] => [a.id, a]),
+    ...page.nodes.map((n): [string, Item] => [n.id, n]),
+  ]);
+  const start = new Map(
+    [...itemById].map(([id, i]) => [id, { x: i.x, y: i.y }]),
+  );
+  const pills = pageHasPills(page);
+
+  /** A zone's parent, unless that is missing or the chain is a loop. */
+  const parentOf = (z: ZoneConfig): string | undefined => {
+    if (!z.parentZone || !zoneById.has(z.parentZone)) return undefined;
+    const seen = new Set<string>();
+    let at: string | undefined = z.parentZone;
+    while (at && !seen.has(at)) {
+      if (at === z.id) return undefined;
+      seen.add(at);
+      at = zoneById.get(at)?.parentZone;
+    }
+    return z.parentZone;
+  };
+  const childrenOf = new Map<string | undefined, ZoneConfig[]>();
+  for (const z of zones) {
+    const p = parentOf(z);
+    childrenOf.set(p, [...(childrenOf.get(p) ?? []), z]);
+  }
+  const membersOf = new Map(
+    zones.map((z) => [
+      z.id,
+      new Set(zoneMemberIds(page, z.id).filter((id) => itemById.has(id))),
+    ]),
+  );
+
+  const nodesIn = (items: readonly Item[]): NodeConfig[] =>
+    items.flatMap((i) => nodeById.get(i.id) ?? []);
+
+  /** Anchors keep their distance to the node of `items` they stood nearest. */
+  const carryAnchors = (items: readonly Item[]): void => {
+    const nodes = nodesIn(items);
+    if (!nodes.length) return;
+    for (const a of items) {
+      if (nodeById.has(a.id)) continue;
+      const from = start.get(a.id)!;
+      let near = nodes[0]!;
+      let best = Infinity;
+      for (const n of nodes) {
+        const s = start.get(n.id)!;
+        const d = (s.x - from.x) ** 2 + (s.y - from.y) ** 2;
+        if (d < best) {
+          best = d;
+          near = n;
+        }
+      }
+      const s = start.get(near.id)!;
+      a.x = near.x + from.x - s.x;
+      a.y = near.y + from.y - s.y;
+    }
+  };
+
+  /** What nodes and anchors take up on their own, without a zone's box. */
+  const itemsBox = (items: readonly Item[]): BoundsRect => {
+    const bands = pills ? pillBands(page) : null;
+    return union(
+      items.map((i) => {
+        const n = nodeById.get(i.id);
+        if (!n) return { x: i.x, y: i.y, w: 0, h: 0 };
+        const f = nodeFootprint(n);
+        const p = bands?.get(n.id);
+        return p
+          ? {
+              x: f.x - p.w,
+              y: f.y - p.n,
+              w: f.w + p.w + p.e,
+              h: f.h + p.n + p.s,
+            }
+          : f;
+      }),
+    );
+  };
+
+  /** A zone's box with the boxes of the zones inside it. */
+  const treeBox = (z: ZoneConfig): BoundsRect =>
+    union([
+      membersOf.get(z.id)!.size ? zoneBox(page, z) : null,
+      ...(childrenOf.get(z.id) ?? [])
+        .filter((c) => membersOf.get(c.id)!.size)
+        .map(treeBox),
+    ]);
+
+  /** Make a block of items as they stand now, its origin at `at` (default:
+   * the middle of what it takes up). */
+  const block = (
+    items: Item[],
+    measure: () => BoundsRect,
+    at?: { x: number; y: number },
+  ): Block => {
+    const m = measure();
+    const o = at ?? { x: m.x + m.w / 2, y: m.y + m.h / 2 };
+    return {
+      items,
+      local: items.map((i) => ({ x: i.x - o.x, y: i.y - o.y })),
+      l: o.x - m.x,
+      r: m.x + m.w - o.x,
+      t: o.y - m.y,
+      b: m.y + m.h - o.y,
+      measure,
+    };
+  };
+
+  /** Nodes (and anchors with them) arranged as one block. `inZones`: with
+   * the room every member of a zone has in the zone's box at the least. */
+  const cluster = (items: Item[], inZones = false): Block => {
+    const nodes = nodesIn(items);
+    if (nodes.length > 1) opts.arrange(nodes);
+    carryAnchors(items);
+    return block(items, () =>
+      union([
+        itemsBox(items),
+        ...(inZones ? items : []).map((i) => ({
+          x: i.x - ZONE_MEMBER_PAD_X,
+          y: i.y - ZONE_MEMBER_PAD_Y,
+          w: ZONE_MEMBER_PAD_X * 2,
+          h: ZONE_MEMBER_PAD_Y * 2,
+        })),
+      ]),
+    );
+  };
+
+  /** Loose items at one level: each its own block when blocks are ranked. */
+  const looseBlocks = (items: Item[]): Block[] => {
+    if (!items.length) return [];
+    if (!opts.ranked) return [cluster(items)];
+    const nodes = nodesIn(items);
+    if (!nodes.length) return [cluster(items)];
+    const anchors = items.filter((i) => !nodeById.has(i.id));
+    const own = new Map<Item, Item[]>(nodes.map((n) => [n, [n]]));
+    for (const a of anchors) {
+      const from = start.get(a.id)!;
+      const near = nodes.reduce((p, n) => {
+        const d = (m: NodeConfig): number => {
+          const s = start.get(m.id)!;
+          return (s.x - from.x) ** 2 + (s.y - from.y) ** 2;
+        };
+        return d(n) < d(p) ? n : p;
+      });
+      own.get(near)!.push(a);
+    }
+    return nodes.map((n) => {
+      const mine = own.get(n)!;
+      carryAnchors(mine);
+      return block(mine, () => itemsBox(mine), n);
+    });
+  };
+
+  /** One zone with everything in it. */
+  const zoneBlock = (z: ZoneConfig): Block => {
+    const items = [...membersOf.get(z.id)!].map((id) => itemById.get(id)!);
+    const inner = (childrenOf.get(z.id) ?? []).filter(
+      (c) => membersOf.get(c.id)!.size,
+    );
+    if (z.backdrop) {
+      // Places on a map mean something: keep them, only clear overlaps.
+      opts.separate(nodesIn(items));
+      carryAnchors(items);
+    } else if (inner.length) {
+      const taken = new Set(inner.flatMap((c) => [...membersOf.get(c.id)!]));
+      const blocks = [
+        ...zoneBlocks(inner),
+        ...looseBlocks(items.filter((i) => !taken.has(i.id))),
+      ];
+      const area = blocks.reduce(
+        (sum, b) => sum + (b.l + b.r + gap) * (b.t + b.b + gap),
+        0,
+      );
+      const w = Math.sqrt(area * (frame.w / frame.h));
+      place(page, blocks, { x: 0, y: 0, w, h: area / w }, [], opts);
+    } else {
+      const nodes = nodesIn(items);
+      if (nodes.length > 1) opts.arrange(nodes);
+      carryAnchors(items);
+    }
+    return block(items, () => treeBox(z));
+  };
+
+  /**
+   * Zones that share nodes: every set of nodes held by the same zones is one
+   * part, and the parts stand in a row in which each zone's are next to each
+   * other. Where three or four zones share a node no row does that (a firewall
+   * between inside, outside and DMZ), so they go to its four sides instead.
+   */
+  const sharedBlock = (group: ZoneConfig[]): Block => {
+    const all: ZoneConfig[] = [];
+    const add = (z: ZoneConfig): void => {
+      if (all.includes(z)) return;
+      all.push(z);
+      for (const c of childrenOf.get(z.id) ?? []) add(c);
+    };
+    group.forEach(add);
+    const parts = new Map<string, Part>();
+    for (const id of new Set(group.flatMap((z) => [...membersOf.get(z.id)!]))) {
+      const zones = all.filter((z) => membersOf.get(z.id)!.has(id));
+      const key = zones.map((z) => z.id).join('\n');
+      const part = parts.get(key) ?? { zones: new Set(zones), items: [] };
+      part.items.push(itemById.get(id)!);
+      parts.set(key, part);
+    }
+    const topsOf = (p: Part): number[] =>
+      group.flatMap((z, i) => (p.zones.has(z) ? [i] : []));
+    const middle = (p: Part): number => {
+      const tops = topsOf(p);
+      return tops.reduce((s, i) => s + i, 0) / tops.length;
+    };
+    const row = inOrder(
+      [...parts.values()].sort(
+        (a, b) => middle(a) - middle(b) || a.zones.size - b.zones.size,
+      ),
+    );
+    const blocks = new Map(row.map((p) => [p, cluster(p.items, true)]));
+    const items = row.flatMap((p) => p.items);
+    const done = (): Block => block(items, () => union(group.map(treeBox)));
+
+    /** Stand parts one after another from `from`, away from its start: clear
+     * of the padding of every zone that ends or begins in between. */
+    const line = (
+      from: Part,
+      rest: readonly Part[],
+      side: 'left' | 'right' | 'up' | 'down',
+      edge: number,
+    ): void => {
+      const across = side === 'left' || side === 'right';
+      let last = from;
+      let at = edge;
+      for (const p of rest) {
+        const b = blocks.get(p)!;
+        at += gap + paddingBetween(last, p, all, across);
+        const [near, far] = across ? [b.l, b.r] : [b.t, b.b];
+        const back = side === 'left' || side === 'up';
+        const c = back ? -(at + far) : at + near;
+        put(b, across ? c : 0, across ? 0 : c);
+        at += near + far;
+        last = p;
+      }
+    };
+
+    const hub = row.reduce((h, p) =>
+      topsOf(p).length > topsOf(h).length ? p : h,
+    );
+    if (!misplaced(row) || group.length > 4 || topsOf(hub).length < 3) {
+      const first = blocks.get(row[0]!)!;
+      put(first, 0, 0);
+      line(row[0]!, row.slice(1), 'right', first.r);
+      return done();
+    }
+    // One side of the hub for each zone, the largest ones left and right.
+    const arms = group
+      .map((z) =>
+        inOrder(
+          [hub, ...row.filter((p) => p !== hub && group[topsOf(p)[0]!] === z)],
+          1,
+        ).slice(1),
+      )
+      .sort(
+        (a, b) =>
+          b.reduce((s, p) => s + p.items.length, 0) -
+          a.reduce((s, p) => s + p.items.length, 0),
+      );
+    const [left = [], right = [], down = [], up = []] = arms;
+    // Every zone's box goes round the hub, so what stands beside it has to be
+    // clear of the widest thing above or below, and the other way round.
+    const reach = (ps: readonly Part[], side: 'l' | 'r' | 't' | 'b'): number =>
+      Math.max(...ps.map((p) => blocks.get(p)![side]));
+    const column = [hub, ...down, ...up];
+    const beam = [hub, ...left, ...right];
+    put(blocks.get(hub)!, 0, 0);
+    line(hub, left, 'left', reach(column, 'l'));
+    line(hub, right, 'right', reach(column, 'r'));
+    line(hub, down, 'down', reach(beam, 'b'));
+    line(hub, up, 'up', reach(beam, 't'));
+    return done();
+  };
+
+  /** The blocks for sibling zones: one each, or one for those that overlap. */
+  function zoneBlocks(siblings: readonly ZoneConfig[]): Block[] {
+    const groups: ZoneConfig[][] = [];
+    for (const z of siblings) {
+      const mine = membersOf.get(z.id)!;
+      if (!mine.size) continue;
+      const joined = groups.filter((g) =>
+        g.some((o) => [...membersOf.get(o.id)!].some((id) => mine.has(id))),
+      );
+      for (const g of joined) groups.splice(groups.indexOf(g), 1);
+      groups.push([...joined.flat(), z]);
+    }
+    return groups.map((g) =>
+      g.length > 1 ? sharedBlock(g) : zoneBlock(g[0]!),
+    );
+  }
+
+  const zoned = new Set([...membersOf.values()].flatMap((m) => [...m]));
+  const blocks = [
+    ...zoneBlocks(childrenOf.get(undefined) ?? []),
+    // A locked node on its own is only something to stay clear of.
+    ...looseBlocks(page.nodes.filter((n) => !zoned.has(n.id) && !isLocked(n))),
+  ];
+
+  const obstacles = page.nodes
+    .filter((n) => !zoned.has(n.id) && isLocked(n))
+    .map(nodeFootprint);
+  const movable: Block[] = [];
+  for (const b of blocks) {
+    const nodes = nodesIn(b.items);
+    const held = nodes.filter(isLocked);
+    if (!held.length) {
+      movable.push(b);
+      continue;
+    }
+    // The block goes where its locked node is; further ones pull it out of
+    // shape, and the others make room for them.
+    const at = b.local[b.items.indexOf(held[0]!)]!;
+    const s = start.get(held[0]!.id)!;
+    put(b, s.x - at.x, s.y - at.y);
+    if (held.length > 1) {
+      for (const n of held) Object.assign(n, start.get(n.id)!);
+      opts.separate(nodes);
+    }
+    obstacles.push(b.measure());
+  }
+  place(page, movable, frame, obstacles, opts);
+
+  return new Set([...zoned].filter((id) => !nodeById.has(id)));
+}
+
+/** Nodes (and anchors) that belong to exactly the same zones. */
+interface Part {
+  zones: Set<ZoneConfig>;
+  items: Item[];
+}
+
+/** How often a zone would reach over a part that is not its own. */
+function misplaced(row: readonly Part[]): number {
+  let n = 0;
+  for (const z of new Set(row.flatMap((p) => [...p.zones]))) {
+    const held = row.map((p) => p.zones.has(z));
+    n += held
+      .slice(held.indexOf(true), held.lastIndexOf(true))
+      .filter((h) => !h).length;
+  }
+  return n;
+}
+
+/** The parts in an order that keeps those of each zone next to each other, as
+ * far as there is one; the first `fixed` stay where they are. */
+function inOrder(parts: readonly Part[], fixed = 0): Part[] {
+  let row = [...parts];
+  let faults = misplaced(row);
+  for (let better = true; better && faults; ) {
+    better = false;
+    for (let i = fixed; i < row.length && !better; i++)
+      for (let j = fixed; j < row.length && !better; j++) {
+        const next = row.filter((_, k) => k !== i);
+        next.splice(j, 0, row[i]!);
+        const n = misplaced(next);
+        if (n < faults) {
+          row = next;
+          faults = n;
+          better = true;
+        }
+      }
+  }
+  return row;
+}
+
+/** The padding of the zones whose border runs between two parts. */
+function paddingBetween(
+  a: Part,
+  b: Part,
+  zones: readonly ZoneConfig[],
+  across: boolean,
+): number {
+  const side = (z: ZoneConfig): number => {
+    const p = zonePadding(z);
+    return across
+      ? Math.max(p.paddingLeft, p.paddingRight)
+      : Math.max(p.paddingTop, p.paddingBottom);
+  };
+  const widest = (from: Part, to: Part): number =>
+    Math.max(
+      0,
+      ...zones.filter((z) => from.zones.has(z) && !to.zones.has(z)).map(side),
+    );
+  return widest(a, b) + widest(b, a);
+}
+
+/** Put a block's origin at a point. */
+function put(b: Block, x: number, y: number): void {
+  b.items.forEach((item, i) => {
+    item.x = x + b.local[i]!.x;
+    item.y = y + b.local[i]!.y;
+  });
+}
+
+/**
+ * The blocks in ranks, by the links between them: whatever is linked to comes
+ * after what links to it. Links both ways count by the majority, and a loop
+ * is cut where it closes.
+ */
+function ranksOf(page: Page, blocks: readonly Block[]): Block[][] {
+  const at = new Map<string, number>();
+  blocks.forEach((b, i) => b.items.forEach((item) => at.set(item.id, i)));
+  const net = new Map<string, number>();
+  for (const l of page.links) {
+    const a = at.get(l.from);
+    const b = at.get(l.to);
+    if (a === undefined || b === undefined || a === b) continue;
+    const key = a < b ? `${a} ${b}` : `${b} ${a}`;
+    net.set(key, (net.get(key) ?? 0) + (a < b ? 1 : -1));
+  }
+  const next: number[][] = blocks.map(() => []);
+  for (const [key, n] of net) {
+    const [a, b] = key.split(' ').map(Number) as [number, number];
+    if (n >= 0) next[a]!.push(b);
+    else next[b]!.push(a);
+  }
+  // Depth first without recursion: `order` ends up with every block after
+  // all it leads to, links that close a loop left out.
+  const state = blocks.map(() => 0);
+  const order: number[] = [];
+  const forward: number[][] = blocks.map(() => []);
+  for (let root = 0; root < blocks.length; root++) {
+    if (state[root]) continue;
+    const stack = [{ i: root, k: 0 }];
+    state[root] = 1;
+    while (stack.length) {
+      const top = stack[stack.length - 1]!;
+      const to = next[top.i]![top.k++];
+      if (to === undefined) {
+        state[top.i] = 2;
+        order.push(top.i);
+        stack.pop();
+      } else if (state[to] !== 1) {
+        forward[top.i]!.push(to);
+        if (state[to] === 0) {
+          state[to] = 1;
+          stack.push({ i: to, k: 0 });
+        }
+      }
+    }
+  }
+  const rank = blocks.map(() => 0);
+  for (const i of order.reverse())
+    for (const to of forward[i]!) rank[to] = Math.max(rank[to]!, rank[i]! + 1);
+  const out: Block[][] = [];
+  blocks.forEach((b, i) => (out[rank[i]!] ??= []).push(b));
+  return out.filter(Boolean);
+}
+
+/**
+ * Place blocks in rows inside `frame`, centred, none touching another or an
+ * obstacle. Rows are as wide as the frame, or wider in step with its shape
+ * when the blocks do not fit.
+ */
+function place(
+  page: Page,
+  blocks: readonly Block[],
+  frame: BoundsRect,
+  obstacles: readonly BoundsRect[],
+  opts: ZoneLayoutOptions,
+): void {
+  if (!blocks.length) return;
+  const { gap } = opts;
+  const ranks = opts.ranked ? ranksOf(page, blocks) : [[...blocks]];
+  // Left to right is the same work with the axes swapped.
+  const flip = opts.ranked && opts.direction === 'LR';
+  const turn = (r: BoundsRect): BoundsRect =>
+    flip ? { x: r.y, y: r.x, w: r.h, h: r.w } : r;
+  const f = turn(frame);
+  const walls = obstacles.map(turn);
+  const ext = (b: Block): { l: number; r: number; t: number; b: number } =>
+    flip ? { l: b.t, r: b.b, t: b.l, b: b.r } : b;
+  const rowW = (row: readonly Block[]): number =>
+    row.reduce((w, b) => w + ext(b).l + ext(b).r + gap, -gap);
+  const rise = (row: readonly Block[]): number =>
+    Math.max(...row.map((b) => ext(b).t));
+  const fall = (row: readonly Block[]): number =>
+    Math.max(...row.map((b) => ext(b).b));
+
+  const rowsAt = (width: number): Block[][] =>
+    ranks.flatMap((rank) => {
+      const rows: Block[][] = [];
+      let w = Infinity;
+      for (const b of rank) {
+        const bw = ext(b).l + ext(b).r + gap;
+        if (w + bw - gap > width) {
+          rows.push([b]);
+          w = bw;
+        } else {
+          rows[rows.length - 1]!.push(b);
+          w += bw;
+        }
+      }
+      return rows;
+    });
+
+  // Port pills sit on the side a link leaves by, so what a block takes up can
+  // change once it is in place: measure again, and make room if it grew.
+  for (let round = 0; round < 4; round++) {
+    let rows = rowsAt(f.w);
+    let size = Infinity;
+    for (let k = 0; k <= 40; k++) {
+      const tryRows = rowsAt(f.w * (1 + k / 10));
+      const w = Math.max(...tryRows.map(rowW));
+      const h = tryRows.reduce((s, r) => s + rise(r) + fall(r) + gap, -gap);
+      const grown = Math.max(1, w / f.w, h / f.h);
+      if (grown < size - 1e-6) {
+        size = grown;
+        rows = tryRows;
+      }
+      if (size === 1) break;
+    }
+    const widest = Math.max(f.w, ...rows.map(rowW));
+    const height = rows.reduce((s, r) => s + rise(r) + fall(r) + gap, -gap);
+    let y = f.y + Math.max(0, (f.h - height) / 2);
+    for (const row of rows) {
+      const line = y + rise(row);
+      const lay = (from: number): { at: number[]; clear: boolean } => {
+        let x = from;
+        let clear = true;
+        const at = row.map((b) => {
+          const e = ext(b);
+          for (;;) {
+            const wall = walls.find(
+              (o) =>
+                x < o.x + o.w + gap &&
+                o.x < x + e.l + e.r + gap &&
+                line - e.t < o.y + o.h + gap &&
+                o.y < line + e.b + gap,
+            );
+            if (!wall) break;
+            clear = false;
+            x = wall.x + wall.w + gap;
+          }
+          const origin = x + e.l;
+          x += e.l + e.r + gap;
+          return origin;
+        });
+        return { at, clear };
+      };
+      const centred = lay(f.x + (widest - rowW(row)) / 2);
+      const { at } = centred.clear ? centred : lay(f.x);
+      row.forEach((b, i) =>
+        flip ? put(b, line, at[i]!) : put(b, at[i]!, line),
+      );
+      y = line + fall(row) + gap;
+    }
+
+    let grew = false;
+    for (const b of blocks) {
+      const m = b.measure();
+      const o = {
+        x: b.items[0]!.x - b.local[0]!.x,
+        y: b.items[0]!.y - b.local[0]!.y,
+      };
+      const now = {
+        l: o.x - m.x,
+        r: m.x + m.w - o.x,
+        t: o.y - m.y,
+        b: m.y + m.h - o.y,
+      };
+      for (const side of ['l', 'r', 't', 'b'] as const)
+        if (now[side] > b[side] + 0.5) {
+          b[side] = now[side];
+          grew = true;
+        }
+    }
+    if (!grew) return;
+  }
+}

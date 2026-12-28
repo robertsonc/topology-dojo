@@ -18,8 +18,12 @@
  * DOM-free and pure.
  */
 import type { Page, TopologyDocument } from '../pages/model.js';
-import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
-import { getNodeType } from '../api/catalog.js';
+import type {
+  LinkConfig,
+  NodeConfig,
+  ZoneConfig,
+} from '../vendor/topology-ds.js';
+import { getLinkType, getNodeType } from '../api/catalog.js';
 import { hexColor } from './scene.js';
 
 /** Mermaid-safe identifier, unique within the export. */
@@ -93,6 +97,47 @@ const BRACKET_TYPES = new Set([
   'database',
 ]);
 
+/**
+ * The label of each edge: the link's own. Links between the same two nodes
+ * would come out as identical lines when they have none (or the same one), so
+ * those say what tells them apart: their ports, else their type, else a
+ * number.
+ */
+function edgeLabels(links: readonly LinkConfig[]): Map<LinkConfig, string> {
+  const own = (l: LinkConfig): string => String(l.label ?? '').trim();
+  const out = new Map(links.map((l) => [l, own(l)]));
+  const groups = new Map<string, LinkConfig[]>();
+  for (const l of links) {
+    const ends = [l.from, l.to].sort().join('\n');
+    const key = `${ends}\n${own(l)}`;
+    groups.set(key, [...(groups.get(key) ?? []), l]);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    // Ports read in the direction the edge is written.
+    const ports = (l: LinkConfig): string =>
+      [l.fromLabel || l.fromInterface, l.toLabel || l.toInterface]
+        .map((p) => String(p ?? '').trim())
+        .filter(Boolean)
+        .join(' - ');
+    const type = (l: LinkConfig): string =>
+      getLinkType(l.type)?.label ?? l.type;
+    const tell = [ports, type].find((of) => {
+      const texts = group.map(of);
+      return texts.every(Boolean) && new Set(texts).size === group.length;
+    });
+    group.forEach((l, i) =>
+      out.set(
+        l,
+        [own(l), tell ? tell(l) : `${own(l) ? '' : `${type(l)} `}(${i + 1})`]
+          .filter(Boolean)
+          .join(' '),
+      ),
+    );
+  }
+  return out;
+}
+
 function direction(page: Page): 'LR' | 'TB' {
   if (page.nodes.length < 2) return 'TB';
   const xs = page.nodes.map((n) => n.x);
@@ -148,13 +193,17 @@ export function pageToMermaid(page: Page): string {
     ...page.nodes.map((n) => n.id),
     ...(page.anchors ?? []).map((a) => a.id),
   ]);
+  const labels = edgeLabels(
+    page.links.filter((l) => known.has(l.from) && known.has(l.to)),
+  );
   for (const l of page.links) {
     if (!known.has(l.from) || !known.has(l.to)) continue;
     const dashed =
       l.dashed === true || l.type === 'tunnel' || l.type === 'wireguard';
     const thick = Number(l.strokeWidth) >= 3;
     const op = dashed ? '-.-' : thick ? '===' : '---';
-    const label = l.label ? `|${quote(l.label)}|` : '';
+    const text = labels.get(l);
+    const label = text ? `|${quote(text)}|` : '';
     lines.push(`  ${mid(l.from)} ${op}${label} ${mid(l.to)}`);
   }
 

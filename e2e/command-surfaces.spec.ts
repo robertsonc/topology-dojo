@@ -17,7 +17,10 @@ test('the tooltips name their shortcut as before', async ({ page }) => {
     ['#tRedo', 'Redo (Ctrl/Cmd+Shift+Z)'],
     ['#tSelect', 'Select/move tool (V)'],
     ['#tLink', 'Draw link tool (L)'],
-    ['#tAnchor', 'Drop anchor tool (A) — free-floating link endpoints'],
+    [
+      '#tAnchor',
+      'Drop anchor tool (A) — a spot for a link to end on where there is no device (a wall jack, a handoff, the page edge)',
+    ],
     ['#tGrid', 'Toggle grid (R)'],
     ['#tSnap', 'Toggle snap (G)'],
     ['#tCalm', 'Calm canvas — pause animations (C)'],

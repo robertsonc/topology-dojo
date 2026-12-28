@@ -10,7 +10,7 @@
  */
 import type { Page } from '../pages/model.js';
 import { nodeBounds, type BoundsRect } from '../api/geometry.js';
-import { layerView, type LayerDef } from '../api/layers.js';
+import { layerPage, type LayerDef } from '../api/layers.js';
 import { nodeLabelRect } from './label-placement.js';
 import {
   labelLines,
@@ -122,14 +122,7 @@ export function presentFrame(
   const parts = pages[0]?.viewBox.trim().split(/\s+/).map(Number) ?? [];
   if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) return null;
   const all = pages.flatMap((page) => {
-    const p: Page = {
-      ...page,
-      nodes: layerView(page.nodes, layers),
-      links: layerView(page.links, layers),
-      zones: layerView(page.zones, layers),
-      flowPaths: layerView(page.flowPaths, layers),
-      policyMarkers: layerView(page.policyMarkers, layers),
-    };
+    const p = layerPage(page, layers);
     const content = pageContentBounds(p);
     return content ? [content, ...wireBounds(p)] : [];
   });

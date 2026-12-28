@@ -471,6 +471,32 @@
     right: calc(var(--insp-drawer-w) + 10px);
   }
 }
+/* A line about what was just done or asked for, over the canvas's top edge
+   (showCanvasNote in main.ts). Empty, it takes no room and no presses. */
+.canvas-note {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: var(--z-canvas-ui);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-float);
+  box-shadow: var(--shadow-raised);
+  color: var(--fg);
+  font: 400 13px/1.4 var(--font-ui);
+  transform: translateX(-50%);
+}
+.canvas-note .btn {
+  flex: none;
+}
+.canvas-note:empty {
+  display: none;
+}
 /* The one-time "what moved" note (src/ui/shell-note.ts), over the canvas's
    bottom-left corner, clear of the zoom control in the right one. In a
    narrow canvas it takes the width above the zoom control instead. It is a
