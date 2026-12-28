@@ -21,6 +21,11 @@ cycle records the tested source SHA and the version of this plan.
 Use the [revamped editor UI checklist](./REVAMPED_UI_ACCEPTANCE.md) to run
 focused staging acceptance for the new shell.
 
+The [consolidated browser QA/UAT plan](./BROWSER_QA_UAT_PLAN.md) maps the
+existing scenarios to real editor workflows, and the [execution ledger](./BROWSER_QA_UAT_EXECUTION_LEDGER.csv)
+provides a starting record for each case. Neither replaces the acceptance gates
+in this plan.
+
 ---
 
 ## 1. Acceptance purpose and business outcomes
