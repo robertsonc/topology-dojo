@@ -90,4 +90,35 @@ describe('placeSelectionBar', () => {
     );
     expect(at.left).toBe(SELECTION_BAR_EDGE);
   });
+
+  it('goes past the node a vertical link hangs from', () => {
+    // A link between a node above it and one below, in a host too narrow for
+    // the bar to fit beside it.
+    const link = { left: 195, top: 200, right: 205, bottom: 320 };
+    const above = { left: 170, top: 150, right: 230, bottom: 200 };
+    const below = { left: 170, top: 320, right: 230, bottom: 370 };
+    const narrow = { width: 400, height: 600 };
+    const at = placeSelectionBar(link, bar, narrow, [above, below]);
+    for (const box of [link, above, below])
+      expect(overlaps(at, box)).toBe(false);
+    expect(at.top).toBe(150 - bar.height - SELECTION_BAR_GAP);
+  });
+
+  it('sits beside the link where there is room', () => {
+    const link = { left: 345, top: 200, right: 355, bottom: 320 };
+    const above = { left: 320, top: 150, right: 380, bottom: 200 };
+    const below = { left: 320, top: 320, right: 380, bottom: 370 };
+    const at = placeSelectionBar(link, bar, host, [above, below]);
+    expect(at.left).toBe(355 + SELECTION_BAR_GAP);
+    for (const box of [link, above, below])
+      expect(overlaps(at, box)).toBe(false);
+  });
+
+  it('stays where it was when nothing is in the way', () => {
+    const selection = { left: 300, top: 200, right: 400, bottom: 260 };
+    const far = { left: 0, top: 500, right: 50, bottom: 550 };
+    expect(placeSelectionBar(selection, bar, host, [far])).toEqual(
+      placeSelectionBar(selection, bar, host),
+    );
+  });
 });

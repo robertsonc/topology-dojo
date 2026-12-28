@@ -762,3 +762,10 @@
   color: var(--fg-weak);
   font: 400 12px/1.4 var(--font-ui);
 }
+
+/* Why a number was not taken as typed, under its row. */
+.insp-field-note {
+  margin: -2px 0 6px;
+  color: var(--status-warn-fg);
+  font: 400 12px/1.35 var(--font-ui);
+}

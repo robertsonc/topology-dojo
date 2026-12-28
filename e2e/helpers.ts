@@ -32,6 +32,15 @@ export async function bootEditor(page: Page): Promise<void> {
   if (paletteOpen) await expect(page.locator('.pitem').first()).toBeVisible();
 }
 
+/** Go ahead with replacing the diagram, in the editor's own question. */
+export async function confirmReplace(page: Page): Promise<void> {
+  await page
+    .getByRole('alertdialog')
+    .getByRole('button', { name: 'Replace diagram' })
+    .click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+}
+
 /** Element count for one status-bar key (`nodes`, `links`, …). */
 export async function statusCount(page: Page, key: string): Promise<number> {
   const row = page.locator('#statusbar span', {

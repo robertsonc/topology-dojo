@@ -433,6 +433,12 @@ describe('GET /api/me', () => {
     await expect(res.json()).resolves.toEqual({});
   });
 
+  it('answers the app header without an error when signed out', async () => {
+    const res = await handle.fetch('/api/me?optional=1');
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ login: null });
+  });
+
   it('returns the signed-in user for a valid session cookie', async () => {
     const token = await signSession(
       { uid: '99', login: 'octocat', name: 'The Octocat' },

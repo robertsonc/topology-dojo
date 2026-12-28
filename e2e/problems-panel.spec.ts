@@ -35,7 +35,7 @@ test('a problem names its elements, rings them on click, and can be hidden', asy
   // A problem about one element says which, by its label.
   await expect(
     page.locator('#problems .prob', { hasText: 'unconnected node' }).first(),
-  ).toContainText('node “Ec”');
+  ).toContainText('node “EC”');
 
   // An overlap is about two nodes: both get a ring, and the row reads in
   // labels and a page name rather than generated ids.

@@ -8,8 +8,8 @@
  * density findings as a few KB of actionable text instead of the SVG payload.
  *
  * Label sizes are heuristic ESTIMATES mirroring the engine's conventions
- * (public/vendor/topology-ds.js): node labels render at font-size 10 truncated
- * to 24 chars (~6px/char, baseline at y + labelOffset, default 24); zone labels
+ * (public/vendor/topology-ds.js): node labels render at font-size 10 wrapped
+ * at 24 chars (~6px/char, 2 lines, baseline at y + labelOffset, default 24); zone labels
  * render at font-size 9 (~5.4px/char) just inside the zone's top edge. Zone
  * boxes pad the member positions ±40x/±30y plus the zone padding, exactly as
  * `_renderZoneRect` does.
@@ -429,7 +429,7 @@ function checkText(
   }
   for (const n of page.nodes) {
     const label = typeof n.label === 'string' ? n.label : '';
-    // Only the classic below-node label is truncated; text boxes, callouts
+    // Only the classic below-node label is ever cut; text boxes, callouts
     // and shapes word-wrap theirs in full, so they never get a label rect.
     const lr = labels.get(n.id);
     if (!lr) continue;
@@ -438,16 +438,7 @@ function checkText(
       add(
         'note',
         'text',
-        `label "${label}" on node "${n.id}" is ${label.length} chars — it wraps to ${NODE_LABEL.label.maxLines} lines at labelWidth ${String(n.labelWidth)} and is cut with an ellipsis; widen labelWidth or shorten it`,
-      );
-    else if (
-      n.labelWidth == null &&
-      label.length > NODE_LABEL.label.truncateChars
-    )
-      add(
-        'note',
-        'text',
-        `label "${label}" on node "${n.id}" is ${label.length} chars — the renderer truncates it to ${NODE_LABEL.label.truncateChars} with an ellipsis; set labelWidth to wrap it instead`,
+        `label "${label}" on node "${n.id}" is ${label.length} chars — it wraps to ${NODE_LABEL.label.maxLines} lines at ${n.labelWidth == null ? `${NODE_LABEL.label.wrapChars} chars` : `labelWidth ${String(n.labelWidth)}`} and is cut with an ellipsis; ${n.labelWidth == null ? 'set' : 'widen'} labelWidth or shorten it`,
       );
     if (lines.sublabelCut)
       add(

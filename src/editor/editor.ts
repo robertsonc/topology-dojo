@@ -25,6 +25,10 @@ import {
 import { clientToUser, userToClient } from './coords.js';
 import { balancePage, tidyPage } from '../api/tidy.js';
 import { layoutPage, type AutoLayoutOptions } from '../api/autolayout.js';
+import { LAYOUT_RULES, nodeFootprint, rectGap } from '../api/layout.js';
+import { builtinNodeLabel, isBuiltinNodeType } from '../api/builtins.js';
+import { nodeLabelLines } from '../render/node-labels.js';
+import { nodeLabelRect } from '../render/label-placement.js';
 import { cloneElements } from './clone.js';
 import { stampableLinks } from './stencil.js';
 import type { Page } from '../pages/model.js';
@@ -279,11 +283,8 @@ const CENTRE_LABEL_KEYS: ReadonlySet<string> = new Set([
 /** How far (x and y) a pasted or duplicated copy lands from its original. */
 const CLONE_STEP = 24;
 
-/**
- * How much room a node placed for the user keeps from the glyphs already on
- * the page (see `clearSpot`): enough that neither covers the other's caption.
- * The same margin `quickConnect` uses.
- */
+/** How much room `quickConnect` keeps from the glyphs already on the page:
+ * enough that neither covers the other's caption. */
 const SPOT_CLEARANCE = 40;
 
 /** The order `clearSpot` tries directions in: down-right first, up-left last. */
@@ -428,6 +429,9 @@ export class Editor {
   /** Active tool: select/move, draw-link, or drop-anchor. */
   tool: 'select' | 'link' | 'anchor' = 'select';
   private linkStart: string | null = null;
+  /** Where the press that chose `linkStart` went down (client pixels), until
+   * its release: a press dragged to another element links the two. */
+  private linkPress: { x: number; y: number } | null = null;
   private linkCursor: { x: number; y: number } | null = null;
   /**
    * A link being dragged out from a node's edge while the Select tool is active
@@ -619,6 +623,7 @@ export class Editor {
     this.gesturePointer = null;
     this.gestureUndo = null;
     this.linkStart = null;
+    this.linkPress = null;
     this.dragLink = null;
     this.endDrag = null;
     this.zonePress = null;
@@ -757,7 +762,7 @@ export class Editor {
 
   /** Axis-aligned bounds of all drawn content (nodes, their labels, anchors
    * and zone boxes), or null for an empty page. */
-  private contentBounds(): {
+  contentBounds(): {
     x: number;
     y: number;
     w: number;
@@ -2397,6 +2402,23 @@ export class Editor {
       circle: g.querySelector('circle')!,
       text: g.querySelector('text')!,
     }));
+    this.syncHoverTitle();
+  }
+
+  /**
+   * The browser tooltip over the canvas: the whole name of the node under the
+   * pointer when its caption is cut short, else nothing. It sits on the
+   * canvas's host because the overlay's own children are rebuilt all the time.
+   */
+  private syncHoverTitle(): void {
+    const host = this.overlay.parentElement;
+    if (!host) return;
+    const n = this.hoverNode
+      ? this.page.nodes.find((m) => m.id === this.hoverNode)
+      : undefined;
+    const cut = !!n && !!nodeLabelRect(n) && nodeLabelLines(n).labelCut;
+    const title = cut ? String(n.label) : '';
+    if (host.title !== title) host.title = title;
   }
 
   /* ── history ──────────────────────────────────────────────────── */
@@ -2729,39 +2751,49 @@ export class Editor {
   /**
    * A place near (x, y) for new nodes that were not dropped at a point the
    * user chose (a palette click, a stencil stamp): (x, y) itself, or the
-   * nearest spot around it where none of them would land on or right beside
-   * a node already there. Without it every add lands on the view centre and
+   * nearest spot around it where each of them, caption included, keeps the
+   * distance the Problems panel asks for (`LAYOUT_RULES.minNodeGap`) from
+   * every node already there. Without it every add lands on the view centre and
    * a second click looks as if nothing happened. The search goes ring by
    * ring, down-right first (where a pasted copy also goes), so the new nodes
    * gather around the middle of the view instead of marching out of it.
-   * `block` holds each new node's offset from (x, y); hidden-layer nodes are
-   * not in the way.
+   * `block` holds the new nodes, their positions as offsets from (x, y);
+   * hidden-layer nodes are not in the way.
    */
   private clearSpot(
     x: number,
     y: number,
-    block: readonly { x: number; y: number }[] = [{ x: 0, y: 0 }],
+    block: readonly NodeConfig[],
   ): { x: number; y: number } {
-    const page = this.hitPage();
-    const blocked = (cx: number, cy: number): boolean =>
-      block.some(
-        (o) => hitTestNode(page, cx + o.x, cy + o.y, SPOT_CLEARANCE) !== null,
-      );
+    const taken = this.hitPage().nodes.map(nodeFootprint);
+    const adding = block.map(nodeFootprint);
+    // Tried as it will be stored: snapping can move a spot closer to a node.
+    const at = (cx: number, cy: number): { x: number; y: number } => ({
+      x: this.snapVal(cx),
+      y: this.snapVal(cy),
+    });
+    const blocked = (p: { x: number; y: number }): boolean =>
+      adding.some((f) => {
+        const box = { ...f, x: f.x + p.x, y: f.y + p.y };
+        return taken.some((t) => rectGap(box, t) < LAYOUT_RULES.minNodeGap);
+      });
     const nearest = (): { x: number; y: number } => {
-      if (!blocked(x, y)) return { x, y };
+      const middle = at(x, y);
+      if (!blocked(middle)) return middle;
       const RINGS = 12;
       for (let ring = 1; ring <= RINGS; ring++)
         for (const [dx, dy] of SPOT_DIRECTIONS) {
-          const cx = x + dx * ring * CLONE_STEP;
-          const cy = y + dy * ring * CLONE_STEP;
-          if (!blocked(cx, cy)) return { x: cx, y: cy };
+          const spot = at(
+            middle.x + dx * ring * CLONE_STEP,
+            middle.y + dy * ring * CLONE_STEP,
+          );
+          if (!blocked(spot)) return spot;
         }
       // Crowded all around: keep stepping down-right, clear of the search.
       const out = (RINGS + 1) * CLONE_STEP;
-      return { x: x + out, y: y + out };
+      return at(middle.x + out, middle.y + out);
     };
-    const spot = nearest();
-    return { x: this.snapVal(spot.x), y: this.snapVal(spot.y) };
+    return nearest();
   }
 
   /**
@@ -2772,18 +2804,20 @@ export class Editor {
   addNode(type: string, label?: string, extra?: Partial<NodeConfig>): void {
     this.snapshot();
     const id = `n${Date.now().toString(36)}${(this.nodeSeq++).toString(36)}`;
-    const { x, y } = this.clearSpot(
-      this.view.x + this.view.w / 2,
-      this.view.y + this.view.h / 2,
-    );
-    this.page.nodes.push({
+    const node: NodeConfig = {
       id,
       type,
-      x,
-      y,
+      x: 0,
+      y: 0,
       label: label ?? defaultLabel(type),
       ...extra,
-    });
+    };
+    const spot = this.clearSpot(
+      this.view.x + this.view.w / 2,
+      this.view.y + this.view.h / 2,
+      [{ ...node, x: 0, y: 0 }],
+    );
+    this.page.nodes.push({ ...node, ...spot, ...extra });
     this.emitAdds('nodes', [{ id }]);
     this.renderArt();
     this.onChange();
@@ -3222,10 +3256,9 @@ export class Editor {
    * can act on a multi-selection); otherwise the selection is replaced with
    * the single hit.
    *
-   * The shell has menus for nodes, links and the empty canvas. An anchor is
-   * or a link is reported as 'node' when nodes are selected with it (that
-   * menu acts on the whole block); a lone anchor as 'empty'; a zone's empty region is
-   * 'empty'.
+   * The shell has menus for nodes, links and the empty canvas. An anchor or a
+   * link is reported as 'node' when nodes are selected with it (that menu acts
+   * on the whole block); a lone anchor and a zone's empty region as 'empty'.
    */
   pickAt(
     clientX: number,
@@ -4359,8 +4392,9 @@ export class Editor {
   /**
    * Replace the whole selection. This is the only place the selection stores
    * are written: selecting one family (a block of nodes, anchors and the links
-   * given with them; links alone; or a zone) always clears the other two, so what Delete, the inspector and the
-   * overlay act on is exactly what was last selected. `null` clears it.
+   * given with them; links alone; or a zone) always clears the other two, so
+   * what Delete, the inspector and the overlay act on is exactly what was last
+   * selected. `null` clears it.
    *
    * The shell is told about every store that changed (`quiet` skips that, for
    * a caller that notifies unconditionally itself). Callers re-render the
@@ -4597,10 +4631,38 @@ export class Editor {
   setTool(t: 'select' | 'link' | 'anchor'): void {
     this.tool = t;
     this.linkStart = null;
+    this.linkPress = null;
     this.linkCursor = null;
     this.dragLink = null;
     this.hoverNode = null;
     this.renderOverlay();
+  }
+
+  /** Whether the Link tool has its first end and waits for the second. */
+  linkPending(): boolean {
+    return this.tool === 'link' && this.linkStart !== null;
+  }
+
+  /**
+   * The Link tool's press on its first end was released at `at`. Dragged to
+   * another node or anchor, it links the two. Released where it went down it
+   * was a click, and released over nothing the drag missed: either way the
+   * first end stays chosen and the next click picks the second.
+   */
+  private endLinkPress(
+    press: { x: number; y: number },
+    at: { x: number; y: number },
+  ): void {
+    const from = this.linkStart;
+    if (from === null || Math.hypot(at.x - press.x, at.y - press.y) <= 4)
+      return;
+    const p = clientToUser(this.overlay, at.x, at.y);
+    const to =
+      this.nodeAt(p) ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+    if (!to || to === from) return;
+    this.linkStart = null;
+    this.linkCursor = null;
+    this.createLink(from, to);
   }
 
   private createLink(from: string, to: string): void {
@@ -5636,8 +5698,9 @@ export class Editor {
       }
     }
 
-    // Link tool: click source, then target, to create a link. Endpoints may be
-    // a node or an anchor (anchors exist precisely to be link endpoints).
+    // Link tool: click source, then target, or drag from one to the other
+    // (see endGesture). Endpoints may be a node or an anchor (anchors exist
+    // precisely to be link endpoints).
     if (this.tool === 'link') {
       const endpoint =
         hit ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
@@ -5645,11 +5708,12 @@ export class Editor {
         if (this.linkStart === null) {
           this.linkStart = endpoint;
           this.linkCursor = p;
+          this.linkPress = { x: e.clientX, y: e.clientY };
         } else if (endpoint !== this.linkStart) {
           this.createLink(this.linkStart, endpoint);
           this.linkStart = null;
           this.linkCursor = null;
-        }
+        } else this.linkPress = { x: e.clientX, y: e.clientY };
       } else {
         this.linkStart = null; // click on empty cancels
       }
@@ -6125,6 +6189,9 @@ export class Editor {
    * happens.
    */
   private endGesture(at: { x: number; y: number } | null): void {
+    const press = this.linkPress;
+    this.linkPress = null;
+    if (press && at) this.endLinkPress(press, at);
     this.gestureUndo = null;
     if (this.pan) {
       this.pan = null;
@@ -6438,7 +6505,8 @@ function defaultLabel(type: string): string {
   // Stock types carry a friendly name ("Home Office", not "Homeoffice").
   const stock = STOCK_NODE_LABELS[type];
   if (stock) return stock;
-  const t = type.replace(/^shape:/, '');
+  if (isBuiltinNodeType(type)) return builtinNodeLabel(type);
+  const t = type;
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 

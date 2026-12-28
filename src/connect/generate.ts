@@ -38,6 +38,7 @@ import type { ApplianceRecord, TunnelRecord } from './types.js';
 import { defineLayer } from '../api/builder.js';
 import { pageLinkHref } from '../api/page-link.js';
 import { autoPlaceLabels } from '../render/label-auto.js';
+import { NODE_LABEL, nodeLabelLines } from '../render/node-labels.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
 
 /** Source-system id on every generated element — never a live provider's. */
@@ -590,6 +591,10 @@ const GEO = {
   sitePad: 130,
   minSitePitch: 200,
   hubPitch: 240,
+  /** One box per site on a dense page: closer, since a site is one icon and
+   * its caption, and there are no tunnel labels to leave room for. The whole
+   * fabric then opens at a zoom its names can be read at. */
+  site: { minPitch: 165, hubPitch: 230, regionGap: 100, captionGap: 40 },
   /** Branch sites per row before wrapping (single / HA). */
   perRow: { single: 6, ha: 4 },
   rowGap: 200,
@@ -639,6 +644,14 @@ function decorate(
   // every region's hubs face the central hub band and the inter-region mesh
   // stays short instead of crossing the branches.
   const cols = i.regions <= 2 ? i.regions : 2;
+  // Tunnel labels repeat on every link — keep them in metadata only when the
+  // page is dense, so the canvas stays readable.
+  const dense =
+    page.links.filter(
+      (l) =>
+        l.layer === FABRIC_LAYERS.underlay || l.layer === FABRIC_LAYERS.overlay,
+    ).length > 24;
+  const compact = !device && dense;
   const mirrorTopRow = i.regions > cols;
   const topRowNodes = new Set<string>();
   let topRowBottom = 0;
@@ -663,10 +676,19 @@ function decorate(
       (s) => s.region === r && s.role === 'branch',
     );
     const members = branches[0]?.members.length ?? 1;
-    const pitch = Math.max(
-      GEO.minSitePitch,
-      members * GEO.memberPitch + GEO.sitePad,
+    const caption = Math.max(
+      0,
+      ...branches.flatMap((b) => {
+        const lines = nodeLabelLines(node(b.members[0]!.record.id));
+        return lines.label.map((l) => l.length * NODE_LABEL.label.charW);
+      }),
     );
+    const pitch = !compact
+      ? Math.max(GEO.minSitePitch, members * GEO.memberPitch + GEO.sitePad)
+      : Math.max(GEO.site.minPitch, caption + GEO.site.captionGap);
+    const hubPitch = !compact
+      ? GEO.hubPitch
+      : Math.max(GEO.site.hubPitch, caption + GEO.site.captionGap);
     const perRow = members > 1 ? GEO.perRow.ha : GEO.perRow.single;
     const firstRow = Math.min(perRow, branches.length);
     // Branch rows: device detail sits below the transport clouds; the LAN
@@ -688,7 +710,7 @@ function decorate(
     const slots = hubs.length + (sseSlot ? 1 : 0) + (gatewaySlot ? 1 : 0);
     const width = Math.max(
       firstRow * pitch,
-      slots * GEO.hubPitch,
+      slots * hubPitch,
       device ? families.length * GEO.hubPitch : 0,
     );
     const centre = (count: number, step: number, k: number): number =>
@@ -702,7 +724,7 @@ function decorate(
       page.nodes.push({
         id: sseId,
         type: 'ssepop',
-        x: centre(slots, GEO.hubPitch, slot++),
+        x: centre(slots, hubPitch, slot++),
         y: hubY,
         label: `${rs}-sse`,
         sublabel: `${rName} SSE PoP`,
@@ -713,7 +735,7 @@ function decorate(
 
     hubs.forEach((h) => {
       const n = node(h.members[0]!.record.id);
-      n.x = centre(slots, GEO.hubPitch, slot++);
+      n.x = centre(slots, hubPitch, slot++);
       n.y = hubY;
       n.sublabel = h.label;
       if (h.cloud) {
@@ -733,7 +755,7 @@ function decorate(
       page.nodes.push({
         id: gw,
         type: cloud.gatewayType,
-        x: centre(slots, GEO.hubPitch, slot++),
+        x: centre(slots, hubPitch, slot++),
         y: hubY,
         label: `${rs}-${cloud.gatewayType}`,
         sublabel: `${cloud.gatewayLabel}`,
@@ -948,7 +970,7 @@ function decorate(
     maxY = Math.max(maxY, bottom);
     rowBottom = Math.max(rowBottom, bottom);
     maxX = Math.max(maxX, cursorX + width);
-    cursorX += width + GEO.regionGap;
+    cursorX += width + (compact ? GEO.site.regionGap : GEO.regionGap);
   });
 
   // Flip the top row about its own band: hubs (y = row.hub) land on the
@@ -957,13 +979,7 @@ function decorate(
     for (const n of page.nodes)
       if (topRowNodes.has(n.id)) n.y = GEO.row.hub + topRowBottom - n.y;
 
-  // Tunnel labels repeat on every link — keep them in metadata only when the
-  // page is dense, so the canvas stays readable.
-  const tunnelCount = page.links.filter(
-    (l) =>
-      l.layer === FABRIC_LAYERS.underlay || l.layer === FABRIC_LAYERS.overlay,
-  ).length;
-  if (tunnelCount > 24)
+  if (dense)
     for (const l of page.links)
       if (l.layer && l.label) {
         l.meta = { ...(l.meta ?? {}), transport: String(l.label) };

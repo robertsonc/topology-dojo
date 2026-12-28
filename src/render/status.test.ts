@@ -61,11 +61,13 @@ describe('status LED rendering', () => {
     }
   });
 
-  it('down gets the attention ring; ok does not', () => {
+  it('down is drawn louder: a tint over the node and a cross; ok is not', () => {
     const down = renderPageToSVG(page('down'), []);
     const ok = renderPageToSVG(page('ok'), []);
-    expect(down).toContain('r="7" fill="none"');
-    expect(ok).not.toContain('r="7" fill="none"');
+    expect(down).toContain('fill="#fc6161" fill-opacity=".3"');
+    expect(down).toMatch(/data-tds-status="down">.*stroke="#ffffff"/);
+    expect(ok).not.toContain('fill-opacity=".3"');
+    expect(ok).not.toMatch(/data-tds-status="ok">.*stroke="#ffffff"/);
   });
 });
 

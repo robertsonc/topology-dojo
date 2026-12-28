@@ -115,12 +115,12 @@ const WIRE_LABEL_NUDGE_STEPS = [0.25, -0.25, 0.5, -0.5, 1, -1];
    (label + sublabel). MIRROR OF src/render/node-labels.ts — the inspector,
    the layout analyzer, the zone box and the editor size the drawn block from
    that module, so any change here must be made there too, constant for
-   constant. A label without `labelWidth` is truncated to `truncateChars` on
-   one line (pre-#271 output, byte-identical); with `labelWidth` it wraps at
-   labelWidth / charW into up to `maxLines`. A sublabel always wraps: at
+   constant. A label without `labelWidth` stays on one line up to `wrapChars`
+   characters and wraps there when longer (_wrapName); with `labelWidth` it
+   wraps at labelWidth / charW. Both keep up to `maxLines`. A sublabel always wraps: at
    labelWidth / charW, or WIRE_LABEL_WRAP_CHARS without a width. */
 const NODE_LABEL = {
-  label:    { fontSize: 10,  charW: 6,   lineH: 12, maxLines: 2, truncateChars: 24 },
+  label:    { fontSize: 10,  charW: 6,   lineH: 12, maxLines: 2, wrapChars: 24 },
   sublabel: { fontSize: 7.5, charW: 4.5, lineH: 9,  maxLines: 2 },
   /** Baseline gap from the last label line to the first sublabel line. */
   subGap: 13,
@@ -272,7 +272,9 @@ function round2(n) {
 /* ── Node status LEDs ────────────────────────────────────────────────
    `status: 'ok' | 'warn' | 'down' | 'maintenance' | 'unknown'` renders a
    coloured LED at the node's top-right corner — the network-map health
-   notation. Purely visual; absent = no indicator. */
+   notation. `down` is drawn louder, as the one to find on a dense map: a
+   larger badge with a cross, and a red tint over the node. Purely
+   visual; absent = no indicator. */
 const _STATUS_COLORS = {
   ok: '#01a982',
   warn: '#e0a44a',
@@ -310,7 +312,8 @@ function _cloudHalf(cfg) {
   return { ...half, kx: half.rx / base[0], ky: half.ry / base[1] };
 }
 
-function _renderStatusDot(cfg) {
+/** The status mark of a node; `box` is the node's drawn box. */
+function _renderStatusDot(cfg, box) {
   const c = _STATUS_COLORS[cfg.status];
   if (!c) return '';
   let hw = 20, hh = 20;
@@ -328,11 +331,14 @@ function _renderStatusDot(cfg) {
     hh = bh * cloud.ky;
   }
   const x = cfg.x + hw - 1, y = cfg.y - hh + 1;
-  // Down gets an attention ring; everything else is a plain LED.
-  const ring = cfg.status === 'down'
-    ? `<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="${c}" stroke-width="1" opacity=".55"/>`
-    : '';
-  return `<g data-tds-status="${cfg.status}">${ring}<circle cx="${x}" cy="${y}" r="4" fill="${c}" stroke="#0b0e14" stroke-width="1.2"/></g>`;
+  if (cfg.status === 'down') {
+    const px = Math.max(hw, box.w / 2) + 3, py = Math.max(hh, box.h / 2) + 3, d = 2.6;
+    return `<g data-tds-status="down">` +
+      `<rect x="${cfg.x - px}" y="${cfg.y - py}" width="${px * 2}" height="${py * 2}" rx="7" fill="${c}" fill-opacity=".3"/>` +
+      `<circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#0b0e14" stroke-width="1.2"/>` +
+      `<path d="M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></g>`;
+  }
+  return `<g data-tds-status="${cfg.status}"><circle cx="${x}" cy="${y}" r="4" fill="${c}" stroke="#0b0e14" stroke-width="1.2"/></g>`;
 }
 
 function _hrefTipWrap(cfg, gOpen, inner, gClose) {
@@ -1218,7 +1224,7 @@ class TopologyDesigner {
         nodeSvg += this._renderZoneIndicator(nodeCfg.x, nodeCfg.y, nodeCfg.zoneIndicator);
       }
 
-      nodeSvg += _renderStatusDot(nodeCfg);
+      nodeSvg += _renderStatusDot(nodeCfg, this._getNodeAABB(nodeCfg));
 
       nodeSvg = this._focusWrap(elemId, halo, nodeSvg);
       const iso3dAttr = nodeCfg.type && typeof nodeCfg.type === 'string' && nodeCfg.type.startsWith('iso:') ? ' data-tds-iso3d="true"' : '';
@@ -4352,13 +4358,35 @@ ${grid}`;
     return s;
   }
 
+  /** Wrap a name at `maxChars`: between words, else after a separator inside
+   * one, else wherever the line is full. Mirror of `wrapName` in
+   * src/render/node-labels.ts. */
+  static _wrapName(text, maxChars) {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      let gap = line ? ' ' : '';
+      for (let part of word.match(/[^-_./:]*[-_./:]+|[^-_./:]+/g) || []) {
+        if (line.length + gap.length + part.length > maxChars) {
+          if (line) lines.push(line);
+          line = '';
+          gap = '';
+          for (; part.length > maxChars; part = part.slice(maxChars)) lines.push(part.slice(0, maxChars));
+        }
+        line += gap + part;
+        gap = '';
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
   /** The lines a node's label and sublabel render as (see NODE_LABEL; mirror
    * of `nodeLabelLines` in src/render/node-labels.ts). */
   static _nodeLabelLines(label, sublabel, labelWidth) {
     const w = TopologyDesigner._labelWidthOf(labelWidth);
     const L = NODE_LABEL.label, S = NODE_LABEL.sublabel;
-    const cap = (text, maxChars, maxLines) => {
-      const lines = TopologyDesigner._wrapChars(text, maxChars);
+    const cap = (lines, maxChars, maxLines) => {
       if (lines.length <= maxLines) return lines;
       const kept = lines.slice(0, maxLines);
       kept[maxLines - 1] = kept[maxLines - 1].slice(0, Math.max(1, maxChars - 1)) + '…';
@@ -4368,11 +4396,15 @@ ${grid}`;
     const sub = sublabel == null ? '' : String(sublabel);
     const out = { label: [], sublabel: [] };
     if (lab) {
-      out.label = w === undefined
-        ? [lab.length > L.truncateChars ? lab.slice(0, L.truncateChars) + '…' : lab]
-        : cap(lab, Math.max(1, Math.floor(w / L.charW)), L.maxLines);
+      const maxChars = w === undefined ? L.wrapChars : Math.max(1, Math.floor(w / L.charW));
+      out.label = w !== undefined
+        ? cap(TopologyDesigner._wrapChars(lab, maxChars), maxChars, L.maxLines)
+        : lab.length <= L.wrapChars ? [lab] : cap(TopologyDesigner._wrapName(lab, maxChars), maxChars, L.maxLines);
     }
-    if (sub) out.sublabel = cap(sub, w === undefined ? WIRE_LABEL_WRAP_CHARS : Math.max(1, Math.floor(w / S.charW)), S.maxLines);
+    if (sub) {
+      const maxChars = w === undefined ? WIRE_LABEL_WRAP_CHARS : Math.max(1, Math.floor(w / S.charW));
+      out.sublabel = cap(TopologyDesigner._wrapChars(sub, maxChars), maxChars, S.maxLines);
+    }
     return out;
   }
 
@@ -5521,7 +5553,7 @@ ${grid}`;
             }
 
             // Node status LED (health notation)
-            nodeSvg += _renderStatusDot(nodeCfg);
+            nodeSvg += _renderStatusDot(nodeCfg, this._getNodeAABB(nodeCfg));
 
             // Add zone label if configured
             if (nodeCfg.zoneLabel) {

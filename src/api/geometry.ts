@@ -192,7 +192,7 @@ export function drawnHalf(node: NodeConfig): { w: number; h: number } {
 
 /**
  * True for node types whose label is drawn inside (or not at all by) the
- * glyph rather than as the classic below-node label the engine truncates at
+ * glyph rather than as the classic below-node label the engine wraps at
  * 24 chars: text boxes and callouts word-wrap at their width, cloud / idcard /
  * overlayCloud render their own text, and basic shapes centre a wrapped label
  * inside the shape unless an explicit placement moves it outside. Shared by

@@ -84,13 +84,22 @@ describe('inspectPage', () => {
     expect(f!.message).toMatch(/~\d+px overlap/);
   });
 
-  it('notes labels the renderer will truncate at 24 chars', () => {
+  it('notes a label that is cut after two lines, and not one that wraps', () => {
     const r = inspectPage(
       page({
-        nodes: [node('n', 500, 350, 'an-extremely-long-node-label-name')],
+        nodes: [
+          node('n', 500, 350, 'an-extremely-long-node-label-name'),
+          node(
+            'm',
+            500,
+            550,
+            'an-extremely-long-node-label-name-in-a-very-long-site',
+          ),
+        ],
       }),
     );
-    expect(messages(r)).toMatch(/truncates it to 24/);
+    expect(messages(r)).not.toMatch(/label-name" on node "n" .* ellipsis/);
+    expect(messages(r)).toMatch(/on node "m" .* cut with an ellipsis/);
   });
 
   it('flags overlapping nodes as a density problem', () => {
@@ -245,7 +254,7 @@ describe('self-labelled nodes (#253)', () => {
         ],
       }),
     );
-    expect(messages(r)).not.toMatch(/truncates it to 24/);
+    expect(messages(r)).not.toMatch(/cut with an ellipsis/);
   });
 
   it('gives a callout no phantom below-node label that collides with neighbours', () => {

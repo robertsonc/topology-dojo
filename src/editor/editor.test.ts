@@ -489,7 +489,7 @@ describe('default node labels', () => {
     expect(p.nodes.slice(-3).map((n) => n.label)).toEqual([
       'Home Office',
       'Load Balancer',
-      'Ec',
+      'EC',
     ]);
   });
 });

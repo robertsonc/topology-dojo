@@ -237,6 +237,28 @@ describe('only the primary button starts a gesture (CODE-14)', () => {
     expect(h.editor.page.links).toHaveLength(2);
   });
 
+  it('the link tool links two nodes by a drag as well as by two clicks', () => {
+    const h = harness(scene());
+    h.editor.setTool('link');
+    h.down(300, 300); // a
+    h.move(400, 400);
+    expect(h.editor.linkPending()).toBe(true);
+    h.move(460, 500);
+    h.up(460, 500); // c
+    expect(h.editor.page.links).toHaveLength(3);
+    expect(h.editor.page.links[2]).toMatchObject({ from: 'a', to: 'c' });
+    expect(h.editor.linkPending()).toBe(false);
+
+    // Dropped on nothing, the drag keeps its first end for a click to finish.
+    h.down(300, 300);
+    h.move(800, 600);
+    h.up(800, 600);
+    expect(h.editor.page.links).toHaveLength(3);
+    expect(h.editor.linkPending()).toBe(true);
+    h.click(460, 500);
+    expect(h.editor.page.links).toHaveLength(4);
+  });
+
   it('a right-click on one of several selected links keeps them all', () => {
     const h = harness(scene());
     h.click(450, 300); // link ab

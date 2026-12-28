@@ -521,7 +521,7 @@ test('just above 700px a crowded status bar keeps the selection count', async ({
     await expect(
       page.locator('#statusbar .sb-sel'),
       `${width}px`,
-    ).toContainText('selected 7');
+    ).toContainText('selected 12'); // the sample's 7 nodes and 5 links
     await expect(
       page.locator('#statusbar .sb-sel'),
       `${width}px`,

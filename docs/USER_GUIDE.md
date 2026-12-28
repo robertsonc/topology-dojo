@@ -286,13 +286,15 @@ The editor is organized into six areas and a status bar.
    (they are hidden while you search). Each node type is a tile with its name
    under the icon; a long name wraps onto a second line between words and is
    never cut inside a word, and a name longer than two lines ends with an
-   ellipsis (for example **EC + Axis Connector (container)** shows "EC + Axis
-   Connector…"). That tile's tooltip describes the node, and does not
-   repeat its full name. Hiding the library gives its width to the canvas.
+   ellipsis. A click puts the node in the middle of the view, or beside it far
+   enough from the nodes already there that the Problems panel has nothing to
+   report. Hiding the library gives its width to the canvas.
 4. **Canvas.** The current page, selection overlay, smart guides, link handles,
    problem badges, and three controls that float over it:
    - The **selection bar**, above whatever is selected (below it when there is
-     no room above). It keeps clear of the box and, for a node, of the four
+     no room above). It also avoids the nodes and links around the selection, so a
+     vertical link's bar goes beside the link or past the node above it. It
+     keeps clear of the box and, for a node, of the four
      quick-connect arrows around it. It appears for nodes and links, not for anchors or
      zones. For a node it holds the nine colour swatches, the page-emphasis
      star, **Bring to front**, **Send to back** and **Lock**. With two or more
@@ -337,7 +339,8 @@ The editor is organized into six areas and a status bar.
    hidden finding is still reported by `validate_topology`.
 
 The status bar reports the active tool, cursor location, element counts, how
-many are selected, history, zoom and the current error and warning counts.
+many are selected, history, zoom, the current error and warning counts, and a
+hint for the tool in hand.
 In a narrow window the cursor location, the anchor, zone and history counts
 and the hint step aside, and on the narrowest phones (400px and below) the
 selection count steps aside too while there are problems to show. At 340px
@@ -524,9 +527,9 @@ Neither does an overlay cloud drawn around other nodes: they and its
 
 There are two link gestures:
 
-- Select **link** or press **L**, click the source node or anchor, then click a
-  different target node or anchor. Clicking empty space cancels the pending
-  source.
+- Select **link** or press **L**, then drag from the source node or anchor to a
+  different one, or click the source and then the target. The status bar says
+  what the next click does. Clicking empty space cancels the pending source.
 - In **select** mode, hover a node and drag from one of its connection dots to
   another endpoint.
 
@@ -837,7 +840,8 @@ The built-in library covers:
   compact data URI (≤256KB), embedded in the document, and placed sized to its
   aspect ratio (https image URLs can also be set directly in the properties panel);
 - cloud-specific gateway/router symbols for AWS, Azure, and Google Cloud;
-- an **EC + Axis Connector (container)** variant.
+- an **EC + Axis** variant (an EdgeConnect hosting the Axis connector as a
+  container).
 
 Built-in link types include line, tunnel, WireGuard, flow, packet, blocked,
 Wi-Fi, PoE, and optical.
@@ -929,18 +933,20 @@ anchor or zone has **More actions** and no lock button.
   that fine-tune a placement; blank is the placement's default) and **Label
   width**; **Label color** follows.
 - **Style**: **Color**, **Status** (an operational LED at the node's corner:
-  OK, warning, down — with an attention ring —, maintenance, or unknown;
+  OK, warning, down, maintenance, or unknown. Down is a larger mark with a
+  cross, and tints the whole node red;
   in-use statuses join the legend) and **Opacity**.
 - **Link attachment**: see below.
 - **Wiring** (closed): **Tier**, **Port labels** and **Port table**.
-- A section named for the node's type (for example **Ec options**; closed):
+- A section named for the node's type (for example **EC options**; closed):
   the settings only that type has, such as device variant, managed/agent
   state, SaaS logo, switch ports, or text-box typography, fill, border,
   alignment, padding, and width.
 - **Position and order** (closed): **Position** (X and Y) and **Arrange**, four
   buttons for **Send to back**, **Send backward**, **Bring forward** and
   **Bring to front**.
-- **Data** (closed): **Metadata** (key and value, with a plus button to add
+- **Data** (closed): **IP address** on devices (stored as the metadata key `ip`),
+  **Metadata** (key and value, with a plus button to add
   an entry), **Link** (`href` — Ctrl/Cmd+click follows it in the editor, and SVG
   exports and public share views render it as a real clickable link; a link of
   the form `#page=<page id>` jumps to another page of the same document
@@ -951,10 +957,11 @@ Under the sections are the **Group into zone** and **Add policy marker**
 buttons.
 
 A node's sublabel wraps to up to two lines at about 26 characters (longer text
-is cut with an ellipsis on the second line); the label itself is cut at 24
-characters unless you set **Label width** (`labelWidth` in the API, px,
-40–600), which wraps both the label (two lines) and the sublabel at that
-width instead. Zones grow around their members' labels: the zone box
+is cut with an ellipsis on the second line); the label itself wraps the same
+way at 24 characters, after a `-`, `.`, `_`, `/` or `:` when a hostname has no
+spaces. A name too long for two lines shows in full in a tooltip while the
+pointer is on the node. **Label width** (`labelWidth` in the API, px, 40–600)
+wraps both at that width instead. Zones grow around their members' labels: the zone box
 encloses each member's icon and its label block at the placement actually
 used (a west-placed label with a long sublabel pulls the zone's left edge out
 to cover it), so `validate_topology` and `inspect_render` agree with the
@@ -1359,8 +1366,9 @@ templates:
 - **Spine-leaf fabric**;
 - **Hub and spoke**.
 
-Starting from a template replaces the active canvas after confirmation. Download
-the current JSON first if it must be retained. If a cloud diagram is open,
+Starting from a template replaces the active canvas. The editor asks first,
+unless the canvas is blank or still the untouched sample. Download the current
+JSON first if it must be retained. If a cloud diagram is open,
 finish syncing before closing its workspace and replacing the document.
 
 ### Template parameters
@@ -1386,7 +1394,7 @@ which build the same diagram the template built before it took parameters.
 |                    | Sites             | 2–24     | 6       | Branch sites around the hub                         |
 
 **SD-WAN branch** and **ZTNA user-to-app** have no parameters and start
-straight from the confirmation, as before.
+straight away, or after the confirmation when there is work to lose.
 
 Every combination is laid out and passes validation and the render inspection
 with no problems, so there is nothing to tidy first. Two things change with
@@ -1394,7 +1402,9 @@ size:
 
 - **The page grows.** A fabric with more than seven leaves, a ring that its
   sites fill, or a tall DMZ or tier stack gets a canvas larger than the
-  standard 1050 × 700. Press **0** (**Fit view**) to see all of it.
+  standard 1050 × 700. A generated page opens at 60% or more, so its names
+  can be read, from its top left corner. Press **0** (**Fit view**) to see all
+  of it.
 - **Wide fans are pinned.** In a larger diagram the links of a fan or mesh
   leave from the facing sides of their nodes (a spine's bottom edge to a leaf's
   top edge) so they do not run under neighbouring nodes. They are ordinary
@@ -1504,6 +1514,9 @@ Use the **File** menu:
 
 Opening a file, starting a new document, or choosing a template replaces the
 active canvas. Export first when in doubt.
+
+Reloading the browser tab keeps the page, zoom and position you were looking
+at. They belong to that tab and are not saved in the document.
 
 ### Legacy Topology Studio import
 

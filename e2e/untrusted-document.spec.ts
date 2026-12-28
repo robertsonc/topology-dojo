@@ -5,7 +5,7 @@
  * that draw them, and checks that nothing in the page was built from them.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { bootEditor } from './helpers';
+import { bootEditor, confirmReplace } from './helpers';
 
 /** Closes an attribute, opens an element, and reopens an attribute. */
 const inert = (tag: string): string =>
@@ -228,7 +228,6 @@ test('a public share link cannot inject markup', async ({ page }) => {
 });
 
 test('an imported CSV cannot inject markup', async ({ page }) => {
-  page.on('dialog', (d) => void d.accept());
   await bootEditor(page);
   const cell = (s: string): string => `"${s.replace(/"/g, '""')}"`;
   const csv =
@@ -239,6 +238,7 @@ test('an imported CSV cannot inject markup', async ({ page }) => {
     mimeType: 'text/csv',
     buffer: Buffer.from(csv),
   });
+  await confirmReplace(page);
   await expect(page.locator('#page-canvas [data-tds-node]')).toHaveCount(2);
   await expectNoInjection(page, 'csv import');
 });

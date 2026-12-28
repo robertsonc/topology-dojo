@@ -67,9 +67,9 @@ export interface NodeConfig {
   /** Absolute horizontal offset of the label anchor from the node centre. */
   labelOffsetX?: number;
   /**
-   * Wrap width (px) for the classic label block. Absent = the label is cut
-   * at 24 characters with an ellipsis and the sublabel wraps at ~26
-   * characters (2 lines); set, both wrap at this width (label: 2 lines of
+   * Wrap width (px) for the classic label block. Absent = the label wraps
+   * at 24 characters and the sublabel at ~26 (2 lines each, then an
+   * ellipsis); set, both wrap at this width (label: 2 lines of
    * 10px; sublabel: 2 lines of 7.5px). The renderer clamps to [40, 600].
    * See render/node-labels.
    */

@@ -5,6 +5,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { LinkConfig, NodeConfig } from '../vendor/topology-ds.js';
+import { analyzeLayout } from '../api/layout.js';
 import { hitTestNode, nodeBounds } from './geometry.js';
 import { blankPage, harness, installEditorGlobals } from './test-harness.js';
 
@@ -53,12 +54,24 @@ describe('palette adds fan out instead of stacking (CAN-06)', () => {
     for (let i = 0; i < 9; i++) h.editor.addNode('router');
     const nodes = h.editor.page.nodes;
     for (let i = 0; i < nodes.length; i++) {
-      // Nine nodes fit in the first ring around the centre (500, 350).
-      expect(Math.abs(nodes[i]!.x - 500)).toBeLessThanOrEqual(90);
-      expect(Math.abs(nodes[i]!.y - 350)).toBeLessThanOrEqual(90);
+      // Nine nodes fit in the first ring around the centre (500, 360).
+      expect(Math.abs(nodes[i]!.x - 500)).toBeLessThanOrEqual(140);
+      expect(Math.abs(nodes[i]!.y - 360)).toBeLessThanOrEqual(140);
       for (let j = i + 1; j < nodes.length; j++)
         expect(overlap(nodes[i]!, nodes[j]!), `${i} over ${j}`).toBe(false);
     }
+  });
+
+  it('adding different devices in a row gives the Problems panel nothing', () => {
+    const h = harness(blankPage());
+    for (const t of ['firewall', 'l3switch', 'router', 'cloud', 'ec'])
+      h.editor.addNode(t);
+    const crowded = analyzeLayout({
+      title: 'T',
+      customNodes: [],
+      pages: [h.editor.page],
+    }).filter((p) => /too close|overlap/.test(p.message));
+    expect(crowded).toEqual([]);
   });
 
   it('a spot freed by moving the node away is used again', () => {

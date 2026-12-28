@@ -381,3 +381,13 @@
     gap: 4px;
   }
 }
+
+/* A yes / no question (src/ui/confirm-dialog.ts). */
+.confirm-card {
+  width: 440px;
+}
+.confirm-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

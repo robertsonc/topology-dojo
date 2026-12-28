@@ -8,7 +8,11 @@
  * catalog covers the whole built-in vocabulary, so nothing can be UI-only.
  */
 import { BACKDROP_LABELS, BACKDROP_NAMES } from '../render/backdrops.js';
-import { BUILTIN_NODE_TYPES, LINK_TYPES } from './builtins.js';
+import {
+  BUILTIN_NODE_TYPES,
+  LINK_TYPES,
+  builtinNodeLabel,
+} from './builtins.js';
 import { POLICY_MARKER_TYPES } from './markers.js';
 import { LAYER_KINDS } from './layers.js';
 import { LINK_STYLE_DASHES, LINK_STYLE_WIDTH_RANGE } from './link-styles.js';
@@ -472,13 +476,6 @@ const NODE_KEYWORDS: Record<string, string[]> = {
   callout: ['note', 'sticky', 'comment', 'remark', 'annotation', 'postit'],
 };
 
-function titleCase(s: string): string {
-  return s
-    .replace(/^shape:/, '')
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (c) => c.toUpperCase());
-}
-
 /* ── node catalog ─────────────────────────────────────────────────── */
 
 const NODE_CATALOG: Record<string, NodeTypeInfo> = Object.fromEntries(
@@ -513,7 +510,7 @@ const NODE_CATALOG: Record<string, NodeTypeInfo> = Object.fromEntries(
       type,
       {
         type,
-        label: titleCase(type),
+        label: builtinNodeLabel(type),
         category: shape ? 'Shape' : (NODE_CATEGORY[type] ?? 'Other'),
         custom: false,
         fields,
@@ -745,7 +742,7 @@ const LINK_CATALOG: Record<string, LinkTypeInfo> = Object.fromEntries(
     type,
     {
       type,
-      label: titleCase(type),
+      label: builtinNodeLabel(type),
       animated: ANIMATED_LINKS.has(type),
       fields: [...LINK_COMMON, ...(LINK_EXTRAS[type] ?? [])],
     } satisfies LinkTypeInfo,

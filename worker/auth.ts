@@ -10,7 +10,8 @@
  *   GET /auth/github    → start: set a state nonce, bounce to GitHub
  *   GET /callback?state=web… → finish: set the session cookie (handled here)
  *   GET /logout         → clear the session, back to /login
- *   GET /api/me         → { login, name } for the signed-in user (or 401)
+ *   GET /api/me         → { login, name } for the signed-in user (or 401;
+ *                         `?optional=1`: { login: null })
  *
  * The HMAC key for the session cookie is SESSION_HMAC_SECRET when set,
  * otherwise GITHUB_CLIENT_SECRET (see sessionHmacSecret). The dedicated
@@ -212,13 +213,20 @@ export function handleLogout(): Response {
   });
 }
 
-/** GET /api/me → the signed-in user, or 401. Used by the app header chip. */
+/**
+ * GET /api/me → the signed-in user, or 401. The app header chip asks with
+ * `?optional=1`, where being signed out is an answer (`login: null`) and not
+ * a refusal: it asks on every load, and browsers log each 401 as an error.
+ */
 export async function handleMe(
   request: Request,
   env: WorkerEnv,
 ): Promise<Response> {
   const user = await currentUser(request, env);
-  if (!user) return new Response('{}', { status: 401, headers: json });
+  if (!user)
+    return new URL(request.url).searchParams.get('optional') === '1'
+      ? new Response(JSON.stringify({ login: null }), { headers: json })
+      : new Response('{}', { status: 401, headers: json });
   // `admin` lets the app reveal the owner-only Admin chip without exposing the
   // configured admin id; the real gate is the `/api/admin` routes, not this.
   return new Response(

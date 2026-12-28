@@ -49,6 +49,25 @@ export const LINK_TYPES = [
   'optical',
 ] as const;
 
+/** Built-in types whose name is an acronym, as people write them. */
+const ACRONYM_LABELS: Readonly<Record<string, string>> = {
+  ec: 'EC',
+  ap: 'AP',
+  saas: 'SaaS',
+  idcard: 'ID Card',
+};
+
+/** A built-in type's name as shown to people: "Overlay Cloud", "SaaS". */
+export function builtinNodeLabel(type: string): string {
+  return (
+    ACRONYM_LABELS[type] ??
+    type
+      .replace(/^shape:/, '')
+      .replace(/([A-Z])/g, ' $1')
+      .replace(/^./, (c) => c.toUpperCase())
+  );
+}
+
 export type BuiltinNodeType = (typeof BUILTIN_NODE_TYPES)[number];
 export type LinkType = (typeof LINK_TYPES)[number];
 

@@ -749,8 +749,8 @@ report — page/viewBox vs content bounds and margins, crop/clipping problems,
 text-legibility findings (labels overflowing nodes or colliding with
 neighbours; link, flow-path and marker label pills colliding with each other,
 with nodes or with zone titles after the renderer's own collision nudge; links
-drawn through a zone title; zone labels overlapped by content; 24-character
-truncation of node labels, and marker labels past 24 characters that wrap to
+drawn through a zone title; zone labels overlapped by content; node
+labels cut after two lines, and marker labels past 24 characters that wrap to
 two lines), routing quality (link/link crossings, links through
 unrelated node boxes, degenerate link/flow geometry), and density/balance
 signals (overlaps, crowding clusters, unbalanced whitespace). Findings are

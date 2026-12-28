@@ -74,6 +74,12 @@ import { applyRenderTheme, type RenderTheme } from './render/theme.js';
 import { buildTemplate, listTemplates } from './api/templates.js';
 import { openSdwanWizard } from './ui/sdwan-wizard.js';
 import { openTemplateWizard } from './ui/template-wizard.js';
+import { askConfirm } from './ui/confirm-dialog.js';
+import {
+  readSessionView,
+  restoresView,
+  saveSessionView,
+} from './ui/session-view.js';
 import { pageLinkTarget } from './api/page-link.js';
 import { registerCustomNode, registerCustomNodes } from './nodes/render.js';
 import {
@@ -109,7 +115,10 @@ import { overlayActive, registerOverlay } from './ui/overlay.js';
 import { paletteEntries } from './ui/palette-sources.js';
 import { icon, iconSprite, type IconName } from './ui/icons.js';
 import { nodeLabelNudge, linkLabelNudge } from './ui/label-position.js';
-import type { LabelPlacement } from './render/label-placement.js';
+import {
+  nodeLabelRect,
+  type LabelPlacement,
+} from './render/label-placement.js';
 import {
   COMPACT_LAYOUT_MQ,
   PHONE_LAYOUT_MQ,
@@ -133,6 +142,7 @@ import {
   routeKey,
   type FocusFacts,
 } from './ui/key-routing.js';
+import { ipMetaKey, isDeviceType } from './ui/inspector/ip-field.js';
 import { boundsAttrs, findField, numberBounds } from './ui/number-field.js';
 import { isImeKey } from './ui/ime.js';
 import type { SelectionCounts } from './ui/inspector-tabs.js';
@@ -288,7 +298,28 @@ registerBackdrops(window.TopologyDesigner);
 // taken away again when another document is loaded (loadDoc).
 markBaselineNodeTypes(window.TopologyDesigner);
 useDocumentNodeTypes(doc.customNodes);
-let current = 0;
+// The document as it was before anyone touched it: replacing it loses nothing.
+let untouchedDoc = restoredDoc ? null : serializeDoc(doc);
+
+// A reload shows the page, and the part of it, that was on screen before.
+// Until the person does something: a document that arrives later in start-up
+// (a resumed shared copy, a cloud workspace) gets its place back as well.
+let resumeView = readSessionView(sessionStorageOrNone());
+for (const type of ['pointerdown', 'wheel', 'keydown'])
+  window.addEventListener(type, () => (resumeView = null), {
+    capture: true,
+    passive: true,
+  });
+/** The page to open `slot`'s document on: the one last shown, else the first. */
+function openingPage(slot: DocSlot): number {
+  const v = resumeView;
+  if (v?.slot !== slot) return 0;
+  return Math.max(
+    0,
+    doc.pages.findIndex((p) => p.id === v.pageId),
+  );
+}
+let current = openingPage('local');
 
 /* Commands. Every command of the editor is declared in src/ui/commands.ts
  * (its title, its keys). This is the one registry of them: each control of
@@ -1198,6 +1229,73 @@ function miniBarSelectionBox(): EdgeBox | null {
   return { left: a.x, top: a.y, right: b.x, bottom: b.y };
 }
 
+/**
+ * What the selection bar should keep clear of besides the selection: the
+ * nodes in view that are not selected, with their captions, and, for a bar
+ * that belongs to a link, the course of the other links as a row of small
+ * boxes (the next link to pick is often right beside it; a node's bar keeps
+ * its place above the node). A link's course is taken as straight between its
+ * ends and bends, which is near enough to choose a side by.
+ */
+function neighbourBoxes(host: DOMRect, bandLeft: number): EdgeBox[] {
+  const m = overlaySvg.getScreenCTM();
+  if (!m) return [];
+  const px = (x: number, y: number): { x: number; y: number } => ({
+    x: m.a * x + m.c * y + m.e - host.left - bandLeft,
+    y: m.b * x + m.d * y + m.f - host.top,
+  });
+  const inView = (p: { x: number; y: number }): boolean =>
+    p.x > 0 && p.y > 0 && p.x < host.width && p.y < host.height;
+  const boxes: EdgeBox[] = [];
+
+  const selected = editor.selectionElements();
+  const nodes = new Set(selected?.nodes.map((n) => n.id));
+  const at = new Map<string, { x: number; y: number }>();
+  for (const a of editor.page.anchors) at.set(a.id, px(a.x, a.y));
+  for (const n of editor.page.nodes) {
+    const centre = px(n.x, n.y);
+    at.set(n.id, centre);
+    if (nodes.has(n.id) || !inView(centre)) continue;
+    const b = drawnBounds(n);
+    const c = nodeLabelRect(n) ?? b;
+    const a = px(Math.min(b.x, c.x), Math.min(b.y, c.y));
+    const z = px(
+      Math.max(b.x + b.w, c.x + c.w),
+      Math.max(b.y + b.h, c.y + c.h),
+    );
+    boxes.push({ left: a.x, top: a.y, right: z.x, bottom: z.y });
+  }
+
+  const STEP = 24;
+  const links = new Set(editor.selectedLinkIds());
+  if (nodes.size > 0 || links.size === 0) return boxes;
+  for (const l of editor.page.links) {
+    const from = at.get(l.from);
+    const to = at.get(l.to);
+    if (links.has(l.id) || !from || !to) continue;
+    const course = [from, ...(l.waypoints ?? []).map((w) => px(w.x, w.y)), to];
+    for (let k = 1; k < course.length; k++) {
+      const a = course[k - 1]!;
+      const b = course[k]!;
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / STEP);
+      for (let i = 1; i < Math.min(steps, 200); i++) {
+        const p = {
+          x: a.x + ((b.x - a.x) * i) / steps,
+          y: a.y + ((b.y - a.y) * i) / steps,
+        };
+        if (inView(p))
+          boxes.push({
+            left: p.x - 4,
+            top: p.y - 4,
+            right: p.x + 4,
+            bottom: p.y + 4,
+          });
+      }
+    }
+  }
+  return boxes;
+}
+
 let miniBarSuppressed = false;
 function updateMiniBar(): void {
   const link = editor.getSelectedLink();
@@ -1270,6 +1368,7 @@ function updateMiniBar(): void {
     },
     { width: miniBar.offsetWidth || 200, height: miniBar.offsetHeight || 34 },
     { width: bandRight - bandLeft, height: hostRect.height },
+    neighbourBoxes(hostRect, bandLeft),
   );
   miniBar.style.left = `${at.left + bandLeft}px`;
   miniBar.style.top = `${at.top}px`;
@@ -1405,16 +1504,85 @@ function fitView(): void {
   fitLeftInset = 0;
   editor.resetView();
   settleFit();
+  fittedView = editor.getView();
 }
 /** Show a page in the editor, fitted clear of the floating panels. */
 function showPage(page: Page): void {
   fitLeftInset = 0;
   closePathBar(); // a path belongs to the frame it was traced on
   editor.setPage(page);
+  const left = fitLeftInset;
   settleFit();
+  if (openReadable) zoomToReadable(left);
+  fittedView = editor.getView();
 }
+/** The least zoom a generated page opens at: its captions can be read. */
+const READABLE_ZOOM = 0.6;
+/** Whether the open document came from a generator or a template: its pages
+ * open readable. One the person opened or drew opens fitted, as before. */
+let openReadable = false;
+/**
+ * Zoom in to where captions can be read when the fit is smaller than that.
+ * What does not fit then runs off the right and the bottom: the page is shown
+ * from its top left corner, where it is read from. Fit to view shows it all.
+ * `left` is how much of the canvas the open library covers.
+ */
+function zoomToReadable(left: number): void {
+  if (editor.zoom() >= READABLE_ZOOM) return;
+  const fit = editor.getView();
+  const content = editor.contentBounds();
+  if (!content) return;
+  editor.zoomTo(READABLE_ZOOM);
+  const view = editor.getView();
+  const margin = 24 / READABLE_ZOOM;
+  // An axis that still fits stays centred as the fit had it.
+  const fitsX = content.w + 2 * margin <= view.w - left / READABLE_ZOOM;
+  const fitsY = content.h + 2 * margin <= view.h;
+  editor.panTo(
+    fitsX
+      ? fit.x + fit.w / 2
+      : content.x - margin - left / READABLE_ZOOM + view.w / 2,
+    fitsY ? fit.y + fit.h / 2 : content.y - margin + view.h / 2,
+  );
+}
+/** The view the last automatic fit chose, to tell it from one the person did. */
+let fittedView: ReturnType<typeof editor.getView> | null = null;
+/** Put back what this tab showed before a reload. False when there is nothing
+ * to put back for the page on the canvas. */
+function restoreSessionView(): boolean {
+  const v = resumeView;
+  const rect = overlaySvg.getBoundingClientRect();
+  if (!v || v.slot !== activeSlot || v.pageId !== editor.page.id) return false;
+  if (rect.width <= 0 || !restoresView(v, rect)) return false;
+  editor.zoomTo(v.zoom);
+  editor.panTo(v.x, v.y);
+  if (v.fitted) fittedView = editor.getView();
+  return true;
+}
+window.addEventListener('pagehide', () => {
+  const rect = overlaySvg.getBoundingClientRect();
+  if (rect.width <= 0) return;
+  const view = editor.getView();
+  const fit = fittedView;
+  saveSessionView(sessionStorageOrNone(), {
+    slot: activeSlot,
+    pageId: editor.page.id,
+    zoom: editor.zoom(),
+    x: view.x + view.w / 2,
+    y: view.y + view.h / 2,
+    width: rect.width,
+    height: rect.height,
+    fitted:
+      !!fit &&
+      (['x', 'y', 'w', 'h'] as const).every(
+        (k) => Math.abs(fit[k] - view[k]) < 0.01,
+      ),
+  });
+});
 // Initial fit once the canvas has real dimensions (constructor ran pre-layout).
-requestAnimationFrame(fitView);
+requestAnimationFrame(() => {
+  if (!restoreSessionView()) fitView();
+});
 
 /* Replace the whole document (open / new) and refresh everything.
  * `slot` is the autosave destination: every explicit replacement (new, open,
@@ -1428,6 +1596,7 @@ function loadDoc(
   sync = true,
   slot: DocSlot = 'local',
   sameDocument = false,
+  generated = false,
 ): void {
   // A different document: its history starts empty and nothing is playing.
   // `sameDocument` is the one exception — the open workspace document moving
@@ -1463,11 +1632,14 @@ function loadDoc(
   useDocumentNodeTypes(doc.customNodes);
   invalidatePreview(); // custom types replaced — clear cached previews
   finalizeFrameDelete(); // a pending frame restore can't outlive its document
-  current = 0;
+  current = sync ? 0 : openingPage(slot);
+  openReadable = generated;
   buildPalette();
   // Adopt the incoming document's brand palette (canvas + chrome + inputs).
   applyBrandPalette(doc.palette, false);
   showPage(doc.pages[current]!);
+  if (!sync) restoreSessionView();
+  untouchedDoc = null;
   renderFilmstrip();
   renderProblems();
   if (sync) markDirty();
@@ -1581,7 +1753,9 @@ function keepSharedCopy(): void {
 }
 function backToMyDocument(): void {
   activeShareId = undefined;
-  loadDoc(loadLocal() ?? sampleDocument(), false);
+  const mine = loadLocal();
+  loadDoc(mine ?? sampleDocument(), false);
+  if (!mine) untouchedDoc = serializeDoc(doc);
   workspacePanelHandle.resumeLocal();
 }
 function unpublishSharedLink(): void {
@@ -1656,10 +1830,52 @@ if (shareMatch) {
 // (see the bottom of this module).
 
 /* File actions: new / save (download) / open (upload). */
-function newDocument(): void {
-  if (!confirm('Start a new document? Unsaved changes to this one are lost.'))
-    return;
-  if (!closeWorkspaceForDocumentReplacement()) return;
+/** Whether replacing the document on the canvas would lose somebody's work. */
+function hasWorkToLose(): boolean {
+  // Beside a shared copy there is the person's own document, which goes too.
+  if (activeSlot !== 'local') return true;
+  if (serializeDoc(doc) === untouchedDoc) return false;
+  return (
+    doc.pages.some(pageHasContent) ||
+    doc.pages.length > 1 ||
+    doc.customNodes.length > 0 ||
+    (doc.stencils?.length ?? 0) > 0
+  );
+}
+/**
+ * Every "put another document in place of this one" goes through here: ask
+ * once, in the same words, and only when there is something to lose. `what`
+ * is what comes instead, as it reads after "replaced with". Resolves to
+ * whether to go ahead.
+ */
+async function mayReplaceDocument(what: string): Promise<boolean> {
+  const both = activeSlot !== 'local';
+  if (
+    hasWorkToLose() &&
+    !(await askConfirm(app, {
+      title: 'Replace the current diagram?',
+      message: both
+        ? `This shared copy and the diagram saved in this browser will both be replaced with ${what}. You cannot undo this. To keep them, download a copy of each first.`
+        : `“${doc.title}” will be replaced with ${what}. You cannot undo this. To keep it, download a copy first.`,
+      action: 'Replace diagram',
+    }))
+  )
+    return false;
+  return closeWorkspaceForDocumentReplacement();
+}
+/** The same for an imported file, whose question also says what it holds. */
+async function mayReplaceWithImport(question: string): Promise<boolean> {
+  const [title = '', ...rest] = question.split('\n\n');
+  const yes = await askConfirm(app, {
+    title,
+    message: rest.join('\n\n'),
+    action: 'Replace diagram',
+  });
+  return yes && closeWorkspaceForDocumentReplacement();
+}
+
+async function newDocument(): Promise<void> {
+  if (!(await mayReplaceDocument('a blank one'))) return;
   loadDoc(blankDocument('Untitled'));
   promptSignIn();
 }
@@ -1919,13 +2135,13 @@ function generateSdwan(): void {
         theme: currentTheme(),
       });
     },
-    onCreate: (generated) => {
-      if (!confirm('Replace the current diagram? Unsaved changes are lost.'))
-        return;
-      if (!closeWorkspaceForDocumentReplacement()) return;
-      loadDoc(generated);
-    },
+    onCreate: (generated) => void replaceWithGenerated(generated),
   });
+}
+/** Put a generated document in place of the open one, once that is agreed. */
+async function replaceWithGenerated(next: TopologyDocument): Promise<void> {
+  if (await mayReplaceDocument(`“${next.title}”`))
+    loadDoc(next, true, 'local', false, true);
 }
 /** Start a new document from the starter template `id`. */
 function newFromTemplate(id: string): void {
@@ -1940,18 +2156,11 @@ function newFromTemplate(id: string): void {
           calm: true,
           theme: currentTheme(),
         }),
-      onCreate: (generated) => {
-        if (!confirm('Start from this template? Unsaved changes are lost.'))
-          return;
-        if (!closeWorkspaceForDocumentReplacement()) return;
-        loadDoc(generated);
-      },
+      onCreate: (generated) => void replaceWithGenerated(generated),
     })
   )
     return;
-  if (!confirm('Start from this template? Unsaved changes are lost.')) return;
-  if (!closeWorkspaceForDocumentReplacement()) return;
-  loadDoc(buildTemplate(id));
+  void replaceWithGenerated(buildTemplate(id));
 }
 
 const fileInput = app.querySelector<HTMLInputElement>('#fInput')!;
@@ -1978,9 +2187,8 @@ fileInput.addEventListener('change', async () => {
       return;
     }
     const { document, warnings } = classified.result;
-    if (!confirm(importConfirmText(what, document!, warnings))) return;
-    if (!closeWorkspaceForDocumentReplacement()) return;
-    loadDoc(document!);
+    const question = importConfirmText(what, document!, warnings);
+    if (await mayReplaceWithImport(question)) loadDoc(document!);
     return;
   }
   if (classified.kind === 'legacy') {
@@ -1996,9 +2204,7 @@ fileInput.addEventListener('change', async () => {
       document,
       warnings,
     );
-    if (!confirm(question)) return;
-    if (!closeWorkspaceForDocumentReplacement()) return;
-    loadDoc(document);
+    if (await mayReplaceWithImport(question)) loadDoc(document);
     return;
   }
 
@@ -2100,6 +2306,14 @@ function statusProblemsHTML(): string {
     severity === 'error' ? 'has-error' : severity === 'warn' ? 'has-warn' : '';
   return `<button class="sb-problems ${cls}" id="sb-problems" title="${esc(statusTitle)}" aria-label="${esc(statusTitle)}">${icon(statusIcon)}${statusLabel ? ` ${esc(statusLabel)}` : ''}</button>`;
 }
+/** What the pointer does with the tool in hand. */
+function toolHint(): string {
+  if (editor.linkPending())
+    return 'now click the node to link to · Esc to cancel';
+  if (editor.tool === 'link')
+    return 'drag from one node to another, or click one then the other · Esc when done';
+  return 'drag move · wheel zoom · space/middle-drag pan · ? shortcuts';
+}
 function renderStatus(): void {
   if (!statusReady) return; // editor / statusbar not wired yet
   const p = editor.page;
@@ -2116,9 +2330,9 @@ function renderStatus(): void {
     `<span class="sb-minor"><span class="sb-k">history</span> ${editor.historyDepth()}</span>` +
     `<span><span class="sb-k">zoom</span> ${Math.round(editor.zoom() * 100)}%</span>` +
     statusProblemsHTML() +
-    `<span class="sb-hint">drag move · wheel zoom · space/middle-drag pan · ? shortcuts</span>`;
+    `<span class="sb-hint">${toolHint()}</span>`;
   fitStatus(
-    `${editor.tool}|${cur.length}|${p.nodes.length}|${p.links.length}|${p.anchors.length}|${p.zones.length}|${sel}|${editor.historyDepth()}|${editor.zoom()}|${problemsView.statusLabel}`,
+    `${editor.tool}|${editor.linkPending()}|${cur.length}|${p.nodes.length}|${p.links.length}|${p.anchors.length}|${p.zones.length}|${sel}|${editor.historyDepth()}|${editor.zoom()}|${problemsView.statusLabel}`,
   );
   refreshChrome();
 }
@@ -3316,9 +3530,22 @@ function fieldPatch(
   return { [parent]: next };
 }
 
-/** Node metadata key/value editor (serials, versions, hostnames, sites…). */
-function metaHtml(meta?: Record<string, string | number | boolean>): string {
+/**
+ * Node metadata: the IP address in a field of its own, then a key/value
+ * editor for the rest (serials, versions, hostnames, sites…). The address is
+ * ordinary metadata (`meta.ip`, see ipMetaKey), so Find, exports and agents
+ * read and write it like any other entry.
+ */
+function metaHtml(node: NodeConfig): string {
+  const meta = node.meta;
+  const ipKey = ipMetaKey(meta);
+  const ipField =
+    ipKey in (meta ?? {}) || isDeviceType(node.type)
+      ? `<label class="insp-row"><span>IP address</span>` +
+        `<input class="field meta-ip" data-ip-key="${esc(ipKey)}" value="${esc(String(meta?.[ipKey] ?? ''))}" placeholder="10.0.0.1/24" autocomplete="off" spellcheck="false" /></label>`
+      : '';
   const rows = Object.entries(meta ?? {})
+    .filter(([k]) => !ipField || k !== ipKey)
     .map(
       ([k, v]) =>
         `<div class="meta-row" data-mk="${esc(k)}">` +
@@ -3328,6 +3555,7 @@ function metaHtml(meta?: Record<string, string | number | boolean>): string {
     )
     .join('');
   return (
+    ipField +
     `<div class="insp-sublabel">Metadata</div>` +
     rows +
     `<div class="meta-row meta-add">` +
@@ -3364,6 +3592,21 @@ function wireMeta(_meta?: Record<string, string | number | boolean>): void {
           renderInspector();
         });
     });
+  const ip = inspector.querySelector<HTMLInputElement>('.meta-ip');
+  ip?.addEventListener('input', () => {
+    const next = cur();
+    const key = ip.dataset.ipKey!;
+    const value = ip.value.trim();
+    if (value) next[key] = value;
+    else delete next[key];
+    editor.updateNode(
+      {
+        meta: Object.keys(next).length ? next : undefined,
+      } as Record<string, unknown>,
+      !editing,
+    );
+    editing = true;
+  });
   const addRow = inspector.querySelector<HTMLElement>('.meta-add');
   const add = (): void => {
     const k = addRow?.querySelector<HTMLInputElement>('.meta-nk')?.value.trim();
@@ -3505,7 +3748,7 @@ function setValueCount(
 function nodeFieldControl(node: NodeConfig): (f: FieldSpec) => string {
   const cfg = node as Record<string, unknown>;
   return (f) => {
-    if (f.key === 'meta') return metaHtml(node.meta);
+    if (f.key === 'meta') return metaHtml(node);
     if (f.key === 'source') return readOnlyFieldRow(f, cfg.source);
     if (f.key === 'linkAttach') return linkAttachControl(f, node);
     return fieldControl(f, cfg);
@@ -4736,7 +4979,7 @@ function buildPalette(): void {
       // §5: surface the EC+Axis container form as its own palette entry — it
       // reads distinctly from a plain EC and from a standalone connector node.
       if (info.type === 'ec')
-        html += `<button class="pitem" data-type="ec" data-variant="axis" title="EC hosting the Axis SSE/ZTNA connector as a container">${nodePreviewSVG('ec', { variant: 'axis' })}<span class="plabel">EC + Axis Connector (container)</span></button>`;
+        html += `<button class="pitem" data-type="ec" data-variant="axis" title="EC hosting the Axis SSE/ZTNA connector as a container">${nodePreviewSVG('ec', { variant: 'axis' })}<span class="plabel">EC + Axis</span></button>`;
     }
   }
 
@@ -6089,7 +6332,7 @@ attachMenuButton(
 );
 
 /* Account menu. Sign-in is optional for the editor; the Worker reports the
- * current user at /api/me (401 for a guest); when that succeeds we reveal the account chip, whose
+ * current user at /api/me (`login: null` for a guest); when that succeeds we reveal the account chip, whose
  * menu says who is signed in and holds API keys, Authoring preferences, Admin
  * (the owner only), Theme and Sign out. In Vite dev there's no Worker (auth is
  * bypassed) so the fetch 404s and the chip stays hidden — no login UI in dev. All
@@ -6197,18 +6440,20 @@ function wireSignInChip(): void {
 
 async function showUserChip(): Promise<void> {
   try {
-    const res = await fetch('/api/me', {
+    const res = await fetch('/api/me?optional=1', {
       headers: { accept: 'application/json' },
     });
-    // The hosted Worker answers 401 for a visitor with no session. (Vite dev
-    // has no Worker: that is a 404 or the app shell, and shows nothing.)
+    // For a visitor with no session the hosted Worker answers `login: null`
+    // (401 from a Worker older than this page). Vite dev has no Worker: that
+    // is a 404 or the app shell, and shows nothing.
     if (res.status === 401) wireSignInChip();
     if (!res.ok) return;
     const me = (await res.json()) as {
-      login?: string;
+      login?: string | null;
       name?: string;
       admin?: boolean;
     };
+    if (me.login === null) wireSignInChip();
     if (me.login) {
       signedInLogin = me.login;
       signedInAdmin = !!me.admin;
@@ -7203,6 +7448,15 @@ window.addEventListener('keyup', (e) => {
     releaseFocus(e.target);
 });
 window.addEventListener('blur', () => editor.setSpacePan(false));
+
+/** This tab's session storage, or a stand-in where the browser blocks it. */
+function sessionStorageOrNone(): Pick<Storage, 'getItem' | 'setItem'> {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return { getItem: () => null, setItem: () => undefined };
+  }
+}
 
 function esc(s: string): string {
   return s.replace(/[<>&"]/g, (c) =>

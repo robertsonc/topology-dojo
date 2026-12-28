@@ -56,7 +56,6 @@ test('an inline rename committed by clicking another node renames the right one'
   page,
 }) => {
   await bootEditor(page);
-  page.once('dialog', (d) => void d.accept());
   await menuCommand(page, 'file.new');
   await expect.poll(() => statusCount(page, 'nodes')).toBe(0);
 
