@@ -2,9 +2,11 @@
  * Port pills (proposal 0008, W4) + bundle outlines (W3).
  *
  * In pill mode an endpoint (port) label is drawn ON the node's edge where
- * the link attaches — a dark pill, rotated to the side's normal (vertical
- * text on north/south edges, horizontal on east/west), extending OUTWARD
- * from the attach point so the wire appears to leave the pill's far end
+ * the link attaches — a dark pill. Its text is upright where the page has
+ * room for that; when the pills of a north or south edge would then run into
+ * each other or into another node, every such pill on the page is turned to
+ * the side's normal instead (vertical text), so one page reads one way. It
+ * extends OUTWARD from the attach point, so the wire appears to leave its far end
  * (the pill is opaque and sits over the wire's first few px). Pills take
  * the attachment point the engine draws — mirrored by render/link-attach —
  * so under `linkAttach.distribute` they sit in the node's even slots and
@@ -16,8 +18,10 @@
  * mode (render/core + the browser facade). Pure and DOM-free; the layout
  * analyzer and the inspector read the same rects.
  */
+import { nodeLabelRect } from './label-placement.js';
 import { endPortLabel } from '../api/hardware.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
+import { layerPage } from '../api/layers.js';
 import type { CustomNodeSpec } from '../nodes/spec.js';
 import type { LinkConfig, NodeConfig } from '../vendor/topology-ds.js';
 import type { BoundsRect } from '../api/geometry.js';
@@ -57,8 +61,11 @@ export interface PortPill {
   side: Side;
   /** The pill rectangle, page coordinates. */
   rect: BoundsRect;
-  /** The attach point the pill grows outward from. */
+  /** The point the pill grows outward from: the attach point, or past the
+   * node's caption when that is in the way. */
   at: { x: number; y: number };
+  /** The text runs up the page: a north / south pill with no room upright. */
+  turned: boolean;
   bundle?: string;
 }
 
@@ -110,9 +117,17 @@ export function pillRect(
   at: { x: number; y: number },
   side: Side,
   label: string,
+  turned = true,
 ): BoundsRect {
   const len = pillLength(label);
   const w = PORT_PILL.width;
+  if (!turned && (side === 'n' || side === 's'))
+    return {
+      x: at.x - len / 2,
+      y: side === 'n' ? at.y - w : at.y,
+      w: len,
+      h: w,
+    };
   switch (side) {
     case 'n':
       return { x: at.x - w / 2, y: at.y - len, w, h: len };
@@ -123,6 +138,29 @@ export function pillRect(
     default:
       return { x: at.x, y: at.y - w / 2, w: len, h: w };
   }
+}
+
+/**
+ * Where a pill on a north / south side starts: the attach point, or the far
+ * edge of the node's own caption when the pill would lie on the name.
+ */
+function pastLabel(
+  node: NodeConfig,
+  side: Side,
+  at: { x: number; y: number },
+  label: string,
+): { x: number; y: number } {
+  if (side !== 'n' && side !== 's') return at;
+  const name = nodeLabelRect(node);
+  if (!name) return at;
+  const pill = pillRect(at, side, label, false);
+  const apart =
+    pill.x >= name.x + name.w ||
+    pill.x + pill.w <= name.x ||
+    pill.y >= name.y + name.h ||
+    pill.y + pill.h <= name.y;
+  if (apart) return at;
+  return { x: at.x, y: side === 's' ? name.y + name.h + 1 : name.y - 1 };
 }
 
 /** Every port pill on a page (ends in pill mode with a label), in link order. */
@@ -151,8 +189,8 @@ export function portPills(
       if (!node || portLabelMode(page, node) !== 'pill') continue;
       ends ??= attach.endpoints(l);
       if (!ends) break;
-      const at = ends[end];
-      const side = sideOf(boxOf(node), at);
+      const side = sideOf(boxOf(node), ends[end]);
+      const at = pastLabel(node, side, ends[end], label);
       const bundle = endBundle(l, end);
       out.push({
         linkId: l.id,
@@ -160,13 +198,42 @@ export function portPills(
         nodeId: node.id,
         label,
         side,
-        rect: pillRect(at, side, label),
+        rect: pillRect(at, side, label, false),
         at,
+        turned: false,
         ...(bundle ? { bundle } : {}),
       });
     }
   }
+  if (!uprightFits(out, page, hitBoxes))
+    for (const p of out)
+      if (p.side === 'n' || p.side === 's') {
+        p.turned = true;
+        p.rect = pillRect(p.at, p.side, p.label, true);
+      }
   return out;
+}
+
+/** Whether every upright pill keeps clear of the others and of the nodes. */
+function uprightFits(
+  pills: readonly PortPill[],
+  page: Page,
+  hitBoxes: Parameters<typeof engineAABB>[1],
+): boolean {
+  const near = (a: BoundsRect, b: BoundsRect, gap: number): boolean =>
+    a.x < b.x + b.w + gap &&
+    b.x < a.x + a.w + gap &&
+    a.y < b.y + b.h + gap &&
+    b.y < a.y + a.h + gap;
+  return pills.every((p, i) => {
+    if (p.side !== 'n' && p.side !== 's') return true;
+    return (
+      !pills.some((q, j) => j !== i && near(p.rect, q.rect, PORT_PILL.gap)) &&
+      !page.nodes.some(
+        (n) => n.id !== p.nodeId && near(p.rect, engineAABB(n, hitBoxes), 0),
+      )
+    );
+  });
 }
 
 /** Per-side pill band depth (px past the engine's hit box) per node. */
@@ -262,8 +329,16 @@ const PILL_TEXT = '#141820';
 const OUTLINE = '#7d8a92';
 
 /** The pills + bundle outlines overlay `<g>` for a page, or '' when none. */
-export function portPillsSVG(doc: TopologyDocument, page: Page): string {
-  const pills = portPills(page, doc.customNodes);
+export function portPillsSVG(
+  doc: TopologyDocument,
+  page: Page,
+  visibleLayers?: readonly string[],
+): string {
+  // A pill goes with its link: none is left behind for one that is hidden.
+  const pills = portPills(
+    layerPage(page, doc.layers, visibleLayers),
+    doc.customNodes,
+  );
   if (!pills.length) return '';
   let s = `<g class="tds-port-pills" font-family="ui-monospace,monospace">`;
   for (const o of bundleOutlines(pills, doc.bundles)) {
@@ -278,8 +353,7 @@ export function portPillsSVG(doc: TopologyDocument, page: Page): string {
     const r = p.rect;
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
-    const vertical = p.side === 'n' || p.side === 's';
-    const tf = vertical ? ` transform="rotate(-90 ${cx} ${cy})"` : '';
+    const tf = p.turned ? ` transform="rotate(-90 ${cx} ${cy})"` : '';
     s +=
       `<g data-link-id="${escXml(p.linkId)}" data-end="${p.end}">` +
       `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${PORT_PILL.width / 2}" fill="${PILL_FILL}"/>` +

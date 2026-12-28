@@ -8,8 +8,8 @@
  * density findings as a few KB of actionable text instead of the SVG payload.
  *
  * Label sizes are heuristic ESTIMATES mirroring the engine's conventions
- * (public/vendor/topology-ds.js): node labels render at font-size 10 truncated
- * to 24 chars (~6px/char, baseline at y + labelOffset, default 24); zone labels
+ * (public/vendor/topology-ds.js): node labels render at font-size 10 wrapped
+ * at 24 chars (~6px/char, 2 lines, baseline at y + labelOffset, default 24); zone labels
  * render at font-size 9 (~5.4px/char) just inside the zone's top edge. Zone
  * boxes pad the member positions ±40x/±30y plus the zone padding, exactly as
  * `_renderZoneRect` does.
@@ -52,7 +52,7 @@
  */
 import type { WiresheetLayout } from './wiresheet.js';
 import { nodeLabelRect } from './label-placement.js';
-import { linkChipRect } from './link-chips.js';
+import { linkChipRect, sharedLabelPerp } from './link-chips.js';
 import { NODE_LABEL, nodeLabelLines } from './node-labels.js';
 import { zoneBox } from './zone-box.js';
 import { portPills } from './port-pills.js';
@@ -75,6 +75,7 @@ import { LAYOUT_RULES, parseViewBox, rectGap } from '../api/layout.js';
 import {
   MARKER_LABEL_GAP,
   MARKER_LABEL_NOTE_CHARS,
+  PERP_NUDGE,
   engineNodeAABB,
   labelLines,
   longestSegment,
@@ -429,7 +430,7 @@ function checkText(
   }
   for (const n of page.nodes) {
     const label = typeof n.label === 'string' ? n.label : '';
-    // Only the classic below-node label is truncated; text boxes, callouts
+    // Only the classic below-node label is ever cut; text boxes, callouts
     // and shapes word-wrap theirs in full, so they never get a label rect.
     const lr = labels.get(n.id);
     if (!lr) continue;
@@ -438,16 +439,7 @@ function checkText(
       add(
         'note',
         'text',
-        `label "${label}" on node "${n.id}" is ${label.length} chars — it wraps to ${NODE_LABEL.label.maxLines} lines at labelWidth ${String(n.labelWidth)} and is cut with an ellipsis; widen labelWidth or shorten it`,
-      );
-    else if (
-      n.labelWidth == null &&
-      label.length > NODE_LABEL.label.truncateChars
-    )
-      add(
-        'note',
-        'text',
-        `label "${label}" on node "${n.id}" is ${label.length} chars — the renderer truncates it to ${NODE_LABEL.label.truncateChars} with an ellipsis; set labelWidth to wrap it instead`,
+        `label "${label}" on node "${n.id}" is ${label.length} chars — it wraps to ${NODE_LABEL.label.maxLines} lines at ${n.labelWidth == null ? `${NODE_LABEL.label.wrapChars} chars` : `labelWidth ${String(n.labelWidth)}`} and is cut with an ellipsis; ${n.labelWidth == null ? 'set' : 'widen'} labelWidth or shorten it`,
       );
     if (lines.sublabelCut)
       add(
@@ -639,8 +631,11 @@ function placePills(
     // (#301).
     const e = attach.endpoints(l);
     // Every type but `line` draws a fixed chip of its own size, beside the
-    // wire on the engine's side, and is never slid clear (`link-chips.ts`).
-    const chip = linkChipRect(l, e ? e.from : a, e ? e.to : b);
+    // wire on the engine's side, and is never slid clear (`link-chips.ts`),
+    // save a tunnel or WireGuard link over another link: a pill as below.
+    const perp = sharedLabelPerp(l, page.links);
+    const chip =
+      perp === null ? linkChipRect(l, e ? e.from : a, e ? e.to : b) : undefined;
     if (chip === null) continue; // this type draws no centre label
     if (chip) {
       place('link', l.id, chip, null, new Set([l.from, l.to]));
@@ -648,6 +643,11 @@ function placePills(
     }
     const seg = polylineSegments(e ? [e.from, e.to] : [a, b])[0]!;
     const anchor = segmentLabelAnchor(seg);
+    if (perp !== null) {
+      // On the chip's side of the wire, at the chip's distance.
+      anchor.x += anchor.dir.y * (PERP_NUDGE + perp);
+      anchor.y -= anchor.dir.x * (PERP_NUDGE + perp);
+    }
     const s =
       typeof l.labelScale === 'number' && Number.isFinite(l.labelScale)
         ? Math.min(4, Math.max(0.25, l.labelScale))

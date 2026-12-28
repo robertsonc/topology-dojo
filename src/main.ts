@@ -10,7 +10,8 @@
 // Latin-only subset: the UI is latin, and the aggregate weight CSS ships six
 // @font-face subsets (cyrillic/greek/vietnamese/…) per weight, bloating the
 // deployed bundle 6x for glyphs this app never draws.
-import { pageFramedForExport } from './render/content-bounds.js';
+import { pageFramedForExport, presentFrame } from './render/content-bounds.js';
+import { portTablesSVG } from './render/port-table.js';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
@@ -30,6 +31,7 @@ import {
 } from './vendor/topology-ds.js';
 import {
   blankPage,
+  copyName,
   duplicatePage,
   pageHasContent,
   sampleDocument,
@@ -45,6 +47,7 @@ import {
   loadLocal,
   parseDoc,
   saveSerialized,
+  isStillBlank,
   serializeDoc,
   type DocSlot,
 } from './pages/persist.js';
@@ -66,14 +69,25 @@ import { documentToPptx } from './export/pptx.js';
 import { documentToMermaid } from './export/mermaid.js';
 import { userToClient } from './editor/coords.js';
 import { placeSelectionBar, type EdgeBox } from './ui/selection-bar-place.js';
-import { nodeBounds } from './api/geometry.js';
+import { drawnBounds } from './api/geometry.js';
 import { documentOverlaySVG } from './render/overlays.js';
 import { sheetPaperPt } from './api/sheet.js';
+import { layerPage } from './api/layers.js';
 import { captionSVG } from './editor/caption.js';
-import { applyRenderTheme, type RenderTheme } from './render/theme.js';
+import {
+  applyRenderTheme,
+  themeBackground,
+  type RenderTheme,
+} from './render/theme.js';
 import { buildTemplate, listTemplates } from './api/templates.js';
 import { openSdwanWizard } from './ui/sdwan-wizard.js';
 import { openTemplateWizard } from './ui/template-wizard.js';
+import { askConfirm } from './ui/confirm-dialog.js';
+import {
+  readSessionView,
+  restoresView,
+  saveSessionView,
+} from './ui/session-view.js';
 import { pageLinkTarget } from './api/page-link.js';
 import { registerCustomNode, registerCustomNodes } from './nodes/render.js';
 import {
@@ -109,7 +123,10 @@ import { overlayActive, registerOverlay } from './ui/overlay.js';
 import { paletteEntries } from './ui/palette-sources.js';
 import { icon, iconSprite, type IconName } from './ui/icons.js';
 import { nodeLabelNudge, linkLabelNudge } from './ui/label-position.js';
-import type { LabelPlacement } from './render/label-placement.js';
+import {
+  nodeLabelRect,
+  type LabelPlacement,
+} from './render/label-placement.js';
 import {
   COMPACT_LAYOUT_MQ,
   PHONE_LAYOUT_MQ,
@@ -133,15 +150,26 @@ import {
   routeKey,
   type FocusFacts,
 } from './ui/key-routing.js';
+import { ipMetaKey, isDeviceType } from './ui/inspector/ip-field.js';
 import { boundsAttrs, findField, numberBounds } from './ui/number-field.js';
 import { isImeKey } from './ui/ime.js';
 import type { SelectionCounts } from './ui/inspector-tabs.js';
 import {
-  SWATCHES,
   closeColourPopover,
   colourRowHtml,
+  currentPalette,
+  openColourPanel,
   wireColourControls,
 } from './ui/inspector/color-control.js';
+import { barColours } from './ui/palettes.js';
+import {
+  layerOptions,
+  linkFieldHtml,
+  parentZoneOptions,
+  type RefOption,
+  refSelectHtml,
+  wireLinkFields,
+} from './ui/inspector/ref-fields.js';
 import type { InspectorContext } from './ui/inspector/context.js';
 import { adoptSharedControls } from './ui/inspector/controls.js';
 import { markFocus, restoreFocus } from './ui/inspector/focus-keep.js';
@@ -175,7 +203,11 @@ import {
   wireSelectionHeader,
   type SelectionHeader,
 } from './ui/inspector/selection-header.js';
-import { browserStorage } from './ui/inspector/storage.js';
+import {
+  browserStorage,
+  readStored,
+  writeStored,
+} from './ui/inspector/storage.js';
 import { mountInspectorTabs } from './ui/inspector/tabs.js';
 import {
   commandArg,
@@ -206,6 +238,7 @@ import {
   type ElementKind,
   type PageElements,
 } from './ui/page-elements.js';
+import { elementNames, type ElementNames } from './ui/element-names.js';
 import { problemField, problemsDockView } from './ui/problems-dock.js';
 import {
   typeOptionGroups,
@@ -224,7 +257,7 @@ import { exportRenderOptions } from './ui/export-options.js';
 import { exportReport, type ExportState } from './ui/export-status.js';
 import { classifyOpenedFile } from './import/open.js';
 import { validateDocument, type Problem } from './api/validate.js';
-import { analyzeLayout } from './api/layout.js';
+import { analyzeLayout, zoneStrays } from './api/layout.js';
 import { DEFAULT_LINK_ATTACH, genId } from './api/builder.js';
 import {
   analyzePath,
@@ -288,7 +321,28 @@ registerBackdrops(window.TopologyDesigner);
 // taken away again when another document is loaded (loadDoc).
 markBaselineNodeTypes(window.TopologyDesigner);
 useDocumentNodeTypes(doc.customNodes);
-let current = 0;
+// The document as it was before anyone touched it: replacing it loses nothing.
+let untouchedDoc = restoredDoc ? null : serializeDoc(doc);
+
+// A reload shows the page, and the part of it, that was on screen before.
+// Until the person does something: a document that arrives later in start-up
+// (a resumed shared copy, a cloud workspace) gets its place back as well.
+let resumeView = readSessionView(sessionStorageOrNone());
+for (const type of ['pointerdown', 'wheel', 'keydown'])
+  window.addEventListener(type, () => (resumeView = null), {
+    capture: true,
+    passive: true,
+  });
+/** The page to open `slot`'s document on: the one last shown, else the first. */
+function openingPage(slot: DocSlot): number {
+  const v = resumeView;
+  if (v?.slot !== slot) return 0;
+  return Math.max(
+    0,
+    doc.pages.findIndex((p) => p.id === v.pageId),
+  );
+}
+let current = openingPage('local');
 
 /* Commands. Every command of the editor is declared in src/ui/commands.ts
  * (its title, its keys). This is the one registry of them: each control of
@@ -420,7 +474,7 @@ app.innerHTML = `
       <button type="button" class="icon-btn icon-btn-lg on" id="tSelect" title="${tip('tool.select')}" aria-label="Select/move tool" aria-pressed="true">${icon('tool-select')}</button>
       <button type="button" class="icon-btn icon-btn-lg" id="ccHand" title="${tip('tool.hand')} — or hold Space to pan anytime" aria-label="Hand / pan tool" aria-pressed="false">${icon('hand')}</button>
       <button type="button" class="icon-btn icon-btn-lg" id="tLink" title="${tip('tool.link')}" aria-label="Draw link tool" aria-pressed="false">${icon('tool-link')}</button>
-      <button type="button" class="icon-btn icon-btn-lg" id="tAnchor" title="${tip('tool.anchor')} — free-floating link endpoints" aria-label="Drop anchor tool" aria-pressed="false">${icon('anchor')}</button>
+      <button type="button" class="icon-btn icon-btn-lg" id="tAnchor" title="${tip('tool.anchor')} — a spot for a link to end on where there is no device (a wall jack, a handoff, the page edge)" aria-label="Drop anchor tool" aria-pressed="false">${icon('anchor')}</button>
       </div>
       <span class="rail-sep" aria-hidden="true"></span>
       <button type="button" class="icon-btn icon-btn-lg" id="palette-toggle" title="${tip('view.toggleLibrary', 'Hide node library')}" aria-label="Node library" aria-pressed="true">${icon('panel-left-close')}</button>
@@ -435,6 +489,7 @@ app.innerHTML = `
     </aside>
     <div class="canvas-col">
       <div class="canvas-area" id="canvas-area">
+        <div class="canvas-note" id="canvas-note" role="status"></div>
         <div class="tds-root">
           <div class="tds-canvas-row">
             <div class="tds-canvas canvas-host">
@@ -854,6 +909,62 @@ const renderLayerOpts = (): {
   linkStyles: doc.linkStyles,
 });
 editor.setRenderOpts(renderLayerOpts);
+// Find, a problem or the palette can point at something on a hidden layer: go
+// to where it is, say why it does not show, and offer to show it.
+editor.onHiddenTarget = (id, layerId) => {
+  const layer = doc.layers?.find((l) => l.id === layerId);
+  const name = elementNames(editor.page).of(id) ?? 'This element';
+  showCanvasNote(
+    `${name} is on the layer “${layer?.name || layerId}”, which is hidden.`,
+    {
+      label: 'Show layer',
+      run: () => {
+        if (layer) layer.defaultVisible = true;
+        editor.rerender();
+        const { nodes, links } = editor.page;
+        const kind = nodes.some((n) => n.id === id)
+          ? 'node'
+          : links.some((l) => l.id === id)
+            ? 'link'
+            : 'zone';
+        editor.selectElement(kind, id);
+        renderInspector();
+        markDirty();
+      },
+    },
+  );
+};
+
+/** A line over the canvas about something just done or asked for, with one
+ * thing to do about it; it goes by itself, or with the next press there. */
+let canvasNoteTimer: ReturnType<typeof setTimeout> | undefined;
+function hideCanvasNote(): void {
+  clearTimeout(canvasNoteTimer);
+  document.querySelector('#canvas-note')?.replaceChildren();
+}
+function showCanvasNote(
+  text: string,
+  action?: { label: string; run: () => void },
+): void {
+  const el = document.querySelector<HTMLElement>('#canvas-note');
+  if (!el) return;
+  clearTimeout(canvasNoteTimer);
+  const words = document.createElement('span');
+  words.textContent = text;
+  el.replaceChildren(words);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn-sm';
+    b.textContent = action.label;
+    b.addEventListener('click', () => {
+      hideCanvasNote();
+      action.run();
+    });
+    el.append(b);
+  }
+  canvasNoteTimer = setTimeout(hideCanvasNote, 10000);
+}
 
 /* ── inline label editing (double-click a node / link / zone) ─────────
  * The editor resolves the double-click into a selected element + a client-
@@ -1053,11 +1164,22 @@ miniBar.className = 'mini-bar';
 miniBar.hidden = true;
 document.querySelector('.canvas-host')?.appendChild(miniBar);
 
+/** Colour what is selected; `undefined` gives back the type's own colour. */
+function colourSelection(color: string | undefined, commit = true): void {
+  if (editor.getSelectedLink()) editor.updateLink({ color }, commit);
+  else editor.colorSelection(color, commit);
+}
+
 function miniBarHtml(kind: 'node' | 'link'): string {
-  const swatches = SWATCHES.map(
-    (c) =>
-      `<button class="mb-sw" data-mbcolor="${c}" style="background:${c}" title="${c}" aria-label="Color ${c}"></button>`,
-  ).join('');
+  const swatches =
+    `<span class="mb-swatches">` +
+    barColours(currentPalette())
+      .map(
+        (c) =>
+          `<button class="mb-sw" data-mbcolor="${c.hex}" style="background:${c.hex}" title="${esc(c.name)}" aria-label="Color ${esc(c.name)}"></button>`,
+      )
+      .join('') +
+    `</span><button type="button" class="icon-btn mb-btn" id="mbColour" title="More colors" aria-label="More colors" aria-haspopup="dialog" aria-expanded="false">${icon('chevron-down')}</button>`;
   const emph = `<button type="button" class="icon-btn mb-btn" id="mbEmph" title="Emphasize on this page" aria-label="Emphasize on this page" aria-pressed="false">${icon('star')}</button>`;
   if (kind === 'link') {
     const info = editor.selectedLinkInfo();
@@ -1180,7 +1302,7 @@ function miniBarSelectionBox(): EdgeBox | null {
   } else {
     const sel = editor.selectionElements();
     for (const n of sel?.nodes ?? []) {
-      const b = nodeBounds(n);
+      const b = drawnBounds(n);
       add(b.x, b.y);
       add(b.x + b.w, b.y + b.h);
     }
@@ -1196,6 +1318,73 @@ function miniBarSelectionBox(): EdgeBox | null {
   const a = userToClient(overlaySvg, minX, minY);
   const b = userToClient(overlaySvg, maxX, maxY);
   return { left: a.x, top: a.y, right: b.x, bottom: b.y };
+}
+
+/**
+ * What the selection bar should keep clear of besides the selection: the
+ * nodes in view that are not selected, with their captions, and, for a bar
+ * that belongs to a link, the course of the other links as a row of small
+ * boxes (the next link to pick is often right beside it; a node's bar keeps
+ * its place above the node). A link's course is taken as straight between its
+ * ends and bends, which is near enough to choose a side by.
+ */
+function neighbourBoxes(host: DOMRect, bandLeft: number): EdgeBox[] {
+  const m = overlaySvg.getScreenCTM();
+  if (!m) return [];
+  const px = (x: number, y: number): { x: number; y: number } => ({
+    x: m.a * x + m.c * y + m.e - host.left - bandLeft,
+    y: m.b * x + m.d * y + m.f - host.top,
+  });
+  const inView = (p: { x: number; y: number }): boolean =>
+    p.x > 0 && p.y > 0 && p.x < host.width && p.y < host.height;
+  const boxes: EdgeBox[] = [];
+
+  const selected = editor.selectionElements();
+  const nodes = new Set(selected?.nodes.map((n) => n.id));
+  const at = new Map<string, { x: number; y: number }>();
+  for (const a of editor.page.anchors) at.set(a.id, px(a.x, a.y));
+  for (const n of editor.page.nodes) {
+    const centre = px(n.x, n.y);
+    at.set(n.id, centre);
+    if (nodes.has(n.id) || !inView(centre)) continue;
+    const b = drawnBounds(n);
+    const c = nodeLabelRect(n) ?? b;
+    const a = px(Math.min(b.x, c.x), Math.min(b.y, c.y));
+    const z = px(
+      Math.max(b.x + b.w, c.x + c.w),
+      Math.max(b.y + b.h, c.y + c.h),
+    );
+    boxes.push({ left: a.x, top: a.y, right: z.x, bottom: z.y });
+  }
+
+  const STEP = 24;
+  const links = new Set(editor.selectedLinkIds());
+  if (nodes.size > 0 || links.size === 0) return boxes;
+  for (const l of editor.page.links) {
+    const from = at.get(l.from);
+    const to = at.get(l.to);
+    if (links.has(l.id) || !from || !to) continue;
+    const course = [from, ...(l.waypoints ?? []).map((w) => px(w.x, w.y)), to];
+    for (let k = 1; k < course.length; k++) {
+      const a = course[k - 1]!;
+      const b = course[k]!;
+      const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / STEP);
+      for (let i = 1; i < Math.min(steps, 200); i++) {
+        const p = {
+          x: a.x + ((b.x - a.x) * i) / steps,
+          y: a.y + ((b.y - a.y) * i) / steps,
+        };
+        if (inView(p))
+          boxes.push({
+            left: p.x - 4,
+            top: p.y - 4,
+            right: p.x + 4,
+            bottom: p.y + 4,
+          });
+      }
+    }
+  }
+  return boxes;
 }
 
 let miniBarSuppressed = false;
@@ -1270,6 +1459,7 @@ function updateMiniBar(): void {
     },
     { width: miniBar.offsetWidth || 200, height: miniBar.offsetHeight || 34 },
     { width: bandRight - bandLeft, height: hostRect.height },
+    neighbourBoxes(hostRect, bandLeft),
   );
   miniBar.style.left = `${at.left + bandLeft}px`;
   miniBar.style.top = `${at.top}px`;
@@ -1285,10 +1475,30 @@ miniBar.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const sw = t.closest<HTMLButtonElement>('[data-mbcolor]');
   if (sw) {
-    const color = sw.dataset.mbcolor!;
-    if (editor.getSelectedLink()) editor.updateLink({ color });
-    else editor.updateSelectedNodes({ color });
+    colourSelection(sw.dataset.mbcolor!);
     renderInspector();
+    return;
+  }
+  const more = t.closest<HTMLButtonElement>('#mbColour');
+  if (more) {
+    // One undo step for the whole visit, however far a slider travels.
+    let stored = false;
+    const el = editor.getSelectedLink() ?? editor.getSelectedNode();
+    openColourPanel(document.body, more, {
+      name: 'Selection color',
+      current: el?.color as string | undefined,
+      onPick: (colour) => {
+        colourSelection(colour, !stored);
+        stored = true;
+      },
+      onClose: () =>
+        setTimeout(() => {
+          renderInspector();
+          // A palette chosen there is the bar's too.
+          miniBar.dataset.layout = '';
+          updateMiniBar();
+        }, 0),
+    });
     return;
   }
   const cmd = t.closest<HTMLButtonElement>('.mb-cmd');
@@ -1317,6 +1527,7 @@ miniBar.addEventListener('change', (e) => {
 });
 // Hide while a canvas gesture is in flight; re-anchor when it settles.
 overlaySvg.addEventListener('pointerdown', () => {
+  hideCanvasNote();
   miniBarSuppressed = true;
   miniBar.hidden = true;
   // Working on the canvas ends flipbook playback: each flip would otherwise
@@ -1405,16 +1616,85 @@ function fitView(): void {
   fitLeftInset = 0;
   editor.resetView();
   settleFit();
+  fittedView = editor.getView();
 }
 /** Show a page in the editor, fitted clear of the floating panels. */
 function showPage(page: Page): void {
   fitLeftInset = 0;
   closePathBar(); // a path belongs to the frame it was traced on
   editor.setPage(page);
+  const left = fitLeftInset;
   settleFit();
+  if (openReadable) zoomToReadable(left);
+  fittedView = editor.getView();
 }
+/** The least zoom a generated page opens at: its captions can be read. */
+const READABLE_ZOOM = 0.6;
+/** Whether the open document came from a generator or a template: its pages
+ * open readable. One the person opened or drew opens fitted, as before. */
+let openReadable = false;
+/**
+ * Zoom in to where captions can be read when the fit is smaller than that.
+ * What does not fit then runs off the right and the bottom: the page is shown
+ * from its top left corner, where it is read from. Fit to view shows it all.
+ * `left` is how much of the canvas the open library covers.
+ */
+function zoomToReadable(left: number): void {
+  if (editor.zoom() >= READABLE_ZOOM) return;
+  const fit = editor.getView();
+  const content = editor.contentBounds();
+  if (!content) return;
+  editor.zoomTo(READABLE_ZOOM);
+  const view = editor.getView();
+  const margin = 24 / READABLE_ZOOM;
+  // An axis that still fits stays centred as the fit had it.
+  const fitsX = content.w + 2 * margin <= view.w - left / READABLE_ZOOM;
+  const fitsY = content.h + 2 * margin <= view.h;
+  editor.panTo(
+    fitsX
+      ? fit.x + fit.w / 2
+      : content.x - margin - left / READABLE_ZOOM + view.w / 2,
+    fitsY ? fit.y + fit.h / 2 : content.y - margin + view.h / 2,
+  );
+}
+/** The view the last automatic fit chose, to tell it from one the person did. */
+let fittedView: ReturnType<typeof editor.getView> | null = null;
+/** Put back what this tab showed before a reload. False when there is nothing
+ * to put back for the page on the canvas. */
+function restoreSessionView(): boolean {
+  const v = resumeView;
+  const rect = overlaySvg.getBoundingClientRect();
+  if (!v || v.slot !== activeSlot || v.pageId !== editor.page.id) return false;
+  if (rect.width <= 0 || !restoresView(v, rect)) return false;
+  editor.zoomTo(v.zoom);
+  editor.panTo(v.x, v.y);
+  if (v.fitted) fittedView = editor.getView();
+  return true;
+}
+window.addEventListener('pagehide', () => {
+  const rect = overlaySvg.getBoundingClientRect();
+  if (rect.width <= 0) return;
+  const view = editor.getView();
+  const fit = fittedView;
+  saveSessionView(sessionStorageOrNone(), {
+    slot: activeSlot,
+    pageId: editor.page.id,
+    zoom: editor.zoom(),
+    x: view.x + view.w / 2,
+    y: view.y + view.h / 2,
+    width: rect.width,
+    height: rect.height,
+    fitted:
+      !!fit &&
+      (['x', 'y', 'w', 'h'] as const).every(
+        (k) => Math.abs(fit[k] - view[k]) < 0.01,
+      ),
+  });
+});
 // Initial fit once the canvas has real dimensions (constructor ran pre-layout).
-requestAnimationFrame(fitView);
+requestAnimationFrame(() => {
+  if (!restoreSessionView()) fitView();
+});
 
 /* Replace the whole document (open / new) and refresh everything.
  * `slot` is the autosave destination: every explicit replacement (new, open,
@@ -1428,6 +1708,7 @@ function loadDoc(
   sync = true,
   slot: DocSlot = 'local',
   sameDocument = false,
+  generated = false,
 ): void {
   // A different document: its history starts empty and nothing is playing.
   // `sameDocument` is the one exception — the open workspace document moving
@@ -1463,11 +1744,14 @@ function loadDoc(
   useDocumentNodeTypes(doc.customNodes);
   invalidatePreview(); // custom types replaced — clear cached previews
   finalizeFrameDelete(); // a pending frame restore can't outlive its document
-  current = 0;
+  current = sync ? 0 : openingPage(slot);
+  openReadable = generated;
   buildPalette();
   // Adopt the incoming document's brand palette (canvas + chrome + inputs).
   applyBrandPalette(doc.palette, false);
   showPage(doc.pages[current]!);
+  if (!sync) restoreSessionView();
+  untouchedDoc = null;
   renderFilmstrip();
   renderProblems();
   if (sync) markDirty();
@@ -1581,7 +1865,9 @@ function keepSharedCopy(): void {
 }
 function backToMyDocument(): void {
   activeShareId = undefined;
-  loadDoc(loadLocal() ?? sampleDocument(), false);
+  const mine = loadLocal();
+  loadDoc(mine ?? sampleDocument(), false);
+  if (!mine) untouchedDoc = serializeDoc(doc);
   workspacePanelHandle.resumeLocal();
 }
 function unpublishSharedLink(): void {
@@ -1656,10 +1942,47 @@ if (shareMatch) {
 // (see the bottom of this module).
 
 /* File actions: new / save (download) / open (upload). */
-function newDocument(): void {
-  if (!confirm('Start a new document? Unsaved changes to this one are lost.'))
-    return;
-  if (!closeWorkspaceForDocumentReplacement()) return;
+/** Whether replacing the document on the canvas would lose somebody's work. */
+function hasWorkToLose(): boolean {
+  // Beside a shared copy there is the person's own document, which goes too.
+  if (activeSlot !== 'local') return true;
+  if (serializeDoc(doc) === untouchedDoc) return false;
+  return !isStillBlank(doc, blankDocument('Untitled'));
+}
+/**
+ * Every "put another document in place of this one" goes through here: ask
+ * once, in the same words, and only when there is something to lose. `what`
+ * is what comes instead, as it reads after "replaced with". Resolves to
+ * whether to go ahead.
+ */
+async function mayReplaceDocument(what: string): Promise<boolean> {
+  const both = activeSlot !== 'local';
+  if (
+    hasWorkToLose() &&
+    !(await askConfirm(app, {
+      title: 'Replace the current diagram?',
+      message: both
+        ? `This shared copy and the diagram saved in this browser will both be replaced with ${what}. You cannot undo this. To keep them, download a copy of each first.`
+        : `“${doc.title}” will be replaced with ${what}. You cannot undo this. To keep it, download a copy first.`,
+      action: 'Replace diagram',
+    }))
+  )
+    return false;
+  return closeWorkspaceForDocumentReplacement();
+}
+/** The same for an imported file, whose question also says what it holds. */
+async function mayReplaceWithImport(question: string): Promise<boolean> {
+  const [title = '', ...rest] = question.split('\n\n');
+  const yes = await askConfirm(app, {
+    title,
+    message: rest.join('\n\n'),
+    action: 'Replace diagram',
+  });
+  return yes && closeWorkspaceForDocumentReplacement();
+}
+
+async function newDocument(): Promise<void> {
+  if (!(await mayReplaceDocument('a blank one'))) return;
   loadDoc(blankDocument('Untitled'));
   promptSignIn();
 }
@@ -1919,13 +2242,13 @@ function generateSdwan(): void {
         theme: currentTheme(),
       });
     },
-    onCreate: (generated) => {
-      if (!confirm('Replace the current diagram? Unsaved changes are lost.'))
-        return;
-      if (!closeWorkspaceForDocumentReplacement()) return;
-      loadDoc(generated);
-    },
+    onCreate: (generated) => void replaceWithGenerated(generated),
   });
+}
+/** Put a generated document in place of the open one, once that is agreed. */
+async function replaceWithGenerated(next: TopologyDocument): Promise<void> {
+  if (await mayReplaceDocument(`“${next.title}”`))
+    loadDoc(next, true, 'local', false, true);
 }
 /** Start a new document from the starter template `id`. */
 function newFromTemplate(id: string): void {
@@ -1940,18 +2263,11 @@ function newFromTemplate(id: string): void {
           calm: true,
           theme: currentTheme(),
         }),
-      onCreate: (generated) => {
-        if (!confirm('Start from this template? Unsaved changes are lost.'))
-          return;
-        if (!closeWorkspaceForDocumentReplacement()) return;
-        loadDoc(generated);
-      },
+      onCreate: (generated) => void replaceWithGenerated(generated),
     })
   )
     return;
-  if (!confirm('Start from this template? Unsaved changes are lost.')) return;
-  if (!closeWorkspaceForDocumentReplacement()) return;
-  loadDoc(buildTemplate(id));
+  void replaceWithGenerated(buildTemplate(id));
 }
 
 const fileInput = app.querySelector<HTMLInputElement>('#fInput')!;
@@ -1978,9 +2294,8 @@ fileInput.addEventListener('change', async () => {
       return;
     }
     const { document, warnings } = classified.result;
-    if (!confirm(importConfirmText(what, document!, warnings))) return;
-    if (!closeWorkspaceForDocumentReplacement()) return;
-    loadDoc(document!);
+    const question = importConfirmText(what, document!, warnings);
+    if (await mayReplaceWithImport(question)) loadDoc(document!);
     return;
   }
   if (classified.kind === 'legacy') {
@@ -1996,9 +2311,7 @@ fileInput.addEventListener('change', async () => {
       document,
       warnings,
     );
-    if (!confirm(question)) return;
-    if (!closeWorkspaceForDocumentReplacement()) return;
-    loadDoc(document);
+    if (await mayReplaceWithImport(question)) loadDoc(document);
     return;
   }
 
@@ -2100,6 +2413,21 @@ function statusProblemsHTML(): string {
     severity === 'error' ? 'has-error' : severity === 'warn' ? 'has-warn' : '';
   return `<button class="sb-problems ${cls}" id="sb-problems" title="${esc(statusTitle)}" aria-label="${esc(statusTitle)}">${icon(statusIcon)}${statusLabel ? ` ${esc(statusLabel)}` : ''}</button>`;
 }
+/** What an anchor is for, wherever the editor explains it. */
+const ANCHOR_HELP =
+  'An anchor is a fixed spot a link can end on where there is no device: a wall jack, a provider handoff, the edge of the page. A flow can pass through one too.';
+/** What the pointer does with the tool in hand. */
+function toolHint(): string {
+  if (editor.linkPending())
+    return 'now click the node to link to · Esc to cancel';
+  if (editor.tool === 'link')
+    return 'drag from one node to another, or click one then the other · Esc when done';
+  if (editor.tool === 'anchor')
+    return 'click where a link should end without a device, then draw a link to that spot · Esc when done';
+  if (editor.getSelectedLink())
+    return 'drag the link to bend it · double-click to name it · ? shortcuts';
+  return 'drag move · wheel zoom · space/middle-drag pan · ? shortcuts';
+}
 function renderStatus(): void {
   if (!statusReady) return; // editor / statusbar not wired yet
   const p = editor.page;
@@ -2116,9 +2444,9 @@ function renderStatus(): void {
     `<span class="sb-minor"><span class="sb-k">history</span> ${editor.historyDepth()}</span>` +
     `<span><span class="sb-k">zoom</span> ${Math.round(editor.zoom() * 100)}%</span>` +
     statusProblemsHTML() +
-    `<span class="sb-hint">drag move · wheel zoom · space/middle-drag pan · ? shortcuts</span>`;
+    `<span class="sb-hint">${toolHint()}</span>`;
   fitStatus(
-    `${editor.tool}|${cur.length}|${p.nodes.length}|${p.links.length}|${p.anchors.length}|${p.zones.length}|${sel}|${editor.historyDepth()}|${editor.zoom()}|${problemsView.statusLabel}`,
+    `${editor.tool}|${editor.linkPending()}|${cur.length}|${p.nodes.length}|${p.links.length}|${p.anchors.length}|${p.zones.length}|${sel}|${editor.historyDepth()}|${editor.zoom()}|${problemsView.statusLabel}`,
   );
   refreshChrome();
 }
@@ -2203,8 +2531,8 @@ function renderMinimap(): void {
   const { s, ox, oy, px, py } = minimapXform();
   const mx = (x: number): number => ox + (x - px) * s;
   const my = (y: number): number => oy + (y - py) * s;
-  const dots = p.nodes
-    .map((n) =>
+  const dots = layerPage(p, doc.layers)
+    .nodes.map((n) =>
       // A node's own colour is the document's; the rest is the theme's
       // (the mm-* rules in shell.css), so it follows light and dark and
       // the brand accent.
@@ -2468,7 +2796,7 @@ function problemText(
   if (!page || !els) return { message: p.message, where: p.where };
   const named = (text: string): string =>
     text.replace(/(["'])([^"']+)\1/g, (whole, _q: string, id: string) => {
-      const name = els.labelOf(id);
+      const name = els.nameOf(id);
       return name ? `“${name}”` : whole;
     });
   // What `where` says beyond the page (e.g. `node "n1"`, `.link 'l3'`).
@@ -2540,6 +2868,15 @@ editor.setOnBadgeClick((kind, id) => {
 // The dock's collapse: `applyProblemsCollapsed` is the visual-only toggle used
 // during render; `setProblemsCollapsed` also records the user's preference.
 // `problemsPref` is null until the user explicitly toggles.
+/** Whether the dock lists every page's problems, or this page's only. */
+const PROBLEM_SCOPE_KEY = 'tds-problems-scope';
+let allPagesProblems = readStored(PROBLEM_SCOPE_KEY) === 'all';
+/** The page a problem is on, or null for one about the document. */
+function problemPage(p: Problem): number | null {
+  const at = /^page\[(\d+)\]/.exec(p.where);
+  return at ? Number(at[1]) : null;
+}
+
 let problemsPref: boolean | null =
   localStorage.getItem('tds-problems-collapsed') === null
     ? null
@@ -2572,13 +2909,22 @@ function renderProblems(): void {
       pruned = true;
     }
   if (pruned) saveHiddenProblems();
-  const problems = all.filter((p) => !hiddenProblems.has(problemKey(p)));
-  const hiddenCount = all.length - problems.length;
+  // A duplicated page repeats its original's problems, so the list and its
+  // count are this page's (and the document's) unless every page is asked for.
+  const scoped =
+    allPagesProblems || doc.pages.length < 2
+      ? all
+      : all.filter((p) => (problemPage(p) ?? current) === current);
+  const shown = (p: Problem): boolean => !hiddenProblems.has(problemKey(p));
+  const problems = scoped.filter(shown);
+  const hiddenCount = scoped.length - problems.length;
+  const elsewhere = all.filter(shown).length - problems.length;
   const errors = problems.filter((p) => p.level === 'error').length;
   problemsView = problemsDockView({
     visible: problems.length,
     errors,
     hidden: hiddenCount,
+    elsewhere,
     collapsedPref: problemsPref,
   });
 
@@ -2602,7 +2948,10 @@ function renderProblems(): void {
     return els;
   };
 
-  const listed = showHiddenProblems ? all : problems;
+  const listed = showHiddenProblems ? scoped : problems;
+  if (allPagesProblems)
+    listed.sort((a, b) => (problemPage(a) ?? -1) - (problemPage(b) ?? -1));
+  let headed: number | null = null;
   const rows = listed
     .map((p, i) => {
       const loc = problemLocateGlobal(p, elementsOf);
@@ -2611,20 +2960,30 @@ function renderProblems(): void {
       // Where it is fixed: the element's tab, or the Page or Document tab,
       // and the field at fault when there is one.
       const fix = problemField(p);
-      const pageAt = /^page\[(\d+)\]/.exec(p.where);
+      const onPage = problemPage(p);
+      // A flow or a marker is edited on the Page tab, in the list there.
+      const anno = / (flow path|policy marker) "([^"]+)"/.exec(p.where);
+      // With every page listed, each page's problems stand under its name.
+      const head =
+        allPagesProblems && onPage !== null && onPage !== headed
+          ? `<div class="prob-page">${esc(doc.pages[onPage]?.name ?? '')}</div>`
+          : '';
+      headed = onPage;
       const tabOnly = !loc && fix && fix.tab !== 'selection';
-      const attrs =
-        (loc
-          ? ` data-prob-page="${loc.pageIndex}" data-prob-kind="${loc.kind}" data-prob-id="${esc(loc.id)}"`
-          : tabOnly
-            ? ` data-prob-tab="${fix.tab}"${pageAt ? ` data-prob-page="${pageAt[1]}"` : ''}`
-            : '') +
-        ((loc || tabOnly) && fix?.field
-          ? ` data-prob-field="${esc(fix.field)}"`
-          : '');
+      const attrs = anno
+        ? ` data-prob-anno="${esc(annoKey(anno[1] === 'flow path' ? 'flowPaths' : 'policyMarkers', anno[2]!))}"${onPage === null ? '' : ` data-prob-page="${onPage}"`}`
+        : (loc
+            ? ` data-prob-page="${loc.pageIndex}" data-prob-kind="${loc.kind}" data-prob-id="${esc(loc.id)}"`
+            : tabOnly
+              ? ` data-prob-tab="${fix.tab}"${onPage === null ? '' : ` data-prob-page="${onPage}"`}`
+              : '') +
+          ((loc || tabOnly) && fix?.field
+            ? ` data-prob-field="${esc(fix.field)}"`
+            : '');
       return (
+        head +
         `<div class="prob prob-${p.level}${isHidden ? ' prob-hidden' : ''}">` +
-        `<button type="button" class="prob-go${loc || tabOnly ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${p.message} — ${p.where}`)}">` +
+        `<button type="button" class="prob-go${loc || tabOnly || anno ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${p.message} — ${p.where}`)}">` +
         `<span class="prob-dot"></span>` +
         `<span class="prob-msg">${esc(text.message)}<span class="prob-where">${esc(text.where)}</span></span>` +
         `</button>` +
@@ -2638,14 +2997,32 @@ function renderProblems(): void {
       `<button type="button" class="btn btn-sm btn-ghost prob-link" id="prob-show-hidden">${showHiddenProblems ? 'Hide them' : 'Show them'}</button>` +
       `<button type="button" class="btn btn-sm btn-ghost prob-link" id="prob-restore">Restore all</button></div>`
     : '';
+  const scope =
+    doc.pages.length > 1 && all.length
+      ? `<label class="prob-scope"><span>Show</span><select id="prob-scope">` +
+        `<option value="page"${allPagesProblems ? '' : ' selected'}>This page</option>` +
+        `<option value="all"${allPagesProblems ? ' selected' : ''}>All pages</option></select></label>`
+      : '';
   problemsPanel.innerHTML =
+    scope +
     (rows ||
       `<div class="hint prob-empty">${
         hiddenCount
           ? 'No other problems.'
-          : 'No problems — validation and layout are clean.'
-      }</div>`) + footer;
+          : elsewhere
+            ? 'No problems on this page.'
+            : 'No problems — validation and layout are clean.'
+      }</div>`) +
+    footer;
 
+  problemsPanel
+    .querySelector<HTMLSelectElement>('#prob-scope')
+    ?.addEventListener('change', (e) => {
+      allPagesProblems = (e.target as HTMLSelectElement).value === 'all';
+      writeStored(PROBLEM_SCOPE_KEY, allPagesProblems ? 'all' : 'page');
+      renderProblems();
+      problemsPanel.querySelector<HTMLElement>('#prob-scope')?.focus();
+    });
   problemsPanel
     .querySelectorAll<HTMLButtonElement>('.prob-go[data-prob-id]')
     .forEach((b) =>
@@ -2658,6 +3035,28 @@ function renderProblems(): void {
         selectProblemTarget({ kind, id: b.dataset.probId! });
         editor.spotlight(problemTargets(listed[Number(b.dataset.i)]!));
         revealProblemField(b.dataset.probField);
+      }),
+    );
+  // A problem of a flow or a marker opens its editor and rings its stops.
+  problemsPanel
+    .querySelectorAll<HTMLButtonElement>('.prob-go[data-prob-anno]')
+    .forEach((b) =>
+      b.addEventListener('click', () => {
+        const page = Number(b.dataset.probPage);
+        if (Number.isInteger(page) && page !== current) gotoPage(page);
+        const key = b.dataset.probAnno!;
+        const [col, id] = [
+          key.slice(0, key.indexOf(':')),
+          key.slice(key.indexOf(':') + 1),
+        ];
+        annoOpen.add(key);
+        annoGroupClosed.delete(col);
+        inspectorTabs.reveal('page');
+        renderInspector();
+        editor.spotlight(problemTargets(listed[Number(b.dataset.i)]!));
+        revealProblemField(
+          `[data-acol="${col}"][data-aid="${CSS.escape(id)}"] > summary`,
+        );
       }),
     );
   // A problem about a page or the document shows that tab.
@@ -2696,8 +3095,13 @@ function renderProblems(): void {
   const onPage = indexPageElements(editor.page);
   editor.setBadges(
     badgesVisible
-      ? computeBadgePlacements(problems, editor.page, (p) =>
-          problemLocate(p, onPage),
+      ? computeBadgePlacements(
+          // Ids repeat on a duplicated page: only this page's problems.
+          problems.filter((p) => problemPage(p) === current),
+          // No badge over the spot of something on a hidden layer.
+          layerPage(editor.page, doc.layers),
+          (p) => problemLocate(p, onPage),
+          (p) => problemText(p, elementsOf).message,
         )
       : [],
   );
@@ -3117,6 +3521,15 @@ function onSelectionChange(_count: number): void {
 // One snapshot per edit "session": reset on each focus into the inspector.
 let editing = false;
 inspector.addEventListener('focusin', () => (editing = false));
+// A page picked for a link is written through the address field, but it is a
+// choice of its own, not more typing: each one is an undo step.
+inspector.addEventListener(
+  'change',
+  (e) => {
+    if ((e.target as HTMLElement).matches('[data-link-kind]')) editing = false;
+  },
+  { capture: true },
+);
 
 /* ── Compass placement picker ───────────────────────────────────────
  * The 3×3 grid classic Topology Studio had for label placement. Cells are
@@ -3219,6 +3632,73 @@ function switchRowClass(f: FieldSpec, nested = false): string {
   return length > 16 ? 'insp-row wide' : 'insp-row';
 }
 
+/** The Link field: a web address or a page of the document, by its name. */
+function linkField(
+  f: FieldSpec,
+  v: unknown,
+  attr: 'data-key' | 'data-akey',
+): string {
+  return linkFieldHtml(attr, f.key, v, doc.pages, editor.page.id);
+}
+/**
+ * A field that names something else in the document, as a list of what there
+ * is by name; null for any other field. `self` is the element being edited.
+ */
+function refField(
+  f: FieldSpec,
+  v: unknown,
+  attr: 'data-key' | 'data-akey',
+  self: string,
+): string | null {
+  const named = (all: ReadonlyMap<string, string>): RefOption[] =>
+    [...all]
+      .filter(([id]) => id !== self)
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) =>
+        a.label.localeCompare(b.label, undefined, { numeric: true }),
+      );
+  const pick = (options: readonly RefOption[], none = 'None'): string =>
+    refSelectHtml(attr, f, v, none, options);
+  switch (f.key) {
+    case 'layer': {
+      const layers = layerOptions(doc.layers);
+      return pick(
+        layers,
+        layers.length ? 'None' : 'None (add layers on the Document tab)',
+      );
+    }
+    case 'parentZone':
+      return pick(
+        parentZoneOptions(editor.page.zones, self).map((o) => ({
+          ...o,
+          label: names().zones.get(o.value) ?? o.label,
+        })),
+      );
+    case 'nodeId':
+      return pick(named(names().nodes));
+    case 'flowPathId':
+      return pick(named(names().flowPaths));
+    case 'target':
+      return pick(
+        [...named(names().nodes), ...named(names().anchors)],
+        'Nothing',
+      );
+    case 'tier':
+      return pick(
+        (doc.tiers ?? []).map((t) => ({ value: t.id, label: t.name || t.id })),
+      );
+    case 'style':
+      return pick(
+        (doc.linkStyles ?? []).map((d) => ({
+          value: d.id,
+          label: d.label || d.id,
+        })),
+      );
+    default:
+      return null;
+  }
+}
+
 /**
  * A control for one catalog field, bound to the element's current value.
  * `nested` marks a sub-field of an object field, shown under its parent.
@@ -3230,6 +3710,9 @@ function fieldControl(
 ): string {
   const v = cfg[f.key];
   if (f.widget === 'compass') return compassControl(f, v, 'data-key');
+  if (f.key === 'href') return linkField(f, v, 'data-key');
+  const picker = refField(f, v, 'data-key', String(cfg.id ?? ''));
+  if (picker) return picker;
   const row = rowClass(f, nested);
   const label = nested ? `${labelMark('nested')} ${f.label}` : f.label;
   switch (f.kind) {
@@ -3316,9 +3799,22 @@ function fieldPatch(
   return { [parent]: next };
 }
 
-/** Node metadata key/value editor (serials, versions, hostnames, sites…). */
-function metaHtml(meta?: Record<string, string | number | boolean>): string {
+/**
+ * Node metadata: the IP address in a field of its own, then a key/value
+ * editor for the rest (serials, versions, hostnames, sites…). The address is
+ * ordinary metadata (`meta.ip`, see ipMetaKey), so Find, exports and agents
+ * read and write it like any other entry.
+ */
+function metaHtml(node: NodeConfig): string {
+  const meta = node.meta;
+  const ipKey = ipMetaKey(meta);
+  const ipField =
+    ipKey in (meta ?? {}) || isDeviceType(node.type)
+      ? `<label class="insp-row"><span>IP address</span>` +
+        `<input class="field meta-ip" data-ip-key="${esc(ipKey)}" value="${esc(String(meta?.[ipKey] ?? ''))}" placeholder="10.0.0.1/24" autocomplete="off" spellcheck="false" /></label>`
+      : '';
   const rows = Object.entries(meta ?? {})
+    .filter(([k]) => !ipField || k !== ipKey)
     .map(
       ([k, v]) =>
         `<div class="meta-row" data-mk="${esc(k)}">` +
@@ -3328,6 +3824,7 @@ function metaHtml(meta?: Record<string, string | number | boolean>): string {
     )
     .join('');
   return (
+    ipField +
     `<div class="insp-sublabel">Metadata</div>` +
     rows +
     `<div class="meta-row meta-add">` +
@@ -3364,6 +3861,21 @@ function wireMeta(_meta?: Record<string, string | number | boolean>): void {
           renderInspector();
         });
     });
+  const ip = inspector.querySelector<HTMLInputElement>('.meta-ip');
+  ip?.addEventListener('input', () => {
+    const next = cur();
+    const key = ip.dataset.ipKey!;
+    const value = ip.value.trim();
+    if (value) next[key] = value;
+    else delete next[key];
+    editor.updateNode(
+      {
+        meta: Object.keys(next).length ? next : undefined,
+      } as Record<string, unknown>,
+      !editing,
+    );
+    editing = true;
+  });
   const addRow = inspector.querySelector<HTMLElement>('.meta-add');
   const add = (): void => {
     const k = addRow?.querySelector<HTMLInputElement>('.meta-nk')?.value.trim();
@@ -3505,7 +4017,7 @@ function setValueCount(
 function nodeFieldControl(node: NodeConfig): (f: FieldSpec) => string {
   const cfg = node as Record<string, unknown>;
   return (f) => {
-    if (f.key === 'meta') return metaHtml(node.meta);
+    if (f.key === 'meta') return metaHtml(node);
     if (f.key === 'source') return readOnlyFieldRow(f, cfg.source);
     if (f.key === 'linkAttach') return linkAttachControl(f, node);
     return fieldControl(f, cfg);
@@ -3680,8 +4192,12 @@ function inspectorSelection(): {
 function renderInspector(): void {
   // What the sections on show are, before they are drawn again.
   keepSections(inspector, inspectorSections);
+  panelNames = null;
   const link = editor.getSelectedLink();
-  const node = link ? null : editor.getSelectedNode();
+  // One node with links selected beside it is a selection of several.
+  const node = editor.selectedLinkIds().length
+    ? null
+    : editor.getSelectedNode();
   const anchor = link || node ? null : editor.getSelectedAnchor();
   const zone = link || node || anchor ? null : editor.getSelectedZone();
   inspector.hidden = false;
@@ -3704,7 +4220,7 @@ function renderInspector(): void {
       headerHtml({
         kind: 'node',
         kindLabel: 'Node',
-        title: String(node.label ?? '').trim() || node.id,
+        title: endpointLabel(node.id),
         id: node.id,
         typeSelect: typeSelect(node.type, nodeCatalog(doc.customNodes)),
         locked: editor.selectionLocked(),
@@ -3749,12 +4265,17 @@ function renderInspector(): void {
       );
   } else if (anchor) {
     html +=
-      headerHtml({ kind: 'anchor', kindLabel: 'Anchor', title: anchor.id }) +
+      headerHtml({
+        kind: 'anchor',
+        kindLabel: 'Anchor',
+        title: endpointLabel(anchor.id),
+      }) +
       `<div class="insp-rows insp-top">` +
       `<div class="insp-row"><span>Position</span><span class="insp-pair">` +
       `<input type="number" id="a-x" value="${anchor.x}" aria-label="Anchor x" title="X"/>` +
       `<input type="number" id="a-y" value="${anchor.y}" aria-label="Anchor y" title="Y"/></span></div>` +
       `<div class="insp-row"><span>Links</span><span class="insp-val data">${editor.anchorLinkCount(anchor.id)}</span></div>` +
+      `<div class="insp-hint">${ANCHOR_HELP}${editor.anchorLinkCount(anchor.id) ? '' : ' Nothing ends on this one yet: pick the link tool and drag from it to a device.'}</div>` +
       `<div class="insp-row"><span>Anchor</span><span class="insp-btns"><button type="button" class="btn btn-sm btn-danger" id="a-del" title="Delete anchor" aria-label="Delete anchor">${icon('delete')} Delete</button></span></div></div>`;
   } else if (zone) {
     // A zone region was clicked on canvas — edit it directly (the same control
@@ -3764,25 +4285,33 @@ function renderInspector(): void {
       headerHtml({
         kind: 'zone',
         kindLabel: 'Zone',
-        title: label || zone.id,
+        title: label || (names().zones.get(zone.id) ?? 'Zone'),
         id: zone.id,
       }) + zoneEditorHtml(zone);
   } else {
-    // Several nodes: no single-element editor, but arranging, annotating and
+    // Several elements: no single-element editor, but arranging, annotating and
     // the format painter apply to all of them (pasteFormat brushes every
     // selected node — #211).
-    const count = editor.selectionCount();
+    const nodeCount = editor.selectedNodeIds().length;
+    const linkCount = editor.selectedLinkIds().length;
     const names = editor.selectedNodeIds().map(endpointLabel);
     html +=
       headerHtml({
         kind: 'nodes',
-        kindLabel: `Selection (${count} nodes)`,
+        kindLabel: `Selection (${[
+          ...(nodeCount || !linkCount
+            ? [`${nodeCount} node${nodeCount === 1 ? '' : 's'}`]
+            : []),
+          ...(linkCount
+            ? [`${linkCount} link${linkCount === 1 ? '' : 's'}`]
+            : []),
+        ].join(', ')})`,
         title:
           names.slice(0, 3).join(', ') +
           (names.length > 3 ? ` and ${names.length - 3} more` : ''),
         locked: editor.selectionLocked(),
       }) +
-      sectionHtml(inspectorSections, 'Arrange', alignRows(count), {
+      sectionHtml(inspectorSections, 'Arrange', alignRows(nodeCount), {
         open: true,
       }) +
       sectionHtml(
@@ -3797,7 +4326,7 @@ function renderInspector(): void {
         ? `<div class="insp-rows insp-top"><div class="insp-row"><span>Path</span><span class="insp-btns"><button type="button" class="btn btn-sm" id="i-path" title="Trace the routes between these two nodes over the links this page draws">${icon('route')} Analyze path</button></span></div></div>`
         : '');
   }
-  closeColourPopover();
+  closeColourPopover(inspector);
   const focusMark = markFocus(inspector);
   if (tab !== 'page') leavePageTab();
   inspector.innerHTML = html;
@@ -3910,6 +4439,7 @@ function renderInspector(): void {
   wireSelectionHeader(inspector, commands, renderInspector);
   wireSections(inspector, inspectorSections);
   wireAnnotations();
+  wireLinkFields(inspector, () => doc.pages);
   wireColourControls(inspector);
   restoreFocus(inspector, focusMark, () =>
     document.querySelector<HTMLElement>(
@@ -3934,29 +4464,12 @@ function endpointSelect(
   current: string,
   other: string,
 ): string {
-  const p = editor.page;
-  const opt = (id: string, text: string): string =>
-    `<option value="${esc(id)}"${id === current ? ' selected' : ''}>${esc(text)}</option>`;
-  const nodes = p.nodes
-    .filter((n) => n.id !== other)
-    .map((n) => {
-      const label = String(n.label ?? '').trim();
-      return {
-        id: n.id,
-        text: label && label !== n.id ? `${label} (${n.id})` : n.id,
-      };
-    })
-    .sort((a, b) => a.text.localeCompare(b.text));
-  const anchors = p.anchors.filter((a) => a.id !== other);
-  let opts = nodes.map((n) => opt(n.id, n.text)).join('');
-  if (anchors.length)
-    opts += `<optgroup label="Anchors">${anchors.map((a) => opt(a.id, a.id)).join('')}</optgroup>`;
   // A dangling reference still shows (and stays selected) so it can be fixed.
-  if (
-    !p.nodes.some((n) => n.id === current) &&
-    !p.anchors.some((a) => a.id === current)
-  )
-    opts = opt(current, `${current} (missing)`) + opts;
+  const missing =
+    names().nodes.has(current) || names().anchors.has(current)
+      ? ''
+      : `<option value="${esc(current)}" selected>${esc(`Missing (${current})`)}</option>`;
+  const opts = missing + endpointOptions(current, new Set([other]));
   return `<select id="i-${end}" aria-label="Link ${end} endpoint" title="Re-attach the ${end} end (or drag its handle on the canvas)">${opts}</select>`;
 }
 
@@ -4041,7 +4554,14 @@ function wireFields(
     .forEach((el) => {
       const key = el.dataset.key!;
       if (el instanceof HTMLSelectElement) {
-        el.addEventListener('change', () => set(key, el.value, true));
+        // "None" of a reference clears it; an empty id would name nothing.
+        el.addEventListener('change', () =>
+          set(
+            key,
+            el.dataset.ref === undefined ? el.value : enumFieldValue(el.value),
+            true,
+          ),
+        );
       } else if (el.type === 'checkbox') {
         el.addEventListener('change', () => set(key, el.checked, true));
       } else if (el.dataset.kind === 'number') {
@@ -4063,12 +4583,13 @@ function wireFields(
     });
   inspector.querySelectorAll<HTMLElement>('[data-swatch]').forEach((group) => {
     const key = group.dataset.swatch!;
-    group.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) =>
-      b.addEventListener('click', () => {
-        set(key, b.dataset.color!, true);
-        renderInspector();
-      }),
-    );
+    // On the group: choosing another palette replaces its swatches.
+    group.addEventListener('click', (e) => {
+      const sw = (e.target as HTMLElement).closest<HTMLElement>('[data-color]');
+      if (!sw) return;
+      set(key, sw.dataset.color!, true);
+      renderInspector();
+    });
   });
   inspector
     .querySelectorAll<HTMLElement>('.compass[data-key]')
@@ -4162,32 +4683,27 @@ const ANNO_GROUPS: { kind: AnnotationKind; col: AnnoCol }[] = [
 ];
 type AnnoCol = 'zones' | 'flowPaths' | 'policyMarkers';
 
+/** What this page's elements are called, worked out once per drawn panel. */
+let panelNames: ElementNames | null = null;
+const names = (): ElementNames => (panelNames ??= elementNames(editor.page));
+
 /** Whether a waypoint/member ref points at a free-floating anchor. */
 function isAnchorRef(id: string): boolean {
-  return editor.page.anchors.some((a) => a.id === id);
+  return names().anchors.has(id);
 }
 
-/**
- * Human label for a waypoint/member ref, as plain text for accessible names:
- * the node's label, "anchor <id>", or the raw id.
- */
+/** What a waypoint/member ref names, as plain text for accessible names. */
 function endpointLabel(id: string): string {
-  const n = editor.page.nodes.find((m) => m.id === id);
-  if (n) {
-    const label = (n as { label?: unknown }).label;
-    return typeof label === 'string' && label ? label : n.id;
-  }
-  if (isAnchorRef(id)) return `anchor ${id}`;
-  return id; // dangling ref — surface the id so it can be fixed
+  // A dangling ref shows its id, so it can be fixed.
+  return names().nodes.get(id) ?? names().anchors.get(id) ?? `Missing (${id})`;
 }
 
 /** One removable, reorderable chip in a refs editor. */
 function refChip(id: string): string {
   const name = esc(endpointLabel(id));
-  // An anchor shows its icon and id; its accessible names spell it out. The
-  // icon is 14px, the height of the label's line, which clips its overflow.
+  // The icon is 14px, the height of the label's line, which clips its overflow.
   const shown = isAnchorRef(id)
-    ? `${icon('anchor', { size: 14 })} ${esc(id)}`
+    ? `${icon('anchor', { size: 14 })} ${name}`
     : name;
   return (
     `<span class="refchip" data-id="${esc(id)}">` +
@@ -4199,23 +4715,48 @@ function refChip(id: string): string {
   );
 }
 
-/** "add…" picker options: every node (by label), then the anchors as a group. */
-function refAddOptions(): string {
-  const nodes = editor.page.nodes
-    .map((n) => {
-      const label = (n as { label?: unknown }).label;
-      const text = typeof label === 'string' && label ? label : n.id;
-      return `<option value="${esc(n.id)}">${esc(text)}</option>`;
-    })
-    .join('');
-  const anchors = editor.page.anchors
-    .map((a) => `<option value="${esc(a.id)}">${esc(a.id)}</option>`)
-    .join('');
+/** Options for every node, then the anchors as a group, each by its name;
+ * `without` leaves some out, `off` greys out one that cannot be chosen. */
+function endpointOptions(
+  chosen: string,
+  without: ReadonlySet<string> = new Set(),
+  off?: { id: string; why: string },
+): string {
+  const list = (all: ReadonlyMap<string, string>): string =>
+    [...all]
+      .filter(([id]) => !without.has(id))
+      .sort(([, a], [, b]) => a.localeCompare(b, undefined, { numeric: true }))
+      .map(([id, name]) =>
+        id === off?.id
+          ? `<option value="${esc(id)}" disabled>${esc(`${name} (${off.why})`)}</option>`
+          : `<option value="${esc(id)}"${id === chosen ? ' selected' : ''}>${esc(name)}</option>`,
+      )
+      .join('');
+  const anchors = list(names().anchors);
   return (
-    `<option value="">add…</option>${nodes}` +
+    list(names().nodes) +
     (anchors ? `<optgroup label="Anchors">${anchors}</optgroup>` : '')
   );
 }
+
+/** "add…" picker of a refs editor. A zone's members are there once; a flow
+ * cannot stop at the same place twice in a row. */
+function refAddOptions(key: string, ids: readonly string[]): string {
+  const last = ids[ids.length - 1];
+  return (
+    `<option value="">add…</option>` +
+    (key === 'waypoints'
+      ? endpointOptions(
+          '',
+          new Set(),
+          last === undefined ? undefined : { id: last, why: 'last stop' },
+        )
+      : endpointOptions('', new Set(ids)))
+  );
+}
+
+/** What a flow's editor has to say about its last change, by flow id. */
+let flowNote: { id: string; text: string } | null = null;
 
 /** A control for one annotation field (distinct attrs so node wiring won't grab it). */
 function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
@@ -4224,6 +4765,9 @@ function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
   // A point field with the compass widget (flow-path labelOffset) gets the
   // same 3×3 placement picker a link label has; wired in renderAnnotations.
   if (f.widget === 'compass') return compassControl(f, v, 'data-akey');
+  if (f.key === 'href') return linkField(f, v, 'data-akey');
+  const picker = refField(f, v, 'data-akey', String(cfg.id));
+  if (picker) return picker;
   switch (f.kind) {
     case 'boolean':
       // A real checkbox: typed into a text box, "false" is stored as a string,
@@ -4248,15 +4792,20 @@ function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
       return `<label class="insp-row"><span>${f.label}</span><input type="number" data-akey="${f.key}" data-akind="number" value="${esc(String(v ?? ''))}" placeholder="auto"${boundsAttrs(numberBounds(f))}/></label>`;
     case 'refs': {
       const ids = Array.isArray(v) ? (v as string[]) : [];
+      const note =
+        f.key === 'waypoints' && flowNote?.id === cfg.id
+          ? (flowNote?.text ?? '')
+          : '';
       const hint =
         f.key === 'waypoints'
-          ? `<div class="refhint">Order is the route. Add nodes below or select them in order, then “+ flow”. Reorder with the arrows.</div>`
+          ? `<div class="refhint" role="status" data-flow-note>${esc(note)}</div>` +
+            `<div class="refhint">Order is the route. Add nodes below or select them in order, then “+ flow”. Reorder with the arrows.</div>`
           : '';
       return (
         `<div class="insp-row col"><span>${f.label}${req}</span>` +
         `<div class="refchips" data-refkey="${f.key}">` +
         ids.map(refChip).join('') +
-        `<select class="refadd" title="Add by node">${refAddOptions()}</select>` +
+        `<select class="refadd" title="Add by node">${refAddOptions(f.key, ids)}</select>` +
         `</div>${hint}</div>`
       );
     }
@@ -4295,12 +4844,27 @@ function readOnlyFieldRow(f: FieldSpec, v: unknown): string {
 function zoneEditorHtml(zone: { id: string }): string {
   const info = getAnnotationType('zone')!;
   const cfg = zone as Record<string, unknown>;
+  // Standing inside a zone is not belonging to it: say so, and offer it.
+  const strays = zoneStrays(
+    layerPage(editor.page, doc.layers),
+    zone as Page['zones'][number],
+  );
+  const straying = strays.map((n) => endpointLabel(n.id));
+  const strayRow = strays.length
+    ? `<div class="insp-hint zone-strays" role="status"><span>${esc(
+        straying.length > 3
+          ? `${straying.slice(0, 2).join(', ')} and ${straying.length - 2} more`
+          : straying.join(', '),
+      )} ${strays.length === 1 ? 'stands' : 'stand'} inside but ${strays.length === 1 ? 'is not a member' : 'are not members'} (dashed amber), so moving the zone leaves ${strays.length === 1 ? 'it' : 'them'} behind.</span>` +
+      `<button type="button" class="btn btn-sm" data-azadopt>Add to zone</button></div>`
+    : '';
   return (
     `<div class="insp-rows insp-top anno-solo" data-acol="zones" data-aid="${esc(zone.id)}">` +
     `<div class="insp-row"><span>Zone</span><span class="arrange">` +
     `<button type="button" class="icon-btn" data-azmove title="Select members (then drag to move the zone)" aria-label="Select zone members">${icon('select-members')}</button>` +
     `<button type="button" class="icon-btn" data-azdup title="Duplicate zone with its contents" aria-label="Duplicate zone with its contents">${icon('duplicate')}</button>` +
     `<button type="button" class="icon-btn" data-adel title="Delete" aria-label="Delete zone">${icon('delete')}</button></span></div>` +
+    strayRow +
     info.fields.map((f) => annoFieldControl(f, cfg)).join('') +
     `</div>`
   );
@@ -4326,9 +4890,13 @@ function annotationsHtml(): string {
     `<button type="button" class="btn btn-sm" data-add="zone" title="Group selected nodes into a zone" aria-label="Add zone">${icon('plus')} zone</button>` +
     `<button type="button" class="btn btn-sm" data-add="flowPath" title="Route a flow path through selected nodes" aria-label="Add flow path">${icon('plus')} flow</button>` +
     `<button type="button" class="btn btn-sm" data-add="policyMarker" title="Badge the selected node" aria-label="Add marker">${icon('plus')} marker</button>` +
+    `<button type="button" class="btn btn-sm" data-add="text" title="Free text anywhere on the page" aria-label="Add text">${icon('plus')} text</button>` +
+    `<button type="button" class="btn btn-sm" data-add="note" title="A sticky note anywhere on the page" aria-label="Add sticky note">${icon('plus')} note</button>` +
     `</div>`;
-  if (counts === 0)
-    html += `<div class="insp-hint anno-empty">Select node(s), then add a zone, flow path, or marker.</div>`;
+  if (markerNeedsNode)
+    html += `<div class="insp-hint anno-need" role="status">A marker sits on a node. Select a node on the canvas, then add the marker.</div>`;
+  else if (counts === 0)
+    html += `<div class="insp-hint anno-empty">Select node(s), then add a zone, flow path, or marker. Text and notes go anywhere.</div>`;
   // Group by type into collapsible sections with counts, so a frame with many
   // zones/flows/markers stays scannable instead of one long flat list.
   for (const g of ANNO_GROUPS) {
@@ -4340,7 +4908,7 @@ function annotationsHtml(): string {
       `<summary class="anno-group-h">${esc(info.label)}s<span class="badge data anno-count">${items.length}</span></summary>`;
     for (const item of items) {
       const cfg = item as Record<string, unknown>;
-      const title = String(cfg.label ?? cfg.type ?? item.id);
+      const title = names()[g.col].get(item.id) ?? info.label;
       // Zones are containers (C.2): offer move-members + duplicate-with-contents.
       const zoneBtns =
         g.col === 'zones'
@@ -4363,8 +4931,32 @@ function annotationsHtml(): string {
   return html;
 }
 
+/** Set while the last "+ marker" had no node to go on; the hint shows then. */
+let markerNeedsNode = false;
+
+/** How a new sticky note looks: a text node, so all of it can be changed. */
+const NOTE_STYLE: Partial<NodeConfig> = {
+  width: 180,
+  padding: 12,
+  align: 'left',
+  fontSize: 13,
+  fontWeight: '500',
+  color: '#2f2a14',
+  fill: '#fff1a6',
+  borderColor: '#d9bd4e',
+};
+
+/** Put free text or a sticky note on the page, ready to be typed into. */
+function addWriting(kind: 'text' | 'note'): void {
+  if (kind === 'note') editor.addNode('text', 'Note', NOTE_STYLE);
+  else editor.addNode('text', 'Text');
+  renderInspector();
+  commands.run('edit.rename');
+}
+
 function addAnnotation(kind: AnnotationKind): void {
   const sel = editor.selectedNodeIds();
+  markerNeedsNode = false;
   if (kind === 'zone') {
     editor.addZone({
       id: genId('z'),
@@ -4384,7 +4976,12 @@ function addAnnotation(kind: AnnotationKind): void {
   } else {
     const nodeId = sel[0];
     if (!nodeId) {
-      alert('Select a node first to attach a policy marker.');
+      markerNeedsNode = true;
+      setInspectorCollapsed(false);
+      inspectorTabs.reveal('page');
+      renderInspector();
+      // Wherever the command came from, the hint is in sight.
+      revealProblemField('[data-add="policyMarker"]');
       return;
     }
     editor.addPolicyMarker({
@@ -4399,7 +4996,11 @@ function addAnnotation(kind: AnnotationKind): void {
 }
 
 /** The command behind each "add" button of the Annotations section. */
-const ADD_ANNOTATION: Readonly<Record<AnnotationKind, CommandId>> = {
+const ADD_ANNOTATION: Readonly<
+  Record<AnnotationKind | 'text' | 'note', CommandId>
+> = {
+  text: 'insert.text',
+  note: 'insert.note',
   zone: 'selection.groupIntoZone',
   flowPath: 'selection.addFlow',
   policyMarker: 'selection.addPolicyMarker',
@@ -4411,7 +5012,7 @@ function wireAnnotations(): void {
       const kind = b.dataset.add;
       if (!kind || !Object.hasOwn(ADD_ANNOTATION, kind))
         throw new Error(`no "add" command for "${kind}"`);
-      commands.run(ADD_ANNOTATION[kind as AnnotationKind]);
+      commands.run(ADD_ANNOTATION[kind as keyof typeof ADD_ANNOTATION]);
     }),
   );
   inspector.querySelectorAll<HTMLButtonElement>('[data-adel]').forEach((b) =>
@@ -4431,6 +5032,21 @@ function wireAnnotations(): void {
       );
     }),
   );
+  inspector
+    .querySelector<HTMLButtonElement>('[data-azadopt]')
+    ?.addEventListener('click', (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-aid]')!
+        .dataset.aid!;
+      const zone = editor.page.zones.find((z) => z.id === id);
+      if (!zone) return;
+      const inside = zoneStrays(layerPage(editor.page, doc.layers), zone).map(
+        (n) => n.id,
+      );
+      editor.updateAnnotation('zones', id, {
+        nodes: [...(zone.nodes ?? []), ...inside],
+      });
+      renderInspector();
+    });
   inspector.querySelectorAll<HTMLButtonElement>('[data-azdup]').forEach((b) =>
     b.addEventListener('click', (e) => {
       e.preventDefault();
@@ -4519,12 +5135,14 @@ function wireAnnotations(): void {
         });
       host.querySelectorAll<HTMLElement>('[data-aswatch]').forEach((group) => {
         const key = group.dataset.aswatch!;
-        group.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) =>
-          b.addEventListener('click', () => {
-            setA(key, b.dataset.color!, true);
-            renderInspector();
-          }),
-        );
+        group.addEventListener('click', (e) => {
+          const sw = (e.target as HTMLElement).closest<HTMLElement>(
+            '[data-color]',
+          );
+          if (!sw) return;
+          setA(key, sw.dataset.color!, true);
+          renderInspector();
+        });
       });
       // Refs editor (flow waypoints / zone members): add by node picker, reorder
       // with the arrows, remove with the x — all by chip position so duplicates
@@ -4536,7 +5154,20 @@ function wireAnnotations(): void {
             (c) => c.dataset.id!,
           );
         const commit = (next: string[]): void => {
-          setA(key, next, true);
+          // Taking a stop out, or moving one, can put another next to itself.
+          const kept =
+            key === 'waypoints'
+              ? next.filter((ref, i) => ref !== next[i - 1])
+              : next;
+          const twice = next.find((ref, i) => ref === next[i - 1]);
+          flowNote =
+            kept.length < next.length && twice
+              ? {
+                  id,
+                  text: `${endpointLabel(twice)} came twice in a row, so it is in the route once.`,
+                }
+              : null;
+          setA(key, kept, true);
           renderInspector();
         };
         const indexOfChip = (el: HTMLElement): number =>
@@ -4725,7 +5356,7 @@ function buildPalette(): void {
       // §5: surface the EC+Axis container form as its own palette entry — it
       // reads distinctly from a plain EC and from a standalone connector node.
       if (info.type === 'ec')
-        html += `<button class="pitem" data-type="ec" data-variant="axis" title="EC hosting the Axis SSE/ZTNA connector as a container">${nodePreviewSVG('ec', { variant: 'axis' })}<span class="plabel">EC + Axis Connector (container)</span></button>`;
+        html += `<button class="pitem" data-type="ec" data-variant="axis" title="EC hosting the Axis SSE/ZTNA connector as a container">${nodePreviewSVG('ec', { variant: 'axis' })}<span class="plabel">EC + Axis</span></button>`;
     }
   }
 
@@ -4918,19 +5549,43 @@ function setPlayFlip(playing: boolean): void {
   if (!b) return;
   b.innerHTML = playFlipLabel(playing);
   b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+  const stop = pagesLead.querySelector<HTMLButtonElement>('#stopFlip');
+  if (!stop) return;
+  // Stop goes away once used: its place in the tab order passes to Play.
+  if (playedFrom === null && document.activeElement === stop) b.focus();
+  stop.hidden = playedFrom === null;
 }
 
 /* Flipbook playback: step through pages on their durations (loop). The same
- * timing model drives the MCP export_flipbook artifact (pages/playback). */
-function stopPlayback(): void {
+ * timing model drives the MCP export_flipbook artifact (pages/playback).
+ * Pausing stays on the page shown, to play on from there; Stop goes back to
+ * the page it was started on; working on a page ends it where it is. */
+/** The page playback was started on, until it ends; null when it is not on. */
+let playedFrom: number | null = null;
+function pausePlayback(): void {
   if (playTimer === null) return;
   clearTimeout(playTimer);
   playTimer = null;
   setPlayFlip(false);
 }
+function stopPlayback(): void {
+  if (playedFrom === null) return;
+  playedFrom = null;
+  if (playTimer === null) setPlayFlip(false);
+  else pausePlayback();
+}
+/** Stop, on the page it was started from. */
+function endPlayback(): void {
+  const from = playedFrom;
+  stopPlayback();
+  if (from !== null) selectPage(Math.min(from, doc.pages.length - 1));
+}
 function startPlayback(): void {
   if (doc.pages.length < 2) return;
-  stopPlayback();
+  pausePlayback();
+  playedFrom ??= current;
+  // Every page is shown whole, its caption too; so is the one it starts on.
+  editor.resetView();
   const advance = (): void => {
     const next = (current + 1) % doc.pages.length;
     selectPage(next);
@@ -5034,7 +5689,8 @@ function renderFilmstrip(): void {
   const playing = playTimer !== null;
   pagesLead.innerHTML =
     doc.pages.length > 1
-      ? `<button type="button" class="btn btn-ghost" id="playFlip" title="Play the pages on the canvas (each page holds for its duration)" aria-label="${playing ? 'Pause' : 'Play'}">${playFlipLabel(playing)}</button>`
+      ? `<button type="button" class="btn btn-ghost" id="playFlip" title="Play the pages on the canvas (each page holds for its duration)" aria-label="${playing ? 'Pause' : 'Play'}">${playFlipLabel(playing)}</button>` +
+        `<button type="button" class="btn btn-ghost" id="stopFlip" title="Stop playing and go back to the page it started on" aria-label="Stop"${playedFrom === null ? ' hidden' : ''}>${icon('stop')}<span class="pages-label">Stop</span></button>`
       : '';
   // Each chip is a button that goes to its page (Enter or a click; F2 or a
   // double-click renames it), with its delete button beside it, not in it.
@@ -5101,6 +5757,9 @@ function renderFilmstrip(): void {
   pagesLead
     .querySelector('#playFlip')
     ?.addEventListener('click', () => commands.run('page.playPause'));
+  pagesLead
+    .querySelector('#stopFlip')
+    ?.addEventListener('click', () => commands.run('page.stop'));
   pagesTail
     .querySelector('#addPage')
     ?.addEventListener('click', () => commands.run('page.add'));
@@ -5116,9 +5775,9 @@ function renderFilmstrip(): void {
   scrollActiveFrameIntoView();
 }
 
-/** Start the flipbook player, or stop it. */
+/** Start the flipbook player (again), or pause it. */
 function togglePlayback(): void {
-  if (playTimer !== null) stopPlayback();
+  if (playTimer !== null) pausePlayback();
   else startPlayback();
 }
 
@@ -5140,7 +5799,13 @@ function duplicateCurrentPage(): void {
   doc.pages.splice(
     current + 1,
     0,
-    duplicatePage(doc.pages[current]!, `Frame ${doc.pages.length + 1}`),
+    duplicatePage(
+      doc.pages[current]!,
+      copyName(
+        doc.pages[current]!.name,
+        doc.pages.map((p) => p.name),
+      ),
+    ),
   );
   gotoPage(current + 1);
   markDirty();
@@ -5814,14 +6479,57 @@ function openPresent(): void {
   const count = root.querySelector<HTMLElement>('#presentCount')!;
   const name = root.querySelector<HTMLElement>('#presentName')!;
   const playBtn = root.querySelector<HTMLButtonElement>('#presentPlay')!;
+  stage.style.background = themeBackground(currentTheme());
+  // Pages drawn on the same sheet share one frame around what is on them. A
+  // sheet border, legend, caption or port table is placed by the page's own
+  // frame, which is kept for it.
+  const framedAs = new Map<string, string>();
+  for (const viewBox of new Set(doc.pages.map((p) => p.viewBox))) {
+    const together = doc.pages.filter((p) => p.viewBox === viewBox);
+    const keep =
+      doc.sheet !== undefined ||
+      doc.legend?.show === true ||
+      together.some((p) => captionSVG(p) || portTablesSVG(doc, p));
+    framedAs.set(
+      viewBox,
+      (keep ? null : presentFrame(together, doc.layers)) ?? viewBox,
+    );
+  }
+  /** Mark the elements that lead to another page (`#page=…`). */
+  const markPageLinks = (page: Page): void => {
+    const linked = (
+      attr: string,
+      items: readonly { id: string; href?: unknown }[],
+    ): void => {
+      for (const it of items) {
+        const target =
+          typeof it.href === 'string' ? pageLinkTarget(it.href) : null;
+        const to = doc.pages.findIndex((p) => p.id === target);
+        if (target === null || to < 0) continue;
+        stage
+          .querySelectorAll<SVGElement>(`[${attr}="${CSS.escape(it.id)}"]`)
+          .forEach((el) => {
+            el.dataset.presentPage = String(to);
+            el.setAttribute('role', 'link');
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-label', `Go to page ${doc.pages[to]!.name}`);
+          });
+      }
+    };
+    linked('data-zone-id', page.zones);
+    linked('data-tds-link', page.links);
+    linked('data-tds-node', page.nodes);
+  };
   const show = (i: number, fade = false): void => {
     frame = ((i % doc.pages.length) + doc.pages.length) % doc.pages.length;
-    const page = doc.pages[frame]!;
+    const own = doc.pages[frame]!;
+    const page = { ...own, viewBox: framedAs.get(own.viewBox) ?? own.viewBox };
     stage.innerHTML = pageToSVG(
       page,
       { ...pageOpts(page), calm: editor.calm },
       pageOverlay(page),
     );
+    markPageLinks(page);
     if (fade && page.transition === 'fade') {
       stage.classList.remove('present-fade');
       void stage.offsetWidth; // restart the animation
@@ -5848,12 +6556,25 @@ function openPresent(): void {
     setPlaying(false);
     show(frame + d, true);
   };
+  /** Follow a page link under the pointer or the focus; false when none. */
+  const follow = (target: EventTarget | null): boolean => {
+    const el = (target as Element | null)?.closest<SVGElement>(
+      '[data-present-page]',
+    );
+    if (!el) return false;
+    setPlaying(false);
+    show(Number(el.dataset.presentPage), true);
+    return true;
+  };
+  stage.addEventListener('click', (e) => follow(e.target));
   root.querySelector('#presentPrev')?.addEventListener('click', () => step(-1));
   root.querySelector('#presentNext')?.addEventListener('click', () => step(1));
   playBtn.addEventListener('click', () => setPlaying(!playing));
   root.querySelector('#presentExit')?.addEventListener('click', closePresent);
   root.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+    if (e.key === 'Enter' && follow(e.target)) {
+      e.preventDefault();
+    } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
       e.preventDefault();
       step(1);
     } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
@@ -6078,7 +6799,7 @@ attachMenuButton(
 );
 
 /* Account menu. Sign-in is optional for the editor; the Worker reports the
- * current user at /api/me (401 for a guest); when that succeeds we reveal the account chip, whose
+ * current user at /api/me (`login: null` for a guest); when that succeeds we reveal the account chip, whose
  * menu says who is signed in and holds API keys, Authoring preferences, Admin
  * (the owner only), Theme and Sign out. In Vite dev there's no Worker (auth is
  * bypassed) so the fetch 404s and the chip stays hidden — no login UI in dev. All
@@ -6186,18 +6907,20 @@ function wireSignInChip(): void {
 
 async function showUserChip(): Promise<void> {
   try {
-    const res = await fetch('/api/me', {
+    const res = await fetch('/api/me?optional=1', {
       headers: { accept: 'application/json' },
     });
-    // The hosted Worker answers 401 for a visitor with no session. (Vite dev
-    // has no Worker: that is a 404 or the app shell, and shows nothing.)
+    // For a visitor with no session the hosted Worker answers `login: null`
+    // (401 from a Worker older than this page). Vite dev has no Worker: that
+    // is a 404 or the app shell, and shows nothing.
     if (res.status === 401) wireSignInChip();
     if (!res.ok) return;
     const me = (await res.json()) as {
-      login?: string;
+      login?: string | null;
       name?: string;
       admin?: boolean;
     };
+    if (me.login === null) wireSignInChip();
     if (me.login) {
       signedInLogin = me.login;
       signedInAdmin = !!me.admin;
@@ -6551,6 +7274,8 @@ bind('selection.addFlow', { run: () => addAnnotation('flowPath') });
 bind('selection.addPolicyMarker', {
   run: () => addAnnotation('policyMarker'),
 });
+bind('insert.text', { run: () => addWriting('text') });
+bind('insert.note', { run: () => addWriting('note') });
 bind('selection.saveAsStencil', { run: () => saveSelectionAsStencil() });
 bind('link.swapEndpoints', { run: () => editor.swapLink() });
 bind('link.straighten', {
@@ -6781,6 +7506,7 @@ bind('page.playPause', {
   run: togglePlayback,
   checked: () => playTimer !== null,
 });
+bind('page.stop', { run: endPlayback, enabled: () => playedFrom !== null });
 bind('page.emphasis.clear', {
   run: () => {
     editor.clearEmphasis();
@@ -6865,7 +7591,11 @@ window.addEventListener('keydown', (e) => {
 
 /** Exactly two nodes are selected (and so there is a path to ask about). */
 function canAnalyzePath(): boolean {
-  return editor.selectedNodeIds().length === 2 && editor.selectionCount() === 2;
+  // Links selected with the two nodes do not matter; an anchor does.
+  return (
+    editor.selectedNodeIds().length === 2 &&
+    editor.selectionCount() - editor.selectedLinkIds().length === 2
+  );
 }
 
 function analyzeSelectedPath(): void {
@@ -7127,7 +7857,7 @@ function openCtxMenuFromKeyboard(): void {
   if (nodes.length > 0) {
     for (const n of editor.page.nodes) {
       if (!nodes.includes(n.id)) continue;
-      const b = nodeBounds(n);
+      const b = drawnBounds(n);
       pts.push({ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y + b.h });
     }
   } else if (link) {
@@ -7188,6 +7918,15 @@ window.addEventListener('keyup', (e) => {
     releaseFocus(e.target);
 });
 window.addEventListener('blur', () => editor.setSpacePan(false));
+
+/** This tab's session storage, or a stand-in where the browser blocks it. */
+function sessionStorageOrNone(): Pick<Storage, 'getItem' | 'setItem'> {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return { getItem: () => null, setItem: () => undefined };
+  }
+}
 
 function esc(s: string): string {
   return s.replace(/[<>&"]/g, (c) =>

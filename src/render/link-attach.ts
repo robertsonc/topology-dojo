@@ -454,13 +454,26 @@ export function createAttachContext(
     );
     if (siblings.length < 2) return { dx: 0, dy: 0 };
     const idx = siblings.findIndex((l) => l.id === link.id);
-    const dist = (idx - (siblings.length - 1) / 2) * PARALLEL_STEP;
+    const widest = siblings.reduce(
+      (w, l) => Math.max(w, Number(l.strokeWidth) || 0),
+      0,
+    );
+    const dist =
+      (idx - (siblings.length - 1) / 2) * Math.max(PARALLEL_STEP, widest + 5);
     if (!dist) return { dx: 0, dy: 0 };
     const lo = link.from < link.to ? link.from : link.to;
     const hi = link.from < link.to ? link.to : link.from;
     const pf = pos(lo);
     const pt = pos(hi);
     if (!pf || !pt) return { dx: 0, dy: 0 };
+    if (
+      link.lineStyle === 'orthogonal' &&
+      Math.min(Math.abs(pt.x - pf.x), Math.abs(pt.y - pf.y)) > 1
+    )
+      return {
+        dx: Math.sign(pt.y - pf.y) * dist,
+        dy: -Math.sign(pt.x - pf.x) * dist,
+      };
     const ang = Math.atan2(pt.y - pf.y, pt.x - pf.x);
     return { dx: Math.sin(ang) * dist, dy: -Math.cos(ang) * dist };
   };

@@ -359,6 +359,15 @@
 /* ── Rows: a two-column grid, [label | control] ────────────────────────── */
 /* Every row shares the label column, so the controls' left edges line up
    down the whole panel. */
+.insp-row[hidden] {
+  display: none !important;
+}
+.zone-strays {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
 .insp-row {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
@@ -535,9 +544,68 @@
 .colour-pop[hidden] {
   display: none;
 }
+/* The selection bar's own copy, outside the panel. */
+.colour-pop.floating {
+  z-index: var(--z-popover);
+}
 .colour-pop-row {
   display: flex;
+  align-items: center;
   gap: 6px;
+}
+.colour-group,
+.colour-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.colour-recent:empty {
+  display: none;
+}
+.colour-cap,
+.colour-note,
+.colour-fine span {
+  color: var(--fg-weak);
+  font-size: 12px;
+}
+.colour-note {
+  max-width: 284px;
+}
+.colour-fine {
+  --colour-track: var(--surface-field);
+  display: flex;
+  flex-direction: column;
+}
+.colour-fine label {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  font-family: var(--font-ui);
+  align-items: center;
+}
+/* The track shows what each position gives. */
+.colour-fine .range::-webkit-slider-runnable-track {
+  height: 8px;
+  background: var(--colour-track);
+}
+.colour-fine .range::-webkit-slider-thumb {
+  margin-top: -3px;
+}
+.colour-fine .range::-moz-range-track {
+  height: 8px;
+  background: var(--colour-track);
+}
+.colour-fine .range::-moz-range-progress {
+  background: transparent;
+}
+.colour-native {
+  flex: none;
+  width: 32px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-field);
+  cursor: pointer;
 }
 .hexwrap {
   position: relative;
@@ -559,7 +627,7 @@
 }
 .swatches {
   display: grid;
-  grid-template-columns: repeat(9, 20px);
+  grid-template-columns: repeat(12, 20px);
   gap: 4px;
 }
 .sw {
@@ -761,4 +829,11 @@
 .refhint {
   color: var(--fg-weak);
   font: 400 12px/1.4 var(--font-ui);
+}
+
+/* Why a number was not taken as typed, under its row. */
+.insp-field-note {
+  margin: -2px 0 6px;
+  color: var(--status-warn-fg);
+  font: 400 12px/1.35 var(--font-ui);
 }

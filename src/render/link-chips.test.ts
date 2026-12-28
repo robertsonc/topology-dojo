@@ -134,6 +134,38 @@ describe('linkChipRect matches the chip the engine draws', () => {
   });
 });
 
+describe('a protocol link over the physical one', () => {
+  for (const type of ['tunnel', 'wireguard'])
+    for (const [dirName, to] of ENDS)
+      it(`${type}, ${dirName}: both labels are drawn and neither covers the other`, () => {
+        const p = page({ type }, to);
+        const over = p.links[0]!;
+        p.links.unshift({
+          id: 'phy',
+          type: 'line',
+          from: over.from,
+          to: over.to,
+          label: '10G',
+        });
+        const svg = renderDocumentToSVG(doc(p));
+        const top = drawnChip(svg);
+        const under = drawnChip(svg.replaceAll('>10G<', `>${LABEL}<`));
+        expect(top).not.toEqual(under);
+        expect(
+          top.x < under.x + under.w &&
+            under.x < top.x + top.w &&
+            top.y < under.y + under.h &&
+            under.y < top.y + top.h,
+        ).toBe(false);
+        // The inspector measures the same: it reports no collision.
+        expect(
+          inspectPage(p)
+            .findings.map((f) => f.message)
+            .filter((m) => /labels of links/.test(m)),
+        ).toEqual([]);
+      });
+});
+
 describe('labelOffset is a page-space shift for every link type', () => {
   // The drag gesture, the Properties compass and the MCP tools all speak page
   // x/y. A label moved "down 40" must move down, whichever way the link runs.

@@ -722,6 +722,18 @@ const SELECTION = [
     keywords: ['badge'],
   },
   {
+    id: 'insert.text',
+    title: 'Add text',
+    group: 'edit',
+    keywords: ['annotation', 'free text', 'label', 'caption'],
+  },
+  {
+    id: 'insert.note',
+    title: 'Add sticky note',
+    group: 'edit',
+    keywords: ['annotation', 'comment', 'postit', 'callout'],
+  },
+  {
     id: 'selection.saveAsStencil',
     title: 'Save as stencil…',
     group: 'selection',
@@ -1218,6 +1230,12 @@ const PAGES = [
     title: 'Play / pause the flipbook',
     group: 'pages',
     icon: 'play',
+  },
+  {
+    id: 'page.stop',
+    title: 'Stop the flipbook',
+    group: 'pages',
+    icon: 'stop',
   },
   { id: 'page.emphasis.clear', title: 'Clear emphasis', group: 'pages' },
 ] as const satisfies readonly CommandSpec[];

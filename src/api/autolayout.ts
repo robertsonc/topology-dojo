@@ -26,6 +26,8 @@ import {
   tierZoneId,
   type TierDef,
 } from './tiers.js';
+import { layoutZones } from './zone-layout.js';
+import { zoneBox } from '../render/zone-box.js';
 import { portTableReserve } from '../render/port-table.js';
 import { withDocumentHitBoxes } from '../render/hit-boxes.js';
 import { pillBands, type PillBand } from '../render/port-pills.js';
@@ -43,7 +45,11 @@ export interface AutoLayoutOptions {
   direction?: 'TB' | 'LR';
   /** Gap between node footprints (default LAYOUT_RULES.minNodeGap * 1.5). */
   spacing?: number;
-  /** Run the tidy finisher (de-overlap + keep-in-bounds) after (default true). */
+  /**
+   * Run the tidy finisher (de-overlap + keep-in-bounds) after (default true).
+   * On a page with zones it only separates nodes, within their own zone, and
+   * the page grows instead of squeezing them in.
+   */
   tidy?: boolean;
   /**
    * Tiered layout (W2): the declared tiers, top → bottom. `layoutDocument`
@@ -479,36 +485,10 @@ function applyAlgorithm(
   else hierarchicalLayout(page, vb, spacing, opts.direction ?? 'TB');
 }
 
-/* ── zone-aware layout ────────────────────────────────────────────────
- * Laying nodes out as a flat graph scatters a zone's members across the
- * page; the zone then auto-sizes a box that spans — and visually swallows —
- * unrelated nodes. When a page has zones we instead keep each zone's members
- * together (a compact grid per zone), then pack the zones and the remaining
- * free nodes as non-overlapping blocks. Block reserves mirror the engine's
- * zone box (member centers padded by `gridPad`+`zonePadding`), so adjacent
- * zones never overlap. The chosen algorithm arranges the members INSIDE each
- * zone (a hierarchy, a ring, a relaxed mesh, or the compact grid); the zones
- * themselves are always packed as blocks.
- */
+/* ── zone-aware layout (api/zone-layout) ─────────────────────────────── */
 
-/** All node ids belonging to a zone and its descendant zones. */
-function zoneMembers(
-  zones: { id: string; nodes?: string[]; parentZone?: string }[],
-  zoneId: string,
-): string[] {
-  const z = zones.find((x) => x.id === zoneId);
-  if (!z) return [];
-  const ids = [...(z.nodes ?? [])];
-  for (const child of zones)
-    if (child.parentZone === zoneId) ids.push(...zoneMembers(zones, child.id));
-  return ids;
-}
-
-/** Arrange a cluster's members in a compact grid; centers start at (0,0). */
-function gridCluster(
-  nodes: NodeConfig[],
-  spacing: number,
-): { centerW: number; centerH: number } {
+/** Arrange a cluster's members in a compact grid. */
+function gridCluster(nodes: NodeConfig[], spacing: number): void {
   let cw = 0;
   let ch = 0;
   for (const n of nodes) {
@@ -519,29 +499,16 @@ function gridCluster(
   cw += spacing;
   ch += spacing;
   const cols = Math.max(1, Math.ceil(Math.sqrt(nodes.length)));
-  const rows = Math.ceil(nodes.length / cols);
   nodes.forEach((n, i) => {
     n.x = (i % cols) * cw;
     n.y = Math.floor(i / cols) * ch;
   });
-  return { centerW: (cols - 1) * cw, centerH: (rows - 1) * ch };
 }
 
-/**
- * Arrange one zone's members with the chosen algorithm, compactly; centers
- * start at (0,0). The algorithm sees only this zone: its members and the links
- * between them, on a frame just large enough to hold them.
- */
-function arrangeCluster(
-  page: Page,
-  members: NodeConfig[],
-  spacing: number,
-  opts: AutoLayoutOptions,
-): { centerW: number; centerH: number } {
-  if (opts.algorithm === 'grid' || members.length < 3)
-    return gridCluster(members, spacing);
+/** The page as if only `members` and the links between them were on it. */
+function clusterPage(page: Page, members: NodeConfig[]): Page {
   const ids = new Set(members.map((n) => n.id));
-  const sub: Page = {
+  return {
     ...page,
     nodes: members,
     links: page.links.filter((l) => ids.has(l.from) && ids.has(l.to)),
@@ -550,112 +517,88 @@ function arrangeCluster(
     flowPaths: [],
     policyMarkers: [],
   };
-  const { cw, ch } = cell(sub, spacing);
-  const side =
-    Math.ceil(Math.sqrt(members.length)) * Math.max(cw, ch) * 2 +
-    2 * LAYOUT_RULES.edgeMargin;
-  applyAlgorithm(sub, [0, 0, side, side], spacing, opts);
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  for (const n of members) {
-    minX = Math.min(minX, n.x);
-    minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x);
-    maxY = Math.max(maxY, n.y);
-  }
-  for (const n of members) {
-    n.x -= minX;
-    n.y -= minY;
-  }
-  return { centerW: maxX - minX, centerH: maxY - minY };
 }
 
-interface LayoutBlock {
-  nodes: NodeConfig[];
-  /** Reserve extents from the member-center origin to the block's edges. */
-  l: number;
-  r: number;
-  t: number;
-  b: number;
+/** Push nodes of one zone apart where they overlap, nothing else. */
+function separateCluster(page: Page, members: NodeConfig[]): void {
+  // No links: their bends are carried once, by `layoutPage`.
+  tidyPage(
+    { ...clusterPage(page, members), links: [] },
+    { snapToGrid: false, keepInBounds: false },
+  );
 }
 
+/**
+ * Arrange one zone's members with the chosen algorithm, compactly. The
+ * algorithm sees only this zone: its members and the links between them, on a
+ * frame just large enough to hold them.
+ */
+function arrangeCluster(
+  page: Page,
+  members: NodeConfig[],
+  spacing: number,
+  opts: AutoLayoutOptions,
+): void {
+  if (
+    opts.algorithm === 'grid' ||
+    (members.length < 3 && opts.algorithm !== 'hierarchical')
+  )
+    gridCluster(members, spacing);
+  else {
+    const sub = clusterPage(page, members);
+    const { cw, ch } = cell(sub, spacing);
+    const side =
+      Math.ceil(Math.sqrt(members.length)) * Math.max(cw, ch) * 2 +
+      2 * LAYOUT_RULES.edgeMargin;
+    applyAlgorithm(sub, [0, 0, side, side], spacing, opts);
+  }
+  if (opts.tidy !== false) separateCluster(page, members);
+}
+
+/** Arrange a page around its zones; the page grows when they do not fit. */
 function zoneAwareLayout(
   page: Page,
   vb: number[],
   spacing: number,
   opts: AutoLayoutOptions,
-): void {
+): Set<string> {
   const [vx, vy, vw, vh] = vb as [number, number, number, number];
   const m = LAYOUT_RULES.edgeMargin;
-  const zones = page.zones ?? [];
-  // The engine pads a zone box by these around member *centers* (see layout.ts
-  // `zoneBox`): a fixed inset plus the zone's padding.
-  const pad = LAYOUT_RULES.zonePadding;
-  const insetX = 40 + pad;
-  const insetY = 30 + pad;
-
-  // Assign each node to its top-level zone (first wins); the rest are free.
-  const assigned = new Map<string, string>();
-  const topZones = zones.filter(
-    (z) => !(z.parentZone && zones.some((o) => o.id === z.parentZone)),
+  const carried = layoutZones(
+    page,
+    {
+      x: vx + m,
+      y: vy + m,
+      w: Math.max(1, vw - 2 * m),
+      h: Math.max(1, vh - 2 * m),
+    },
+    {
+      gap: spacing,
+      ranked: opts.algorithm === 'hierarchical',
+      direction: opts.direction ?? 'TB',
+      arrange: (nodes) => arrangeCluster(page, nodes, spacing, opts),
+      separate: (nodes) => separateCluster(page, nodes),
+    },
   );
-  for (const z of topZones)
-    for (const id of zoneMembers(zones, z.id))
-      if (!assigned.has(id)) assigned.set(id, z.id);
-
-  const blocks: LayoutBlock[] = [];
-  for (const z of topZones) {
-    const members = page.nodes.filter((n) => assigned.get(n.id) === z.id);
-    if (!members.length) continue;
-    const { centerW, centerH } = arrangeCluster(page, members, spacing, opts);
-    blocks.push({
-      nodes: members,
-      l: insetX,
-      r: centerW + insetX,
-      t: insetY,
-      b: centerH + insetY,
-    });
+  let left = vx;
+  let top = vy;
+  let right = vx + vw;
+  let bottom = vy + vh;
+  for (const r of [
+    ...page.nodes.map(nodeFootprint),
+    ...page.zones.map((z) => zoneBox(page, z)),
+  ]) {
+    if (!r) continue;
+    right = Math.max(right, Math.ceil(r.x + r.w + m));
+    bottom = Math.max(bottom, Math.ceil(r.y + r.h + m));
+    // Blocks are placed from the left and the top; only a zone built round a
+    // locked node can reach out there.
+    if (r.x < vx) left = Math.min(left, Math.floor(r.x - m));
+    if (r.y < vy) top = Math.min(top, Math.floor(r.y - m));
   }
-  for (const n of page.nodes) {
-    if (assigned.has(n.id)) continue;
-    n.x = 0;
-    n.y = 0;
-    const f = nodeFootprint(n); // relative to the (0,0) center
-    blocks.push({ nodes: [n], l: -f.x, r: f.x + f.w, t: -f.y, b: f.y + f.h });
-  }
-
-  // Pack blocks left→right, wrapping at the usable width; `gap` keeps both
-  // free-node footprints (≥ minNodeGap) and zone boxes clear of each other.
-  const gap = LAYOUT_RULES.minNodeGap;
-  const usableW = Math.max(1, vw - 2 * m);
-  const placed: { block: LayoutBlock; originX: number; originY: number }[] = [];
-  let curX = 0;
-  let rowTop = 0;
-  let rowH = 0;
-  let totalW = 0;
-  for (const block of blocks) {
-    const bw = block.l + block.r;
-    const bh = block.t + block.b;
-    if (curX > 0 && curX + bw > usableW) {
-      rowTop += rowH + gap;
-      curX = 0;
-      rowH = 0;
-    }
-    placed.push({ block, originX: curX + block.l, originY: rowTop + block.t });
-    curX += bw + gap;
-    rowH = Math.max(rowH, bh);
-    totalW = Math.max(totalW, curX - gap);
-  }
-  const totalH = rowTop + rowH;
-  const offX = vx + Math.max(m, (vw - totalW) / 2);
-  const offY = vy + Math.max(m, (vh - totalH) / 2);
-  for (const { block, originX, originY } of placed)
-    for (const n of block.nodes) {
-      n.x += offX + originX;
-      n.y += offY + originY;
-    }
+  if (left < vx || top < vy || right > vx + vw || bottom > vy + vh)
+    page.viewBox = `${left} ${top} ${right - left} ${bottom - top}`;
+  return carried;
 }
 
 /** Arrange a page with the given algorithm (mutates); returns count moved. */
@@ -667,9 +610,11 @@ export function layoutPage(page: Page, opts: AutoLayoutOptions): number {
 
   // Tiered rows are the structure a wiring sheet's zones follow (tier
   // bands), so the zone-aware packer must not override them.
-  if (opts.algorithm !== 'tiered' && (page.zones?.length ?? 0) > 0)
-    zoneAwareLayout(page, vb, spacing, opts);
-  else applyAlgorithm(page, vb, spacing, opts);
+  const zoned = opts.algorithm !== 'tiered' && (page.zones?.length ?? 0) > 0;
+  const carried = zoned
+    ? zoneAwareLayout(page, vb, spacing, opts)
+    : new Set<string>();
+  if (!zoned) applyAlgorithm(page, vb, spacing, opts);
 
   // A locked node stays exactly where it was: the algorithm arranged the
   // others, and the tidy pass below moves them clear of it.
@@ -686,9 +631,11 @@ export function layoutPage(page: Page, opts: AutoLayoutOptions): number {
   // movement, keyed by the positions captured before it ran — the tidy
   // finisher's own carry covers only the incremental tidy delta, so each
   // attachment is shifted once per pass, never twice.
-  carryAttachments(page, orig);
+  carryAttachments(page, orig, carried);
 
-  if (opts.tidy !== false) tidyPage(page, { snapToGrid: false });
+  // With zones everything is in place already; the finisher knows nothing of
+  // them and would push nodes across their borders.
+  if (opts.tidy !== false && !zoned) tidyPage(page, { snapToGrid: false });
 
   // Moved-count resolves by id, like carryAttachments — an algorithm that
   // reorders page.nodes must not mis-count (or worse, mis-carry) movement.

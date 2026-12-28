@@ -98,13 +98,16 @@ test('dragging a link end handle onto another node re-attaches it', async ({
 test('zones stay behind: marquee inside a zone, caption click, zone click', async ({
   page,
 }) => {
-  // Drag from empty space inside z1 → rubber-bands L2 + L3, not the zone.
+  // Shift+drag from empty space inside z1 → rubber-bands L2 + L3, not the
+  // zone (a plain drag there moves the zone, see guest-polish-2.spec.ts).
   const a = await toClient(page, 420, 360);
   const b = await toClient(page, 610, 420);
   await page.mouse.move(a.x, a.y);
+  await page.keyboard.down('Shift');
   await page.mouse.down();
   await page.mouse.move(b.x, b.y, { steps: 6 });
   await page.mouse.up();
+  await page.keyboard.up('Shift');
   await expect(heading(page)).toHaveText(/selection \(2 nodes\)/i);
 
   // Clicking L2's caption (below its thin glyph) selects the node.

@@ -107,6 +107,52 @@ describe('documentToMermaid', () => {
   });
 });
 
+describe('links between the same two nodes', () => {
+  const edges = (links: Partial<Page['links'][number]>[]): string[] => {
+    const p = page();
+    p.links = links.map((l, i) => ({
+      id: `p${i}`,
+      type: 'line',
+      from: 'r-1',
+      to: 'db',
+      ...l,
+    }));
+    const text = pageToMermaid(p);
+    const back = convertMermaid(text);
+    expect(back.document!.pages[0]!.links).toHaveLength(links.length);
+    return [...text.matchAll(/\|"([^"]*)"\|/g)].map((m) => m[1]!);
+  };
+
+  it('are told apart by their ports, then their type, then a number', () => {
+    expect(
+      edges([
+        { fromLabel: 'Eth1', toInterface: 'ge-0/0/1' },
+        { fromLabel: 'Eth2', toInterface: 'ge-0/0/2' },
+      ]),
+    ).toEqual(['Eth1 - ge-0/0/1', 'Eth2 - ge-0/0/2']);
+    const byType = edges([{}, { type: 'tunnel' }]);
+    expect(byType).toHaveLength(2);
+    expect(new Set(byType).size).toBe(2);
+    const numbered = edges([{}, { from: 'db', to: 'r-1' }]);
+    expect(numbered.map((t) => t.slice(-3))).toEqual(['(1)', '(2)']);
+  });
+
+  it('keep a label that already tells them apart, and extend one that does not', () => {
+    expect(edges([{ label: 'fibre' }, { label: 'IPsec' }])).toEqual([
+      'fibre',
+      'IPsec',
+    ]);
+    expect(edges([{ label: '10G' }, { label: '10G' }])).toEqual([
+      '10G (1)',
+      '10G (2)',
+    ]);
+  });
+
+  it('a link on its own gets no label it does not have', () => {
+    expect(edges([{ fromLabel: 'Eth1' }])).toEqual([]);
+  });
+});
+
 describe('labels survive a round trip through Mermaid text', () => {
   const LABELS = [
     'plain',

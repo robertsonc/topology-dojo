@@ -9,6 +9,7 @@ import {
   clickNode,
   inspectorSection,
   inspectorTab,
+  overlapTwoNodes,
   savedDocument,
   savedElement,
   statusCount,
@@ -338,9 +339,7 @@ test('a Problems jump shows the element, even after the Page tab was picked', as
   page,
 }) => {
   await bootEditor(page);
-  // A node and a duplicate one grid step away: they overlap, a problem.
-  await page.locator('.pitem').first().click();
-  await page.keyboard.press('Control+d');
+  await overlapTwoNodes(page);
   await expect(page.locator('#prob-count')).not.toHaveText('0');
   await page.locator('#problems-toggle').click();
   const go = page

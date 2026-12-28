@@ -5,6 +5,7 @@
 import { expect, test, type Download, type Page } from '@playwright/test';
 import {
   bootEditor,
+  confirmReplace,
   exportAs,
   expectExported,
   inspectorTab,
@@ -146,20 +147,16 @@ test('the import confirmation counts every page and says the diagram is replaced
   page,
 }) => {
   await bootEditor(page);
-  const asked: string[] = [];
-  page.on('dialog', (d) => {
-    asked.push(d.message());
-    void d.accept();
-  });
   await page.locator('#fInput').setInputFiles({
     name: 'two-pages.drawio',
     mimeType: 'application/xml',
     buffer: Buffer.from(TWO_PAGE_DRAWIO),
   });
+  const question = page.getByRole('alertdialog');
+  await expect(question).toContainText(
+    'Replace the current diagram with this draw.io diagram?',
+  );
+  await expect(question).toContainText('2 pages, 4 nodes and 1 link in total');
+  await confirmReplace(page);
   await expect(page.locator('#frames-ind')).toHaveText('1/2');
-
-  expect(asked).toHaveLength(1);
-  const question = asked[0]!;
-  expect(question).toMatch(/^Replace the current diagram with this draw\.io/);
-  expect(question).toContain('2 pages, 4 nodes and 1 link in total');
 });

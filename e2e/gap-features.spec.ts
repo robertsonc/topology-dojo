@@ -7,6 +7,7 @@ import { test, expect, type Page } from '@playwright/test';
 import path from 'node:path';
 import {
   bootEditor,
+  confirmReplace,
   exportAs,
   fixturesDir,
   menuCommand,
@@ -31,9 +32,8 @@ async function nodeScreenPos(
   }, label);
 }
 
-/** A fresh empty document (confirm dialog accepted). */
+/** A fresh empty document. */
 async function newDocument(page: Page): Promise<void> {
-  page.once('dialog', (d) => void d.accept());
   await menuCommand(page, 'file.new');
   await expect.poll(() => statusCount(page, 'nodes')).toBe(0);
 }
@@ -127,10 +127,10 @@ test('quick-connect chevron creates a connected same-type node', async ({
 
 test('opening a .mmd file imports the Mermaid flowchart', async ({ page }) => {
   await bootEditor(page);
-  page.once('dialog', (d) => void d.accept()); // the convert-summary confirm
   await page
     .locator('#fInput')
     .setInputFiles(path.join(fixturesDir, 'flow.mmd'));
+  await confirmReplace(page); // the convert summary
   await expect.poll(() => statusCount(page, 'nodes')).toBe(4);
   await expect.poll(() => statusCount(page, 'links')).toBe(3);
   await expect.poll(() => statusCount(page, 'zones')).toBe(1);

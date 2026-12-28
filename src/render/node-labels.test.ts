@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { renderPageToSVG } from '../server/render.js';
 import { inspectPage } from './inspect.js';
 import { nodeLabelPos, nodeLabelRect } from './label-placement.js';
-import { nodeLabelLines } from './node-labels.js';
+import { nodeLabelLines, wrapName } from './node-labels.js';
 import { zoneBox } from './zone-box.js';
 import { zoneBox as layoutZoneBox } from '../api/layout.js';
 import { zoneBounds as editorZoneBounds } from '../editor/geometry.js';
@@ -101,13 +101,43 @@ describe('node label lines (#271)', () => {
     expect(sub.y).toBe(336 + 13);
   });
 
-  it('keeps the 24-char truncation byte-identical without labelWidth', () => {
-    const label = 'edge-router-fallback-2-abc'; // 26 chars
+  it('wraps a name longer than 24 chars onto a second line', () => {
+    const label = 'SPINE-CORE-01-VERY-LONG-HOSTNAME';
+    const svg = renderPageToSVG(pageWith({ label, sublabel: 'srx' }));
+    const drawn = texts(svg);
+    expect(drawn.map((t) => [t.content, t.y])).toEqual([
+      ['SPINE-CORE-01-VERY-LONG-', 324],
+      ['HOSTNAME', 336],
+      ['srx', 349],
+    ]);
+  });
+
+  it('draws a name of up to 24 chars on one line, exactly as before', () => {
+    const label = 'edge-router-fallback-2-a'; // 24 chars
     const svg = renderPageToSVG(pageWith({ label, sublabel: 'srx' }));
     // The exact markup `_renderNodeLabel` produced before #271.
     expect(svg).toContain(
-      '<text x="300" y="324" text-anchor="middle" fill="#e6e8e9" font-size="10" font-weight="600">edge-router-fallback-2-a…</text>' +
+      '<text x="300" y="324" text-anchor="middle" fill="#e6e8e9" font-size="10" font-weight="600">edge-router-fallback-2-a</text>' +
         '<text x="300" y="337" text-anchor="middle" fill="#7d8a92" font-size="7.5">srx</text>',
+    );
+  });
+
+  it.each([
+    'SPINE-CORE-01-VERY-LONG-HOSTNAME',
+    'core-sw01.dc1.emea.corp.example.net/uplink:eth1',
+    'a plain sentence that goes well past the limit',
+    'x'.repeat(60),
+    'x'.repeat(24) + '-y',
+    ' padded   words   with    gaps in between ',
+    '-----------------------------',
+  ])('wrapName loses nothing and overruns nothing: %s', (name) => {
+    const lines = wrapName(name, 24);
+    expect(lines.every((l) => l.length <= 24)).toBe(true);
+    expect(lines.join('').replace(/\s/g, '')).toBe(name.replace(/\s/g, ''));
+    // The engine wraps the same way: its copy draws these very lines.
+    const drawn = texts(renderPageToSVG(pageWith({ label: name })));
+    expect(drawn.map((t) => t.content)).toEqual(
+      nodeLabelLines({ label: name }).label,
     );
   });
 

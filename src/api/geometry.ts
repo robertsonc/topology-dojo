@@ -8,6 +8,7 @@
  * separately by the layout analyzer's footprint.
  */
 import type { NodeConfig } from '../vendor/topology-ds.js';
+import { cloudRise, cloudSize } from '../render/cloud-size.js';
 import { registeredHitBoxes } from '../render/hit-boxes.js';
 
 /** Half-width / half-height per node type (extent from the node's center). */
@@ -168,6 +169,9 @@ export function nodeHalf(node: NodeConfig): { w: number; h: number } {
       h: h !== undefined ? h / 2 : base.h,
     };
   }
+  // A cloud given a size fills it; one without keeps the classic estimate.
+  const cloud = cloudSize(node);
+  if (cloud?.sized) return { w: cloud.w / 2, h: cloud.h / 2 };
   if (HALF[node.type]) return HALF[node.type]!;
   // Stock pack + registered custom types size like the engine's plugin hit
   // box (render/hit-boxes); an unregistered custom type keeps the default.
@@ -177,8 +181,50 @@ export function nodeHalf(node: NodeConfig): { w: number; h: number } {
 }
 
 /**
+ * Half-extents of what is drawn, for the editor's outline, handles and
+ * hit-testing. The same as `nodeHalf` but for a cloud or basic shape without a
+ * size, where `nodeHalf` keeps an estimate that existing layouts depend on.
+ */
+export function drawnHalf(node: NodeConfig): { w: number; h: number } {
+  const cloud = cloudSize(node);
+  if (cloud) return { w: cloud.w / 2, h: cloud.h / 2 };
+  const shape = Object.hasOwn(SHAPE_SIZE, node.type)
+    ? SHAPE_SIZE[node.type]
+    : undefined;
+  if (!shape) return nodeHalf(node);
+  if (shape.length === 1) {
+    const half = (posNum(node.shapeSize) ?? shape[0]) / 2;
+    return { w: half, h: half };
+  }
+  return {
+    w: (posNum(node.shapeWidth) ?? shape[0]) / 2,
+    h: (posNum(node.shapeHeight) ?? shape[1]) / 2,
+  };
+}
+
+/**
+ * The size the engine draws a basic shape at when the document gives none:
+ * [shapeSize], or [shapeWidth, shapeHeight] (`renderShape*` in
+ * public/vendor/topology-ds.js).
+ */
+const SHAPE_SIZE: Readonly<
+  Record<string, readonly [number] | readonly [number, number]>
+> = {
+  'shape:square': [32],
+  'shape:rectangle': [52, 30],
+  'shape:triangle': [36],
+  'shape:circle': [36],
+  'shape:ellipse': [52, 32],
+  'shape:diamond': [36],
+  'shape:pentagon': [36],
+  'shape:hexagon': [40],
+  'shape:star': [40],
+  'shape:cross': [36],
+};
+
+/**
  * True for node types whose label is drawn inside (or not at all by) the
- * glyph rather than as the classic below-node label the engine truncates at
+ * glyph rather than as the classic below-node label the engine wraps at
  * 24 chars: text boxes and callouts word-wrap at their width, cloud / idcard /
  * overlayCloud render their own text, and basic shapes centre a wrapped label
  * inside the shape unless an explicit placement moves it outside. Shared by
@@ -211,4 +257,11 @@ export interface BoundsRect {
 export function nodeBounds(node: NodeConfig): BoundsRect {
   const h = nodeHalf(node);
   return { x: node.x - h.w, y: node.y - h.h, w: h.w * 2, h: h.h * 2 };
+}
+
+/** The box of what is drawn (see `drawnHalf`). */
+export function drawnBounds(node: NodeConfig): BoundsRect {
+  const h = drawnHalf(node);
+  const y = node.y - h.h - cloudRise(node);
+  return { x: node.x - h.w, y, w: h.w * 2, h: h.h * 2 };
 }

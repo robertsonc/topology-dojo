@@ -76,25 +76,56 @@ describe('port pills (W4)', () => {
       'icl:to:w',
     ]);
     const gwS = pills.filter((p) => p.nodeId === 'gw');
-    // South pills hang below the gateway's anchor box, vertical (narrow, tall).
+    // South pills hang below the gateway's anchor box. There is room, so they
+    // read upright (wide, short).
     for (const p of gwS) {
+      expect(p.turned).toBe(false);
       expect(p.rect.y).toBeCloseTo(p.at.y, 5);
-      expect(p.rect.w).toBe(12);
-      expect(p.rect.h).toBe(pillLength(p.label));
+      expect(p.rect.w).toBe(pillLength(p.label));
+      expect(p.rect.h).toBe(12);
     }
     // Distribute slots keep the two gateway pills apart.
-    expect(Math.abs(gwS[0]!.rect.x - gwS[1]!.rect.x)).toBeGreaterThan(12);
+    expect(Math.abs(gwS[0]!.rect.x - gwS[1]!.rect.x)).toBeGreaterThan(
+      gwS[0]!.rect.w,
+    );
     // ICL pills are horizontal (wide, short) on east / west.
     const icl = pills.find((p) => p.linkId === 'icl' && p.end === 'from')!;
     expect(icl.rect.h).toBe(12);
     expect(icl.rect.x).toBeCloseTo(icl.at.x, 5);
   });
 
-  it('draws rotated pill text and suppresses the engine chips', () => {
+  it('turns every north and south pill once upright ones would collide', () => {
+    const doc = fabric();
+    const page = doc.pages[0]!;
+    for (const id of ['c', 'd', 'e'])
+      page.links.push({
+        id,
+        type: 'line',
+        from: 'gw',
+        to: 'sw1',
+        fromLabel: 'xe-0/0/48',
+        toLabel: 'xe-0/0/48',
+      });
+    const pills = portPills(page);
+    const vertical = pills.filter((p) => p.side === 'n' || p.side === 's');
+    expect(vertical.length).toBeGreaterThan(4);
+    for (const p of vertical) {
+      expect(p.turned).toBe(true);
+      expect([p.rect.w, p.rect.h]).toEqual([12, pillLength(p.label)]);
+    }
+    expect(
+      pills
+        .filter((p) => p.side === 'e' || p.side === 'w')
+        .some((p) => p.turned),
+    ).toBe(false);
+    expect(portPillsSVG(doc, page)).toContain('rotate(-90');
+  });
+
+  it('draws upright pill text and suppresses the engine chips', () => {
     const doc = fabric();
     const svg = portPillsSVG(doc, doc.pages[0]!);
     expect(svg).toContain('class="tds-port-pills"');
-    expect(svg).toContain('rotate(-90');
+    expect(svg).not.toContain('rotate(-90');
     expect(svg).toContain('>xe-0/0/8<');
     const out = renderDocumentToSVG(doc, 0);
     expect(out).toContain('tds-port-pills');

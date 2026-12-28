@@ -8,7 +8,11 @@
  * catalog covers the whole built-in vocabulary, so nothing can be UI-only.
  */
 import { BACKDROP_LABELS, BACKDROP_NAMES } from '../render/backdrops.js';
-import { BUILTIN_NODE_TYPES, LINK_TYPES } from './builtins.js';
+import {
+  BUILTIN_NODE_TYPES,
+  LINK_TYPES,
+  builtinNodeLabel,
+} from './builtins.js';
 import { POLICY_MARKER_TYPES } from './markers.js';
 import { LAYER_KINDS } from './layers.js';
 import { LINK_STYLE_DASHES, LINK_STYLE_WIDTH_RANGE } from './link-styles.js';
@@ -286,6 +290,12 @@ const NODE_COMMON: FieldSpec[] = [
   SOURCE_FIELD,
 ];
 
+/** The drawn size of the cloud types (render/cloud-size); empty = default. */
+const CLOUD_SIZE_FIELDS: FieldSpec[] = [
+  { key: 'shapeWidth', label: 'Width', kind: 'number' },
+  { key: 'shapeHeight', label: 'Height', kind: 'number' },
+];
+
 /** Per-type extra fields, keyed by node type (common + position are added). */
 const NODE_EXTRAS: Record<string, FieldSpec[]> = {
   ec: [
@@ -306,6 +316,7 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
     },
   ],
   cloud: [
+    ...CLOUD_SIZE_FIELDS,
     {
       key: 'sub1',
       label: 'Subtitle 1',
@@ -332,6 +343,7 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
   ],
   connector: [{ key: 'pe', label: 'Private Edge', kind: 'boolean' }],
   saas: [
+    ...CLOUD_SIZE_FIELDS,
     { key: 'logoUrl', label: 'Logo URL', kind: 'string', max: TEXT_LIMITS.url },
   ],
   idcard: [
@@ -344,7 +356,10 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
     { key: 'copperPorts', label: 'Copper ports', kind: 'number' },
     { key: 'fiberPorts', label: 'Fiber ports', kind: 'number' },
   ],
-  overlayCloud: [{ key: 'padding', label: 'Padding', kind: 'number' }],
+  overlayCloud: [
+    ...CLOUD_SIZE_FIELDS,
+    { key: 'padding', label: 'Padding', kind: 'number' },
+  ],
   text: [
     { key: 'fontSize', label: 'Font size', kind: 'number' },
     {
@@ -392,7 +407,7 @@ const NODE_EXTRAS: Record<string, FieldSpec[]> = {
     { key: 'cornerRadius', label: 'Corner radius', kind: 'number' },
   ],
   callout: [
-    { key: 'target', label: 'Points at (element id)', kind: 'ref' },
+    { key: 'target', label: 'Points at', kind: 'ref' },
     { key: 'width', label: 'Note width (wraps text)', kind: 'number' },
     {
       key: 'body',
@@ -461,13 +476,6 @@ const NODE_KEYWORDS: Record<string, string[]> = {
   callout: ['note', 'sticky', 'comment', 'remark', 'annotation', 'postit'],
 };
 
-function titleCase(s: string): string {
-  return s
-    .replace(/^shape:/, '')
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (c) => c.toUpperCase());
-}
-
 /* ── node catalog ─────────────────────────────────────────────────── */
 
 const NODE_CATALOG: Record<string, NodeTypeInfo> = Object.fromEntries(
@@ -502,7 +510,7 @@ const NODE_CATALOG: Record<string, NodeTypeInfo> = Object.fromEntries(
       type,
       {
         type,
-        label: titleCase(type),
+        label: builtinNodeLabel(type),
         category: shape ? 'Shape' : (NODE_CATEGORY[type] ?? 'Other'),
         custom: false,
         fields,
@@ -734,7 +742,7 @@ const LINK_CATALOG: Record<string, LinkTypeInfo> = Object.fromEntries(
     type,
     {
       type,
-      label: titleCase(type),
+      label: builtinNodeLabel(type),
       animated: ANIMATED_LINKS.has(type),
       fields: [...LINK_COMMON, ...(LINK_EXTRAS[type] ?? [])],
     } satisfies LinkTypeInfo,
@@ -771,6 +779,31 @@ const ANNOTATION_CATALOG: Record<AnnotationKind, AnnotationTypeInfo> = {
         options: ['dashed', 'solid', 'dotted'],
       },
       { key: 'padding', label: 'Padding', kind: 'number' },
+      // One side's own padding (a drag of the frame's edge sets it).
+      {
+        key: 'paddingTop',
+        label: 'Padding top',
+        kind: 'number',
+        range: [0, 1000],
+      },
+      {
+        key: 'paddingRight',
+        label: 'Padding right',
+        kind: 'number',
+        range: [0, 1000],
+      },
+      {
+        key: 'paddingBottom',
+        label: 'Padding bottom',
+        kind: 'number',
+        range: [0, 1000],
+      },
+      {
+        key: 'paddingLeft',
+        label: 'Padding left',
+        kind: 'number',
+        range: [0, 1000],
+      },
       {
         key: 'labelAlign',
         label: 'Label align',

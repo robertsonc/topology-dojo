@@ -112,6 +112,7 @@ export const ICON_MANIFEST = {
   pencil: 'pencil',
   play: 'play',
   pause: 'pause',
+  stop: 'square',
   slash: 'slash',
   // Inspector and annotations
   account: 'circle-user',

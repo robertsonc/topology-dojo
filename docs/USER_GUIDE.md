@@ -286,15 +286,18 @@ The editor is organized into six areas and a status bar.
    (they are hidden while you search). Each node type is a tile with its name
    under the icon; a long name wraps onto a second line between words and is
    never cut inside a word, and a name longer than two lines ends with an
-   ellipsis (for example **EC + Axis Connector (container)** shows "EC + Axis
-   Connector…"). That tile's tooltip describes the node, and does not
-   repeat its full name. Hiding the library gives its width to the canvas.
+   ellipsis. A click puts the node in the middle of the view, or beside it far
+   enough from the nodes already there that the Problems panel has nothing to
+   report. Hiding the library gives its width to the canvas.
 4. **Canvas.** The current page, selection overlay, smart guides, link handles,
    problem badges, and three controls that float over it:
    - The **selection bar**, above whatever is selected (below it when there is
-     no room above). It keeps clear of the box and, for a node, of the four
+     no room above). It also avoids the nodes and links around the selection, so a
+     vertical link's bar goes beside the link or past the node above it. It
+     keeps clear of the box and, for a node, of the four
      quick-connect arrows around it. It appears for nodes and links, not for anchors or
-     zones. For a node it holds the nine colour swatches, the page-emphasis
+     zones. For a node it holds the swatches of the chosen colour palette, a
+     **More colors** arrow that opens the whole colour picker, the page-emphasis
      star, **Bring to front**, **Send to back** and **Lock**. With two or more
      nodes selected it also has the six align buttons and the two distribute
      buttons (distribute needs three nodes). For a link it starts with the
@@ -337,7 +340,8 @@ The editor is organized into six areas and a status bar.
    hidden finding is still reported by `validate_topology`.
 
 The status bar reports the active tool, cursor location, element counts, how
-many are selected, history, zoom and the current error and warning counts.
+many are selected, history, zoom, the current error and warning counts, and a
+hint for the tool in hand.
 In a narrow window the cursor location, the anchor, zone and history counts
 and the hint step aside, and on the narrowest phones (400px and below) the
 selection count steps aside too while there are problems to show. At 340px
@@ -486,19 +490,56 @@ and **Arrange → Distribute** offer:
 - Align left, horizontal centers, right, top, vertical middles, or bottom.
 - Distribute horizontally or vertically (three or more nodes).
 
-**Edit → Select** grows or changes the selection: **Same type**, **Same
-color**, **Connected nodes** and **Invert**; **Edit → Select all** takes
-everything on the page.
+**Edit → Select** grows or changes the selection, whether nodes or links are
+selected:
+
+- **Same type** and **Same color** select everything like the first selected
+  node, or like the selected link. Links are compared by the colour they are
+  drawn in, including one that comes from a link style or the link's type.
+- **Connected nodes** adds the nodes one hop away. From a link it adds the
+  nodes at its two ends first. Repeat it to go further.
+- **Invert** swaps what is selected with what is not: among nodes when only
+  nodes are selected, among links when only links are.
+
+**Edit → Select all** takes everything on the page: nodes, links and anchors.
+Items on a hidden layer are left out of all of these. When nodes and links are
+selected together, **Delete**, **Lock** and the colour swatches apply to both,
+and Shift-click takes a single link or node out.
+
+### Resize clouds, shapes, images and text
+
+Select one node and drag a square on a corner of its outline. The opposite
+corner stays where it is.
+
+- **Cloud**, **Overlay Cloud**, **SaaS**, rectangles, ellipses and images take
+  any width and height. Hold **Shift** while dragging to keep the proportions.
+- The other basic shapes keep theirs. A text box or callout changes width, and
+  its height follows the text.
+- Hold **Alt** to resize around the centre. **Esc** cancels the drag.
+- The dragged corner lands on the grid while snapping is on.
+
+The same sizes can be typed under the type's own section in the panel (**Width**
+and **Height**); empty the fields to go back to the default size. Device icons,
+such as routers and switches, have one fixed size and show no corner squares.
+Neither does an overlay cloud drawn around other nodes: they and its
+**Padding** decide its size.
 
 ### Create links
 
 There are two link gestures:
 
-- Select **link** or press **L**, click the source node or anchor, then click a
-  different target node or anchor. Clicking empty space cancels the pending
-  source.
+- Select **link** or press **L**, then drag from the source node or anchor to a
+  different one, or click the source and then the target. The status bar says
+  what the next click does. Clicking empty space cancels the pending source.
 - In **select** mode, hover a node and drag from one of its connection dots to
   another endpoint.
+
+Two nodes can have any number of links: a cable and the tunnel or routing
+session that runs over it, say. Draw the next one the same way, or select the
+link and press **Ctrl/Cmd+D**. It takes the routing, the pinned sides and the
+bends of the one that is there and runs beside it. Then give it its own type,
+colour, label and **Layer**, so the physical and the logical view can be shown
+one at a time.
 
 Select a link to edit its type, labels, endpoint/interface labels, VLAN, subnet,
 bandwidth, transport, line color and opacity, routing style, corner radius,
@@ -577,8 +618,10 @@ link and edit the interface (and optic) under **Wiring** in the Selection tab.
 
 ### Anchors
 
-An anchor is a free-floating endpoint for a link when the route should end or
-bend somewhere other than a node.
+An anchor is a fixed spot a link can end on where there is no device: a wall
+jack, a provider handoff, the edge of the page. A flow path can pass through
+one too. (To bend a link, drag its line instead: see
+[Edit waypoints and labels](#edit-waypoints-and-labels).)
 
 1. Choose **anchor** or press **A**.
 2. Click the page to place the anchor.
@@ -587,6 +630,9 @@ bend somewhere other than a node.
    the properties panel (which also shows how many links end on it, and a
    **Delete** button).
 
+Lists show anchors by number ("Anchor 1"). An anchor nothing ends on is
+listed in Problems: draw a link to it, or delete it.
+
 Deleting an anchor also cleans up dependent references according to the
 document's cascade rules.
 
@@ -594,7 +640,8 @@ document's cascade rules.
 
 1. Select a link. Its waypoint handles and midpoint **＋** handles appear.
 2. Drag an existing waypoint to move a bend.
-3. Drag a segment midpoint **＋** handle to insert a new waypoint.
+3. Drag a segment midpoint **＋** handle, or the selected link itself, to insert
+   a new waypoint.
 4. Double-click a waypoint to remove that bend.
 5. Choose **Straighten (clear bends)** to remove every bend.
 
@@ -616,7 +663,7 @@ positions around its auto position; the center cell restores auto placement.
   animation apply to all of them; endpoints, bends, labels, and interfaces edit
   the primary only.
 - Drag on empty canvas in **select** mode to marquee-select.
-- Use **Ctrl/Cmd+A** to select all.
+- Use **Ctrl/Cmd+A** to select all nodes, links and anchors.
 - Use **Ctrl/Cmd+C**, **X**, and **V** for copy, cut, and paste. A paste lands
   one step down and to the right of where it was copied from; repeated pastes
   step on instead of stacking. When that spot is out of view (you panned
@@ -626,7 +673,8 @@ positions around its auto position; the center cell restores auto placement.
   page of a flipbook.
 - Right-click empty canvas and choose **Paste here** to place the copy,
   centred as a block, at that point.
-- Use **Ctrl/Cmd+D** to duplicate.
+- Use **Ctrl/Cmd+D** to duplicate. Copies go to the nearest clear place. With only
+  links selected, each gets a second link beside it, between the same two ends.
 - Copy only appearance with **Ctrl/Cmd+Alt+C**, then select compatible targets
   and use **Ctrl/Cmd+Alt+V**. **Copy format** and **Paste format** are also in
   the **More actions** menu at the right of the properties panel's header, and
@@ -807,7 +855,8 @@ The built-in library covers:
   compact data URI (≤256KB), embedded in the document, and placed sized to its
   aspect ratio (https image URLs can also be set directly in the properties panel);
 - cloud-specific gateway/router symbols for AWS, Azure, and Google Cloud;
-- an **EC + Axis Connector (container)** variant.
+- an **EC + Axis** variant (an EdgeConnect hosting the Axis connector as a
+  container).
 
 Built-in link types include line, tunnel, WireGuard, flow, packet, blocked,
 Wi-Fi, PoE, and optical.
@@ -861,8 +910,8 @@ The **Page** tab edits the page on show:
 - **Story**: the **Caption** and the **Emphasis** (see
   [Captions and emphasis](#captions-and-emphasis)).
 - **Playback** (closed at first): **Hold (ms)** and **Transition**.
-- **Annotations** (closed at first, with a count): the **zone**, **flow** and
-  **marker** buttons and the editors for the page's zones, flow paths and
+- **Annotations** (closed at first, with a count): the **zone**, **flow**,
+  **marker**, **text** and **note** buttons and the editors for the page's zones, flow paths and
   policy markers (see [section 7](#7-zones-flows-markers-layers-and-legend)).
 
 The **Document** tab edits the whole document:
@@ -899,41 +948,58 @@ anchor or zone has **More actions** and no lock button.
   that fine-tune a placement; blank is the placement's default) and **Label
   width**; **Label color** follows.
 - **Style**: **Color**, **Status** (an operational LED at the node's corner:
-  OK, warning, down — with an attention ring —, maintenance, or unknown;
+  OK, warning, down, maintenance, or unknown. Down is a larger mark with a
+  cross, and tints the whole node red;
   in-use statuses join the legend) and **Opacity**.
 - **Link attachment**: see below.
 - **Wiring** (closed): **Tier**, **Port labels** and **Port table**.
-- A section named for the node's type (for example **Ec options**; closed):
+- A section named for the node's type (for example **EC options**; closed):
   the settings only that type has, such as device variant, managed/agent
   state, SaaS logo, switch ports, or text-box typography, fill, border,
   alignment, padding, and width.
 - **Position and order** (closed): **Position** (X and Y) and **Arrange**, four
   buttons for **Send to back**, **Send backward**, **Bring forward** and
   **Bring to front**.
-- **Data** (closed): **Metadata** (key and value, with a plus button to add
-  an entry), **Link** (`href` — Ctrl/Cmd+click follows it in the editor, and SVG
-  exports and public share views render it as a real clickable link; a link of
-  the form `#page=<page id>` jumps to another page of the same document
-  instead, and draw.io export keeps it as a draw.io page link), **Tooltip**
-  (shown on hover) and **Layer**.
+- **Data** (closed): **IP address** on devices (stored as the metadata key `ip`),
+  **Metadata** (key and value, with a plus button to add
+  an entry), **Link** (`href`), **Tooltip** (shown on hover) and **Layer** (a
+  list of the layers the document declares). **Link** is a list too: none, a
+  **Web address**, or a page of the document by its name. Ctrl/Cmd+click
+  follows it in the editor. A web address is a real clickable link in SVG
+  exports and public share views. A page link jumps to that page in the editor
+  and in **Present**, and draw.io export keeps it as a draw.io page link. It is
+  stored as `#page=<page id>`; the id is on the Page tab (**Page ID**), and a
+  page's number or name typed as an address (`#page=2`) is turned into it.
 
 Under the sections are the **Group into zone** and **Add policy marker**
 buttons.
 
 A node's sublabel wraps to up to two lines at about 26 characters (longer text
-is cut with an ellipsis on the second line); the label itself is cut at 24
-characters unless you set **Label width** (`labelWidth` in the API, px,
-40–600), which wraps both the label (two lines) and the sublabel at that
-width instead. Zones grow around their members' labels: the zone box
+is cut with an ellipsis on the second line); the label itself wraps the same
+way at 24 characters, after a `-`, `.`, `_`, `/` or `:` when a hostname has no
+spaces. A name too long for two lines shows in full in a tooltip while the
+pointer is on the node. **Label width** (`labelWidth` in the API, px, 40–600)
+wraps both at that width instead. Zones grow around their members' labels: the zone box
 encloses each member's icon and its label block at the placement actually
 used (a west-placed label with a long sublabel pulls the zone's left edge out
 to cover it), so `validate_topology` and `inspect_render` agree with the
 drawn rectangle.
 
 **Colour.** Every colour field is one button showing a swatch and the value
-("Auto" while unset). It opens a small popover with the nine palette swatches,
-a hex field and an **Auto** button that clears the colour. Typing a hex value
-updates the swatches as you go. Escape, or a click outside, closes the popover
+("Auto" while unset). It opens a popover with:
+
+- a list of palettes and the swatches of the chosen one. **TIA-598 fiber
+  colors** has the twelve fiber and buffer tube colours in order, **Fiber
+  jackets** the usual jacket colours by fibre type, and **Color-blind safe**,
+  **Spectrum** and **Greys** are there besides the editor's own. TIA-598 fixes
+  its colours by Munsell notation, so the swatches are screen approximations;
+- the colours of your own you used last, in this browser;
+- **Hue**, **Saturation** and **Lightness** sliders, the system's colour picker
+  and a hex field, for any colour at all;
+- an **Auto** button that clears the colour.
+
+The palette is a choice of this browser. The document stores the colour's hex
+value. Escape, or a click outside, closes the popover
 and focus goes back to the button.
 
 **Link attachment.** The section opens with a line saying what applies to this
@@ -991,12 +1057,16 @@ sections holds the **Analyze path** button (see
 
 ### Add annotations
 
-The **Annotations** section of the Page tab has three buttons, each a plus icon
+The **Annotations** section of the Page tab has five buttons, each a plus icon
 and a word:
 
 - **zone** — seeds a zone from all currently selected nodes;
 - **flow** — seeds an ordered flow path from the selected nodes;
-- **marker** — attaches a policy marker to the first selected node.
+- **marker** — attaches a policy marker to the first selected node;
+- **text** — puts free text on the page, ready to be typed into;
+- **note** — puts a sticky note on the page, ready to be typed into. It is a
+  text node with a fill and a border, so its colours, width and body text are
+  edited like any other's.
 
 Select the nodes before creating the annotation. A marker requires a selected
 node. With nodes selected the Selection tab has the same actions: **Group into
@@ -1021,14 +1091,27 @@ Visio and PowerPoint exports leave it out.
 
 Zones are always the bottom layer — behind nodes, links, and anchors, for
 drawing and for clicks. Anything inside a zone (including a node's label) wins
-the click. Dragging from a zone's empty space rubber-bands the nodes inside it;
-a plain click there selects the zone.
+the click. Dragging from a zone's empty space moves the zone with everything in
+it; **Shift**+drag there rubber-bands the nodes inside instead. A plain click
+selects the zone. The selected zone shows a frame around each of its members,
+and a dashed amber one around a node that stands inside without belonging to
+it, which would be left behind; **Add to zone** in the panel takes it in.
+
+Drag an edge or a corner of the selected zone to resize it. A zone always
+encloses its members, so what changes is the space around them on that side:
+**Padding top**, **right**, **bottom** and **left**, over the zone's **Padding**.
 
 The membership editor uses chips. Zone membership is node-only:
 
 - the **add…** list adds a node;
 - the arrows on a chip (**Move earlier** and **Move later**) reorder it;
 - the x on a chip (**Remove**) removes it.
+
+A chip or a list entry reads as the element's label. Elements that share a
+label are told apart: nodes by their second line or a number ("Router #2"),
+links by their ends, ports or type. The same names appear wherever the panel
+asks for an element: a marker's **On node** and **Flow path**, a zone's
+**Parent zone**, a link's ends and the emphasis list.
 
 Anchors are valid link endpoints and flow-path waypoints, but not zone members.
 If an anchor appears in the generic picker, do not select it; validation treats
@@ -1046,15 +1129,22 @@ route. Select nodes in route order before choosing **flow** under
 Flow paths support label, color, animation style, dashed/pulse/particle
 presentation, speed, direction, width, opacity, layer, source, and optional hop
 metadata. Use a chip's **Move earlier** and **Move later** arrows to correct
-the order.
+the order. A flow stops at a place once at a time: the stop it ends on cannot
+be added again, and a change that would put a stop next to itself keeps one.
+
+Deleting a node takes it out of the flows through it, and a flow left with
+fewer than two stops is deleted. Where that, or deleting a link, leaves two
+stops with nothing to join them, the flow is drawn straight across the gap and
+Problems says which two they are; click the problem to open the flow's editor.
+Two stops that never had a link between them are not a problem.
 
 The label sits on the longest drawn segment of the route, just off the wire,
 in a glass pill that word-wraps at about 26 characters (set **Label width**
 in px, 40–600, to wrap narrower or wider — explicit newlines are kept). The
 **Label placement** compass shifts it off that spot (`labelOffset` in the
 API, the same `{x, y}` a link label takes). A label that would cover a node,
-a zone title or another label slides along its segment by up to one pill
-width to find clear space; link centre labels and marker labels do the same.
+a zone title or another label slides along its segment by up to two pill
+widths to find clear space; link centre labels and marker labels do the same.
 
 Each hop rides the link that joins its two waypoints, so the flow stays on a
 curved, bused (waypointed), orthogonal or ported link; a pair with no
@@ -1095,6 +1185,10 @@ While nothing is selected:
    (a node's or link's **Data** section, an annotation's own editor).
 
 Layer visibility and opacity are document settings and affect rendering.
+Hiding a layer takes everything on it off the canvas, together with the links
+to its nodes and the legs of flows through them. Nothing hidden can be clicked
+or stays selected. When Find or a problem leads to something hidden, a line
+over the canvas names the layer and offers **Show layer**.
 
 ### Legend
 
@@ -1136,8 +1230,9 @@ properties panel; nothing is drawn that the document does not say.
    (`tierZones`; zones gain **Label edge** top / bottom). Problems warns on
    an undeclared tier and on a link that skips a tier.
 4. **Port pills** (Page tab → _Links_ → **Port labels → pill on the node edge**).
-   Each endpoint label (the link's Port A / Port Z) draws as a dark pill on
-   the node edge at the attach point, rotated to the side, instead of a
+   Each endpoint label (the link's Port A / Port Z) draws as a pill on
+   the node edge at the attach point, upright while there is room and rotated
+   to the side when the pills of a top or bottom edge would collide, instead of a
    glass chip beside the wire. Pair it with the link anchor box's
    **Distribute ends** so pills take even slots; a node's own **Port
    labels** overrides the page. Problems warns on pills that overlap or land
@@ -1177,14 +1272,17 @@ agents. It evaluates all pages and classifies findings as errors or warnings.
 Typical findings include missing references, duplicate identifiers, invalid
 values, overlap, crowding, and off-page content.
 
-- Expand **Problems** to see details.
+- Expand **Problems** to see details. With several pages it lists this page's
+  problems and those of the document, and says how many are on other pages;
+  **Show → All pages** lists them all, under each page's name.
 - Select a problem to switch to its page and focus the related element when one
   is available. The properties panel shows the tab where it is fixed, opens the
   section that holds the field at fault and puts the focus on that field; for a
   problem about a page or the document it shows the **Page** or **Document**
   tab.
 - Turn on-canvas problem badges on or off with **View → Problem badges**.
-- Click a badge to open the related problem.
+- Rest the pointer on a badge to read the problem; click it to open the problem
+  in the list.
 
 Rendering is intentionally tolerant of many warnings so a diagram can remain
 viewable while the author fixes it. Treat errors as document defects and review
@@ -1201,8 +1299,11 @@ The top bar's **Tidy** button runs tidy; the menu beside it, and
 - **Arrange → Auto-arrange**: rebuild the current page using **hierarchical**,
   **grid**, **circular**, or **force-directed** layout. (The **tiered** wiring-sheet
   layout is available through MCP `layout_topology` only.) On a page with
-  zones, each zone's members stay together: the algorithm arranges the nodes
-  inside each zone, and the zones are then packed side by side.
+  zones, each zone is arranged and moved as one block, nested zones inside
+  their parent, so zones do not overlap or enclose nodes that are not theirs.
+  Members of a zone with a **Map backdrop** keep their places on the map, and
+  zones that share a node are laid out around it. If the zones do not fit, the
+  page grows.
 - Locked nodes are never moved by tidy, balance or arrange. Balance lines a
   row or column up on its locked member, and skips re-centring the page.
 - **Fit page to content**: resize the page around its current content, including
@@ -1223,7 +1324,8 @@ The pages bar under the canvas shows the current page number and total.
 
 - Choose **Add page** (the button with a plus icon; its tooltip reads "Add
   blank page") to add a blank page.
-- Choose **Duplicate page** to deep-copy the current page.
+- Choose **Duplicate page** to deep-copy the current page. The copy is named after
+  it ("Overview copy").
 - Click a page chip, or Tab to it and press Enter, to go to that page.
 - Double-click a page name, or press F2 on its chip, to rename it.
 - Drag a page chip to reorder pages.
@@ -1240,14 +1342,20 @@ The pages bar under the canvas shows the current page number and total.
 
 ### Playback
 
-When a document has multiple pages, choose **Play** in the pages bar (it
-reads **Pause** while playing). Playback loops through the pages. For each
-page, set:
+When a document has multiple pages, choose **Play** in the pages bar. It
+fits the view to each page, the caption included, and loops through the pages
+until you end it:
+
+- **Pause** (the same button) stays on the page shown; **Play** goes on from
+  there.
+- **Stop** goes back to the page playback was started on.
+
+For each page, set:
 
 - **Hold (ms)** — how long the page remains visible;
 - **Transition** — **cut** or **fade**.
 
-Manual page selection stops playback. During playback, a fade uses a short
+Selecting a page yourself also ends playback, on that page. During playback, a fade uses a short
 visual transition; page hold duration controls when the next page starts.
 
 ### Present mode
@@ -1257,8 +1365,12 @@ renders exactly as exports do (caption, legend, emphasis, fade transitions),
 looping on each page's hold time. Use **←/→** (or **PageUp/PageDown**) to step manually, **Space** to
 pause/resume autoplay, and **Escape** to exit. The bar at the foot of the
 screen has **Previous page**, **Play or pause**, **Next page** and **Exit**
-buttons, and its stage is dark in both themes, so the bar reads the same in the
-light theme.
+buttons, dark in both themes; the stage has the page's own background. Pages are
+framed by what is drawn on them, one frame for all pages of the same size, so a
+small diagram fills the screen and nothing jumps from page to page. A page with
+a sheet frame, a key, a caption or port tables keeps its own frame. An element
+whose **Link** is a page (see [The properties panel](#the-properties-panel)) shows a
+pointer; click it, or Tab to it and press **Enter**, to go there.
 
 ### Captions and emphasis
 
@@ -1268,7 +1380,8 @@ With nothing selected, open the Page tab's **Story** section:
   of the page and travels with supported exports.
 - **Emphasis** reads "N of M": how many of the page's elements are
   spotlighted. **Choose…** opens a filtered checklist of the page's nodes and
-  links; tick the ones to spotlight while other elements dim.
+  links; tick the ones to spotlight while other elements dim. The row under
+  the pointer is ringed on the canvas.
 - **Clear** restores equal prominence.
 
 You can also select elements, right-click, and choose
@@ -1329,8 +1442,9 @@ templates:
 - **Spine-leaf fabric**;
 - **Hub and spoke**.
 
-Starting from a template replaces the active canvas after confirmation. Download
-the current JSON first if it must be retained. If a cloud diagram is open,
+Starting from a template replaces the active canvas. The editor asks first,
+unless the canvas is blank or still the untouched sample. Download the current
+JSON first if it must be retained. If a cloud diagram is open,
 finish syncing before closing its workspace and replacing the document.
 
 ### Template parameters
@@ -1356,7 +1470,7 @@ which build the same diagram the template built before it took parameters.
 |                    | Sites             | 2–24     | 6       | Branch sites around the hub                         |
 
 **SD-WAN branch** and **ZTNA user-to-app** have no parameters and start
-straight from the confirmation, as before.
+straight away, or after the confirmation when there is work to lose.
 
 Every combination is laid out and passes validation and the render inspection
 with no problems, so there is nothing to tidy first. Two things change with
@@ -1364,7 +1478,9 @@ size:
 
 - **The page grows.** A fabric with more than seven leaves, a ring that its
   sites fill, or a tall DMZ or tier stack gets a canvas larger than the
-  standard 1050 × 700. Press **0** (**Fit view**) to see all of it.
+  standard 1050 × 700. A generated page opens at 60% or more, so its names
+  can be read, from its top left corner. Press **0** (**Fit view**) to see all
+  of it.
 - **Wide fans are pinned.** In a larger diagram the links of a fan or mesh
   leave from the facing sides of their nodes (a spine's bottom edge to a leaf's
   top edge) so they do not run under neighbouring nodes. They are ordinary
@@ -1474,6 +1590,9 @@ Use the **File** menu:
 
 Opening a file, starting a new document, or choosing a template replaces the
 active canvas. Export first when in doubt.
+
+Reloading the browser tab keeps the page, zoom and position you were looking
+at. They belong to that tab and are not saved in the document.
 
 ### Legacy Topology Studio import
 

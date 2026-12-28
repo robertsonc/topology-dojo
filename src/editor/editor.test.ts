@@ -459,12 +459,40 @@ describe('zones are the bottom layer', () => {
     expect(zones).toEqual(['z']);
   });
 
-  it('dragging from inside a zone rubber-bands its nodes instead', () => {
+  it('dragging from inside a zone moves the zone with its members', () => {
     const { editor } = zonedEditor();
     const priv = editor as unknown as Priv;
+    const at = (id: string): [number, number] => {
+      const n = editor.page.nodes.find((m) => m.id === id)!;
+      return [n.x as number, n.y as number];
+    };
+    const zone = editor.page.zones[0]!;
+    const before = new Map(editor.page.nodes.map((n) => [n.id, at(n.id)]));
     priv.onDown(ev(80, 70));
-    priv.onMove(ev(320, 130));
-    priv.onUp(ev(320, 130, { buttons: 0 }));
+    priv.onMove(ev(140, 110));
+    priv.onMove(ev(180, 130));
+    priv.onUp(ev(180, 130, { buttons: 0 }));
+    const members = zone.nodes ?? [];
+    expect(members.length).toBeGreaterThan(0);
+    const [mx, my] = before.get(members[0]!)!;
+    const [dx, dy] = [at(members[0]!)[0] - mx, at(members[0]!)[1] - my];
+    expect(dx).toBeGreaterThan(0);
+    for (const n of editor.page.nodes) {
+      const [x, y] = before.get(n.id)!;
+      expect(at(n.id)).toEqual(
+        members.includes(n.id) ? [x + dx, y + dy] : [x, y],
+      );
+    }
+    editor.undo();
+    for (const [id, was] of before) expect(at(id)).toEqual(was);
+  });
+
+  it('Shift+drag from inside a zone rubber-bands its nodes', () => {
+    const { editor } = zonedEditor();
+    const priv = editor as unknown as Priv;
+    priv.onDown(ev(80, 70, { shiftKey: true }));
+    priv.onMove(ev(320, 130, { shiftKey: true }));
+    priv.onUp(ev(320, 130, { buttons: 0, shiftKey: true }));
     expect(editor.getSelectedZone()).toBeNull();
     expect(editor.selectedNodeIds().sort()).toEqual(['a', 'b']);
   });
@@ -489,7 +517,7 @@ describe('default node labels', () => {
     expect(p.nodes.slice(-3).map((n) => n.label)).toEqual([
       'Home Office',
       'Load Balancer',
-      'Ec',
+      'EC',
     ]);
   });
 });

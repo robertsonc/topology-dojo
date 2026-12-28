@@ -33,6 +33,11 @@ describe('page links', () => {
   it('validates a link to an existing page and warns on a dangling one', () => {
     const ok = validateDocument(twoPages('#page=detail'));
     expect(ok.filter((p) => /href|page link/.test(p.message))).toEqual([]);
+    // The page's number or name is what people try; the warning says its id.
+    for (const guess of ['#page=2', '#page=Detail'])
+      expect(
+        validateDocument(twoPages(guess)).map((p) => p.message),
+      ).toContainEqual(expect.stringContaining('is #page=detail)'));
     const dangling = validateDocument(twoPages('#page=gone'));
     expect(
       dangling.some(

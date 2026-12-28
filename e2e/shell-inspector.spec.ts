@@ -475,7 +475,7 @@ test('an anchor waypoint is named in words, and picked from its own group', asyn
   const { editor } = await openAnnotation(page, 'flowPaths');
 
   // A node's chip shows and says its label. An anchor's shows the anchor
-  // icon and its id, and its buttons say "anchor" in words: the icon is
+  // icon and its number, and its buttons say "Anchor" in words: the icon is
   // hidden from a screen reader, and no symbol is read out in its place.
   const node = editor.locator('.refchip[data-id="a"]');
   await expect(node.locator('.reflbl')).toHaveText('Core');
@@ -488,29 +488,35 @@ test('an anchor waypoint is named in words, and picked from its own group', asyn
   ).toEqual(['Move Core earlier', 'Move Core later', 'Remove Core']);
 
   const anchor = editor.locator('.refchip[data-id="a1"]');
-  await expect(anchor.locator('.reflbl')).toHaveText('a1');
+  await expect(anchor.locator('.reflbl')).toHaveText('Anchor 1');
   await expect(anchor.locator('.reflbl .icon use')).toHaveAttribute(
     'href',
     '#i-anchor',
   );
   await expect(
-    anchor.getByRole('button', { name: 'Move anchor a1 earlier' }),
+    anchor.getByRole('button', { name: 'Move Anchor 1 earlier' }),
   ).toHaveAttribute('title', 'Move earlier');
   await expect(
-    anchor.getByRole('button', { name: 'Move anchor a1 later' }),
+    anchor.getByRole('button', { name: 'Move Anchor 1 later' }),
   ).toHaveAttribute('title', 'Move later');
   await expect(
-    anchor.getByRole('button', { name: 'Remove anchor a1' }),
+    anchor.getByRole('button', { name: 'Remove Anchor 1' }),
   ).toHaveAttribute('title', 'Remove');
 
-  // The picker lists nodes by label (else id), then the anchors by id under
-  // a heading of their own: an option cannot hold an icon to mark them.
+  // The picker lists nodes by label (else type), then the anchors by number
+  // under a heading of their own: an option cannot hold an icon to mark them.
+  // The stop the route ends on cannot be added right after itself.
   const picker = editor.locator('select.refadd');
   await expect(picker).toHaveAttribute('title', 'Add by node');
-  await expect(picker.locator('> option')).toHaveText(['add…', 'Core', 'b']);
+  await expect(picker.locator('> option')).toHaveText([
+    'add…',
+    'Core',
+    'Router',
+  ]);
   await expect(picker.locator('optgroup')).toHaveCount(1);
   const anchors = picker.locator('optgroup[label="Anchors"] > option');
-  await expect(anchors).toHaveText(['a1', 'a2']);
+  await expect(anchors).toHaveText(['Anchor 1 (last stop)', 'Anchor 2']);
+  await expect(anchors.first()).toBeDisabled();
   expect(
     await anchors.evaluateAll((options) =>
       options.map((o) => (o as HTMLOptionElement).value),
@@ -525,7 +531,7 @@ test('an anchor waypoint is named in words, and picked from its own group', asyn
   await expect(
     page
       .locator('#inspector details.anno[data-acol="flowPaths"]')
-      .getByRole('button', { name: 'Remove anchor a2' }),
+      .getByRole('button', { name: 'Remove Anchor 2' }),
   ).toBeVisible();
 
   // On a page without anchors there is no empty group.
@@ -688,8 +694,8 @@ test('keyboard focus stays on the control after the panel redraws', async ({
   const colour = page.locator('#inspector .colour-btn').first();
   await colour.focus();
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  // Back from the hex field: the colour picker, the three sliders, the swatches.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+Tab');
   await expect(page.locator('#inspector .colour-pop .sw:focus')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await expect(page.locator('#inspector .colour-btn').first()).toBeFocused();

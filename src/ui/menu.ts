@@ -1293,6 +1293,10 @@ export interface MenubarHandle {
   destroy(): void;
 }
 
+/** How long the pointer rests on another menu's button before that menu
+ * opens in place of the one that is open. */
+const MENUBAR_REST_MS = 180;
+
 /**
  * Drive a menu bar (WAI-ARIA "Menubar"). `bar` is the `role="menubar"`
  * element; its top-level items are the `button[data-menu][role="menuitem"]`
@@ -1304,8 +1308,8 @@ export interface MenubarHandle {
  * menu. ArrowLeft / ArrowRight move between the buttons, wrapping, and Home /
  * End go to the ends; with a menu open they open the neighbour's menu on its
  * first item instead. ArrowDown, Enter and Space open on the first item,
- * ArrowUp on the last. While a menu is open, moving the pointer onto another
- * button switches to its menu.
+ * ArrowUp on the last. While a menu is open, resting the pointer on another
+ * button switches to its menu; passing over one on the way elsewhere does not.
  *
  * Buttons that are not displayed are skipped, by the arrows and by the tab
  * stop: when the button holding it is hidden (a narrow window that folds the
@@ -1335,6 +1339,13 @@ export function attachMenubar(
       ? target.closest<HTMLElement>('[data-menu]')
       : null;
   const isOpen = (): boolean => !!open?.handle.isOpen();
+  /** The button the pointer is on, counting down to opening its menu. */
+  let resting: HTMLElement | null = null;
+  let restTimer = 0;
+  const stopResting = (): void => {
+    window.clearTimeout(restTimer);
+    resting = null;
+  };
   const setTabStop = (to: HTMLElement | undefined): void => {
     stop = to;
     for (const b of all()) b.tabIndex = b === to ? 0 : -1;
@@ -1394,6 +1405,7 @@ export function attachMenubar(
     (e) => {
       const button = buttonAt(e.target);
       if (!button) return;
+      stopResting();
       if (open?.button === button && isOpen()) open.handle.close();
       else show(button, e.detail === 0 ? 'first' : 'menu');
     },
@@ -1442,10 +1454,18 @@ export function attachMenubar(
     (e) => {
       if (e.pointerType === 'touch' || !open || !isOpen()) return;
       const button = buttonAt(e.target);
-      if (button && button !== open.button) show(button, 'menu');
+      if (button === resting) return;
+      stopResting();
+      if (!button || button === open.button) return;
+      resting = button;
+      restTimer = window.setTimeout(() => {
+        stopResting();
+        if (!signal.aborted && isOpen()) show(button, 'menu');
+      }, MENUBAR_REST_MS);
     },
     { signal },
   );
+  bar.addEventListener('pointerleave', stopResting, { signal });
   bar.addEventListener(
     'focusin',
     (e) => {
@@ -1459,6 +1479,7 @@ export function attachMenubar(
     refresh,
     destroy(): void {
       listeners.abort();
+      stopResting();
       sizes.disconnect();
       if (open && isOpen()) open.handle.close();
       open = null;

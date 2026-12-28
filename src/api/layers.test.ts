@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { layerRank, layerView, layerVisible, type LayerDef } from './layers.js';
+import {
+  layerPage,
+  layerRank,
+  layerView,
+  layerVisible,
+  type LayerDef,
+} from './layers.js';
 import { createDocument, defineLayer } from './builder.js';
 import { validateDocument } from './validate.js';
 import { parseDoc, serializeDoc } from '../pages/persist.js';
@@ -124,5 +130,35 @@ describe('layers', () => {
       }),
     )!;
     expect(dirty.layers).toEqual([{ id: 'ok' }]);
+  });
+});
+
+describe('layerPage', () => {
+  const page = {
+    nodes: [{ id: 'a' }, { id: 'b', layer: 'over' }, { id: 'c' }],
+    links: [
+      { id: 'ab', from: 'a', to: 'b' },
+      { id: 'ac', from: 'a', to: 'c', layer: 'under' },
+      // An end that is not a node (an anchor, or one that is missing) is not
+      // on a hidden layer.
+      { id: 'ax', from: 'a', to: 'x' },
+    ],
+    flowPaths: [{ id: 'f', layer: 'over' }],
+  };
+  const ids = (all: readonly { id: string }[]): string[] =>
+    all.map((e) => e.id).sort();
+
+  it('drops what is on a hidden layer, and the links to nodes on it', () => {
+    const shown = layerPage(page, LAYERS, ['under']);
+    expect(ids(shown.nodes)).toEqual(['a', 'c']);
+    expect(ids(shown.links)).toEqual(['ac', 'ax']);
+    expect(shown.flowPaths).toEqual([]);
+    expect(page.links).toHaveLength(3);
+  });
+
+  it('is the whole page, bottom → top, while everything shows', () => {
+    const shown = layerPage(page, LAYERS);
+    expect(shown.nodes.map((n) => n.id)).toEqual(['a', 'c', 'b']);
+    expect(ids(shown.links)).toEqual(['ab', 'ac', 'ax']);
   });
 });

@@ -10,7 +10,7 @@
  * DOM-free, so it runs in the browser, in Node, and behind the MCP server.
  */
 import type { Page, TopologyDocument } from '../pages/model.js';
-import type { NodeConfig } from '../vendor/topology-ds.js';
+import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
 import { nodeBounds, type BoundsRect } from './geometry.js';
 import { nodeLabelRect } from '../render/label-placement.js';
 import { zoneBox } from '../render/zone-box.js';
@@ -178,13 +178,8 @@ function analyzePage(page: Page, at: string, out: Problem[]): void {
 
   // 3. Zones swallowing non-member nodes.
   for (const zone of page.zones ?? []) {
-    const box = zoneBox(page, zone);
-    if (!box) continue;
-    const members = new Set(allZoneNodeIds(page, zone.id));
-    for (const n of page.nodes) {
-      if (members.has(n.id)) continue;
-      if (intersects(box, fps.get(n.id)!))
-        warn(`zone "${zone.id}" visually contains non-member node "${n.id}"`);
+    for (const n of zoneStrays(page, zone)) {
+      warn(`zone "${zone.id}" visually contains non-member node "${n.id}"`);
     }
   }
 
@@ -231,6 +226,16 @@ export function nodeFootprint(n: NodeConfig): BoundsRect {
 }
 
 /** All node ids belonging to a zone and its descendant zones. */
+/** Nodes that stand inside a zone's frame without belonging to it. */
+export function zoneStrays(page: Page, zone: ZoneConfig): NodeConfig[] {
+  const box = zoneBox(page, zone);
+  if (!box) return [];
+  const members = new Set(allZoneNodeIds(page, zone.id));
+  return page.nodes.filter(
+    (n) => !members.has(n.id) && intersects(box, nodeFootprint(n)),
+  );
+}
+
 function allZoneNodeIds(page: Page, zoneId: string): string[] {
   const zones = page.zones ?? [];
   const zone = zones.find((z) => z.id === zoneId);

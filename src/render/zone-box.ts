@@ -14,7 +14,8 @@
  * - its classic label block at the placement / offset actually drawn
  *   (`nodeLabelRect`; types that draw their own label contribute no rect —
  *   their hit box already covers the text).
- * The union is then expanded by the zone's `padding` (default 40). Anchors
+ * The union is then expanded by the zone's `padding` (default 40), or on a
+ * side with a padding of its own (`paddingTop` …) by that. Anchors
  * listed as members contribute their centre pad only, as in the engine.
  */
 import type { Page } from '../pages/model.js';
@@ -30,6 +31,27 @@ export const ZONE_MEMBER_PAD_X = 40;
 export const ZONE_MEMBER_PAD_Y = 30;
 /** Default `zone.padding` (the engine treats 0 / absent as this). */
 export const ZONE_PADDING = 40;
+
+/** A zone's padding on each side, in the fields that set it. */
+export interface ZonePadding {
+  paddingTop: number;
+  paddingRight: number;
+  paddingBottom: number;
+  paddingLeft: number;
+}
+
+/** The padding a zone is drawn with: each side's own, else `padding`. */
+export function zonePadding(zone: ZoneConfig): ZonePadding {
+  const all = zone.padding || ZONE_PADDING;
+  const side = (v: number | undefined): number =>
+    typeof v === 'number' && v >= 0 ? v : all;
+  return {
+    paddingTop: side(zone.paddingTop),
+    paddingRight: side(zone.paddingRight),
+    paddingBottom: side(zone.paddingBottom),
+    paddingLeft: side(zone.paddingLeft),
+  };
+}
 
 /** Member node ids of a zone plus those of its descendant zones (cycle-safe). */
 export function zoneMemberIds(
@@ -50,9 +72,13 @@ export function zoneMemberIds(
 }
 
 /** The padded box the engine draws around a zone's members, or null when no
- * member resolves (the engine draws nothing then). */
-export function zoneBox(page: Page, zone: ZoneConfig): BoundsRect | null {
-  const bands = pageHasPills(page) ? pillBands(page) : null;
+ * member resolves (the engine draws nothing then). `bands`: the page's pill
+ * bands, for a caller that measures many zones and has them already. */
+export function zoneBox(
+  page: Page,
+  zone: ZoneConfig,
+  bands = pageHasPills(page) ? pillBands(page) : null,
+): BoundsRect | null {
   let minX = Infinity,
     minY = Infinity,
     maxX = -Infinity,
@@ -89,11 +115,11 @@ export function zoneBox(page: Page, zone: ZoneConfig): BoundsRect | null {
       });
   }
   if (!Number.isFinite(minX)) return null;
-  const pad = zone.padding || ZONE_PADDING;
+  const pad = zonePadding(zone);
   return {
-    x: minX - pad,
-    y: minY - pad,
-    w: maxX - minX + pad * 2,
-    h: maxY - minY + pad * 2,
+    x: minX - pad.paddingLeft,
+    y: minY - pad.paddingTop,
+    w: maxX - minX + pad.paddingLeft + pad.paddingRight,
+    h: maxY - minY + pad.paddingTop + pad.paddingBottom,
   };
 }

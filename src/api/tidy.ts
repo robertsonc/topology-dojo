@@ -75,7 +75,12 @@ export interface NodeSnapshot {
   y: number;
 }
 
-export function carryAttachments(page: Page, origNodes: NodeSnapshot[]): void {
+export function carryAttachments(
+  page: Page,
+  origNodes: NodeSnapshot[],
+  /** Anchors the pass has moved itself (with the zone they belong to). */
+  skipAnchors?: ReadonlySet<string>,
+): void {
   if (!page.nodes.length) return;
   const current = new Map(page.nodes.map((n) => [n.id, n]));
   const all = origNodes.filter((o) => current.has(o.id));
@@ -104,7 +109,8 @@ export function carryAttachments(page: Page, origNodes: NodeSnapshot[]): void {
     pt.x = Math.round(pt.x + dx);
     pt.y = Math.round(pt.y + dy);
   };
-  for (const a of page.anchors ?? []) shift(a, all);
+  for (const a of page.anchors ?? [])
+    if (!skipAnchors?.has(a.id)) shift(a, all);
   for (const l of page.links ?? []) {
     const ends = [byId.get(l.from), byId.get(l.to)].filter(
       (o): o is NodeSnapshot => o !== undefined,

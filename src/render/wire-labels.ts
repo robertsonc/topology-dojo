@@ -17,6 +17,7 @@
  * where it was). Everything here is pure and DOM-free.
  */
 import type { BoundsRect } from '../api/geometry.js';
+import { sizedCloudHit } from './cloud-size.js';
 
 export type WireLabelKind = 'link' | 'flow' | 'marker';
 
@@ -47,7 +48,9 @@ export const PERP_NUDGE = 12;
 /** Gap between a marker badge's circle (r=10) and the top of its label pill. */
 export const MARKER_LABEL_GAP = 13;
 /** Collision-nudge trial offsets, as fractions of the pill's own width. */
-export const NUDGE_STEPS: readonly number[] = [0.25, -0.25, 0.5, -0.5, 1, -1];
+export const NUDGE_STEPS: readonly number[] = [
+  0.25, -0.25, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2,
+];
 /** Marker labels longer than this are worth a note (they wrap to 2 lines). */
 export const MARKER_LABEL_NOTE_CHARS = 24;
 
@@ -330,7 +333,10 @@ export function engineNodeAABB(n: {
   type: string;
   x: number;
   y: number;
+  shapeWidth?: unknown;
+  shapeHeight?: unknown;
+  spans?: unknown;
 }): BoundsRect {
-  const b = ENGINE_AABB[n.type] ?? { rx: 20, ry: 20 };
+  const b = sizedCloudHit(n) ?? ENGINE_AABB[n.type] ?? { rx: 20, ry: 20 };
   return { x: n.x - b.rx, y: n.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
 }

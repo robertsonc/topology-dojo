@@ -55,48 +55,60 @@ function wrap(text: string, maxChars: number): string[] {
   return lines;
 }
 
-/** A positioned caption `<g>` for a page, or '' when the frame has no caption. */
-export function captionSVG(page: Page): string {
+interface CaptionBox {
+  lines: string[];
+  /** The panel behind the text, in page coordinates. */
+  rect: { x: number; y: number; w: number; h: number };
+}
+
+function captionBox(page: Page): CaptionBox | null {
   const text = (page.caption ?? '').trim();
-  if (!text) return '';
+  if (!text) return null;
   const [vx, vy, vw, vh] = parseViewBox(page.viewBox);
   const maxChars = Math.max(8, Math.floor((vw - 2 * MARGIN - 28) / CHAR_W));
-  const lines = wrap(text, maxChars);
-  const cx = vx + vw / 2;
-  const open = `font-size="14" font-family="ui-monospace,monospace" fill="#e6e8e9">`;
-  const panel = (w: number, h: number, y: number): string =>
-    `<rect x="${cx - w / 2}" y="${y}" width="${w}" height="${h}" rx="8" ` +
-    `fill="rgba(16,20,28,0.82)" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>`;
-
-  if (lines.length <= 1) {
-    // One line: the subtitle as it has always been drawn.
-    const w = Math.min(vw - 2 * MARGIN, Math.max(120, text.length * 8 + 28));
-    const h = 30;
-    const y = vy + vh - h - 18;
-    return (
-      `<g class="tds-caption">` +
-      panel(w, h, y) +
-      `<text x="${cx}" y="${y + h / 2 + 5}" text-anchor="middle" ` +
-      open +
-      `${escXml(lines[0] ?? text)}</text>` +
-      `</g>`
-    );
-  }
+  const wrapped = wrap(text, maxChars);
+  const lines = wrapped.length ? wrapped : [text];
+  // One line: the subtitle as it has always been drawn.
+  const one = lines.length === 1;
   const longest = Math.max(...lines.map((l) => l.length));
-  const w = Math.min(vw - 2 * MARGIN, Math.max(120, longest * CHAR_W + 28));
-  const h = lines.length * LINE_H + 12;
-  const y = vy + vh - h - 18;
+  const w = Math.min(
+    vw - 2 * MARGIN,
+    Math.max(120, one ? text.length * 8 + 28 : longest * CHAR_W + 28),
+  );
+  const h = one ? 30 : lines.length * LINE_H + 12;
+  return {
+    lines,
+    rect: { x: vx + vw / 2 - w / 2, y: vy + vh - h - 18, w, h },
+  };
+}
+
+/** Where a page's caption is drawn, or null when it has none. */
+export function captionBounds(page: Page): CaptionBox['rect'] | null {
+  return captionBox(page)?.rect ?? null;
+}
+
+/** A positioned caption `<g>` for a page, or '' when the frame has no caption. */
+export function captionSVG(page: Page): string {
+  const box = captionBox(page);
+  if (!box) return '';
+  const { lines, rect } = box;
+  const [vx, , vw] = parseViewBox(page.viewBox);
+  const cx = vx + vw / 2;
+  const one = lines.length === 1;
   return (
     `<g class="tds-caption">` +
-    panel(w, h, y) +
-    `<text x="${cx}" y="${y + 20}" text-anchor="middle" ` +
-    open +
-    lines
-      .map(
-        (l, i) =>
-          `<tspan x="${cx}" dy="${i === 0 ? 0 : LINE_H}">${escXml(l)}</tspan>`,
-      )
-      .join('') +
+    `<rect x="${rect.x}" y="${rect.y}" width="${rect.w}" height="${rect.h}" rx="8" ` +
+    `fill="rgba(16,20,28,0.82)" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>` +
+    `<text x="${cx}" y="${one ? rect.y + rect.h / 2 + 5 : rect.y + 20}" text-anchor="middle" ` +
+    `font-size="14" font-family="ui-monospace,monospace" fill="#e6e8e9">` +
+    (one
+      ? escXml(lines[0]!)
+      : lines
+          .map(
+            (l, i) =>
+              `<tspan x="${cx}" dy="${i === 0 ? 0 : LINE_H}">${escXml(l)}</tspan>`,
+          )
+          .join('')) +
     `</text>` +
     `</g>`
   );

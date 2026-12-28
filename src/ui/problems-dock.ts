@@ -18,6 +18,8 @@ export interface ProblemsSummary {
   errors: number;
   /** Problems the user has hidden. */
   hidden: number;
+  /** Problems of other pages, while only this page's are shown. */
+  elsewhere?: number;
   /**
    * The user's own choice for the dock: true = closed, false = open, null if
    * they have never opened or closed it.
@@ -30,7 +32,7 @@ export interface ProblemsDockView {
   collapsed: boolean;
   /** The count badge on the dock header: the problems that are shown. */
   count: string;
-  /** Header note about hidden problems ("2 hidden"), empty when none. */
+  /** Header note: problems on other pages and hidden ones, empty when none. */
   hiddenNote: string;
   /** The worst level among the shown problems. */
   severity: 'error' | 'warn' | 'none';
@@ -48,13 +50,21 @@ function counted(n: number, noun: string): string {
 
 export function problemsDockView(p: ProblemsSummary): ProblemsDockView {
   const warnings = Math.max(0, p.visible - p.errors);
-  const hiddenNote = p.hidden > 0 ? `${p.hidden} hidden` : '';
+  const elsewhere = p.elsewhere ?? 0;
+  const hiddenNote = [
+    elsewhere > 0 ? `${elsewhere} on other pages` : '',
+    p.hidden > 0 ? `${p.hidden} hidden` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
   // With nothing to list at all the dock is closed. Otherwise it is where the
   // user left it, and closed until they first open it. Hidden problems count
   // as something to list: closing the dock whenever none are shown would
   // take the "show / restore" footer away from under the pointer.
   const collapsed =
-    p.visible === 0 && p.hidden === 0 ? true : (p.collapsedPref ?? true);
+    p.visible === 0 && p.hidden === 0 && elsewhere === 0
+      ? true
+      : (p.collapsedPref ?? true);
 
   let statusIcon: ProblemsDockView['statusIcon'];
   let statusLabel: string;
@@ -66,6 +76,10 @@ export function problemsDockView(p: ProblemsSummary): ProblemsDockView {
       `${counted(p.errors, 'error')}, ${counted(warnings, 'warning')}` +
       (hiddenNote ? `, ${hiddenNote}` : '') +
       ' — open Problems';
+  } else if (elsewhere > 0) {
+    statusIcon = 'warning';
+    statusLabel = hiddenNote;
+    statusTitle = `No problems on this page, ${hiddenNote} — open Problems`;
   } else if (p.hidden > 0) {
     statusIcon = 'check';
     statusLabel = hiddenNote;

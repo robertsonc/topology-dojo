@@ -25,16 +25,41 @@ import {
 import { clientToUser, userToClient } from './coords.js';
 import { balancePage, tidyPage } from '../api/tidy.js';
 import { layoutPage, type AutoLayoutOptions } from '../api/autolayout.js';
+import {
+  LAYOUT_RULES,
+  zoneStrays,
+  nodeFootprint,
+  rectGap,
+} from '../api/layout.js';
+import { builtinNodeLabel, isBuiltinNodeType } from '../api/builtins.js';
+import { nodeLabelLines } from '../render/node-labels.js';
+import { nodeLabelRect } from '../render/label-placement.js';
 import { cloneElements } from './clone.js';
+import { courseBeside } from './parallel-links.js';
+import {
+  zoneEdgeAt,
+  zoneEdgeCursor,
+  zoneHandlePoints,
+  zonePaddingFor,
+  zoneSides,
+  type ZoneEdge,
+} from './zone-resize.js';
+import {
+  zoneMemberIds,
+  zonePadding,
+  type ZonePadding,
+} from '../render/zone-box.js';
 import { stampableLinks } from './stencil.js';
 import type { Page } from '../pages/model.js';
 import { cascadeEndpointRemoval, pruneEmphasis } from '../pages/cascade.js';
+import { recordLinkRemoval } from '../pages/flow-gaps.js';
 import type {
   ElementKind,
   FieldPatch,
   WorkspaceOperation,
 } from '../workspace/model.js';
-import { layerView, type LayerDef } from '../api/layers.js';
+import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
+import { captionBounds } from '../render/caption.js';
 import {
   WHEEL_BURST_MS,
   fromTrackpad,
@@ -50,11 +75,12 @@ import {
   hitTestZone,
   linkPolyline,
   type LinkShape,
-  nodeBounds,
+  drawnBounds,
   nodeCaptionRect,
-  nodeHalf,
+  drawnHalf,
   nodesInRect,
   resolvePos,
+  distToSegment,
   zoneBounds,
 } from './geometry.js';
 import type { BoundsRect } from '../api/geometry.js';
@@ -65,10 +91,23 @@ import {
   engineHitBoxes,
 } from '../render/link-attach.js';
 
+import { drawnLinkColor, type LinkStyleDef } from '../api/link-styles.js';
+import {
+  CORNERS,
+  cornerOf,
+  resizeBox,
+  resizeSpec,
+  resizeTo,
+  type Corner,
+  type ResizeSpec,
+} from './resize.js';
+
 /** Hit boxes for the anchor-box outline (stock types; custom types default). */
 const EDITOR_HIT_BOXES = engineHitBoxes();
 
 const ACCENT = '#01a982';
+/** How far a node's selection outline stands off its box, in user units. */
+const OUTLINE_PAD = 6;
 /** Escape a string for use inside an SVG/HTML attribute value. */
 function escXmlAttr(s: string): string {
   return s
@@ -266,11 +305,8 @@ const CENTRE_LABEL_KEYS: ReadonlySet<string> = new Set([
 /** How far (x and y) a pasted or duplicated copy lands from its original. */
 const CLONE_STEP = 24;
 
-/**
- * How much room a node placed for the user keeps from the glyphs already on
- * the page (see `clearSpot`): enough that neither covers the other's caption.
- * The same margin `quickConnect` uses.
- */
+/** How much room `quickConnect` keeps from the glyphs already on the page:
+ * enough that neither covers the other's caption. */
 const SPOT_CLEARANCE = 40;
 
 /** The order `clearSpot` tries directions in: down-right first, up-left last. */
@@ -295,22 +331,30 @@ const DOT_DEPTH = 0.3;
 const SPOTLIGHT = '#e0a44a';
 
 /**
- * What can be selected at one time: nodes and anchors together (they drag,
- * nudge and delete as one block), or links (the first is the primary), or one
- * zone. Never a mix of the three.
+ * What can be selected at one time: nodes and anchors (they drag, nudge and
+ * delete as one block), with or without links, or links alone (the first is
+ * the primary), or one zone.
  */
 type Selection =
-  | { nodes?: Iterable<string>; anchors?: Iterable<string> }
-  | { links: Iterable<string> }
+  | {
+      nodes?: Iterable<string>;
+      anchors?: Iterable<string>;
+      links?: Iterable<string>;
+    }
   | { zone: string };
 
 export class Editor {
   /**
    * The selection. It has three families and at most ONE of them holds
-   * anything at a time: nodes + anchors (`sel`, `selAnchors`), links
-   * (`linkSel` is the primary, `linkSelExtra` the rest of a multi-selection)
-   * or one zone (`zoneSel`). `anchorSel` mirrors a lone selected anchor for
-   * the inspector.
+   * anything at a time: a block of nodes + anchors (`sel`, `selAnchors`) and
+   * the links selected with them (`selBlockLinks`, as Select all does), links
+   * alone (`linkSel` is the primary, `linkSelExtra` the rest of a
+   * multi-selection) or one zone (`zoneSel`). `anchorSel` mirrors a lone
+   * selected anchor for the inspector.
+   *
+   * `linkSel` is null while links are part of a block, so what edits one link
+   * (its handles, its inspector, swap, straighten) stays off; what covers
+   * everything selected (Delete, Lock, colour) reads `selectedLinkIds()`.
    *
    * All of these are written by `setSelection` and nowhere else. A command
    * that selects something states the whole new selection there, so it can
@@ -355,6 +399,16 @@ export class Editor {
   palette: BrandPalette | undefined = undefined;
 
   private drag: DragState | null = null;
+  /** A drag of the selected zone's edge or corner. */
+  private zoneResize: {
+    id: string;
+    edge: ZoneEdge;
+    /** The zone's box and paddings when it was pressed. */
+    box: BoundsRect;
+    padding: ZonePadding;
+    start: { x: number; y: number };
+    moved: boolean;
+  } | null = null;
   /**
    * The pointer whose press started the gesture in flight (it holds the
    * overlay's pointer capture), or null when no gesture is.
@@ -407,6 +461,9 @@ export class Editor {
   /** Active tool: select/move, draw-link, or drop-anchor. */
   tool: 'select' | 'link' | 'anchor' = 'select';
   private linkStart: string | null = null;
+  /** Where the press that chose `linkStart` went down (client pixels), until
+   * its release: a press dragged to another element links the two. */
+  private linkPress: { x: number; y: number } | null = null;
   private linkCursor: { x: number; y: number } | null = null;
   /**
    * A link being dragged out from a node's edge while the Select tool is active
@@ -461,6 +518,8 @@ export class Editor {
    * Deleting and style edits apply to the whole set.
    */
   private linkSelExtra: ReadonlySet<string> = new Set<string>();
+  /** Links selected together with nodes or anchors (see `sel`). */
+  private selBlockLinks: ReadonlySet<string> = new Set<string>();
   /** The primary selected link (read-only: see `setSelection`). */
   private get linkSel(): string | null {
     return this._linkSel;
@@ -478,9 +537,8 @@ export class Editor {
   /** The selected zone region (clicked on canvas), or null. */
   private zoneSel: string | null = null;
   /**
-   * A press on a zone's empty interior: zones are the bottom layer, so the
-   * press starts a marquee (to rubber-band the zone's nodes) and only selects
-   * the zone if it is released without dragging.
+   * A press on a zone's empty interior, until it is clear what it becomes: a
+   * drag moves the zone, a release in place selects it.
    */
   private zonePress: string | null = null;
   /**
@@ -490,12 +548,25 @@ export class Editor {
    * auto-routes, curves, parallel fan-out) instead of the centre-to-centre line.
    */
   private linkShapes = new Map<string, LinkShape | null>();
+  /** See `linkGroups`; null until it is asked for after an art render. */
+  private linkGroupIndex: Map<string, Element[]> | null = null;
   /** Dragging one end of the selected link to re-attach it elsewhere. */
   private endDrag: {
     lid: string;
     end: 'from' | 'to';
     start: { x: number; y: number };
     cursor: { x: number; y: number };
+    moved: boolean;
+  } | null = null;
+  /** Dragging a corner handle of the selected node to resize it. */
+  private resize: {
+    id: string;
+    spec: ResizeSpec;
+    corner: Corner;
+    /** The box when the drag began, and where in the handle it was grabbed. */
+    box: BoundsRect;
+    grab: { x: number; y: number };
+    start: { x: number; y: number };
     moved: boolean;
   } | null = null;
   /** Copy/paste buffer (cloned elements, page-independent). */
@@ -576,12 +647,15 @@ export class Editor {
     // to the snapshot diff rather than committing stale intent.
     this.pendingOps = [];
     this.drag = null;
+    this.resize = null;
+    this.zoneResize = null;
     this.marquee = null;
     this.wpDrag = null;
     this.labelDrag = null;
     this.gesturePointer = null;
     this.gestureUndo = null;
     this.linkStart = null;
+    this.linkPress = null;
     this.dragLink = null;
     this.endDrag = null;
     this.zonePress = null;
@@ -605,7 +679,16 @@ export class Editor {
 
   /** Arrange the current page with a layout algorithm (grid/hierarchical/…). */
   layout(opts: AutoLayoutOptions): void {
-    if (!this.attempt(() => layoutPage(this.page, opts) > 0)) return;
+    const size = this.page.viewBox;
+    const changed = this.attempt(() => {
+      const moved = layoutPage(this.page, opts) > 0;
+      const grew = this.page.viewBox !== size;
+      if (grew) this.markResized();
+      return moved || grew;
+    });
+    if (!changed) return;
+    // A page that grew has parts the view may not show: frame it afresh.
+    if (this.page.viewBox !== size) this.resetView();
     this.renderArt();
     this.renderOverlay();
     this.onChange();
@@ -720,7 +803,7 @@ export class Editor {
 
   /** Axis-aligned bounds of all drawn content (nodes, their labels, anchors
    * and zone boxes), or null for an empty page. */
-  private contentBounds(): {
+  contentBounds(): {
     x: number;
     y: number;
     w: number;
@@ -738,7 +821,17 @@ export class Editor {
   private computeFitView(): { x: number; y: number; w: number; h: number } {
     const b = this.contentBounds();
     if (!b) return parseViewBox(this.page.viewBox);
-    return this.frameView(b);
+    // The caption stands at the foot of the page, wherever the drawing is.
+    const c = captionBounds(this.page);
+    if (!c) return this.frameView(b);
+    const x = Math.min(b.x, c.x);
+    const y = Math.min(b.y, c.y);
+    return this.frameView({
+      x,
+      y,
+      w: Math.max(b.x + b.w, c.x + c.w) - x,
+      h: Math.max(b.y + b.h, c.y + c.h) - y,
+    });
   }
 
   /**
@@ -803,7 +896,7 @@ export class Editor {
     };
     for (const n of this.page.nodes) {
       if (!this.sel.has(n.id)) continue;
-      grow(nodeBounds(n));
+      grow(drawnBounds(n));
       const caption = nodeCaptionRect(n, 0);
       if (caption) grow(caption);
     }
@@ -817,7 +910,7 @@ export class Editor {
         for (const p of poly) grow({ x: p.x, y: p.y, w: 0, h: 0 });
     }
     const zone = this.getSelectedZone();
-    const zb = zone ? zoneBounds(this.page, zone) : null;
+    const zb = zone ? this.zoneRect(zone) : null;
     if (zb) grow(zb);
     return Number.isFinite(x0)
       ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
@@ -876,22 +969,12 @@ export class Editor {
 
   /** Select a single node and center the view on it (Find / jump-to-element). */
   focusNode(id: string): void {
-    const n = this.page.nodes.find((m) => m.id === id);
-    if (!n) return;
-    this.setSelection({ nodes: [id] });
-    this.panTo(n.x, n.y);
-    this.renderOverlay();
+    this.selectElement('node', id, { center: true });
   }
 
   /** Select a single link and center the view on its midpoint (click-to-locate). */
   focusLink(id: string): void {
-    const link = this.page.links.find((l) => l.id === id);
-    if (!link) return;
-    const a = resolvePos(this.page, link.from);
-    const b = resolvePos(this.page, link.to);
-    this.setSelection({ links: [id] });
-    if (a && b) this.panTo((a.x + b.x) / 2, (a.y + b.y) / 2);
-    this.renderOverlay();
+    this.selectElement('link', id, { center: true });
   }
 
   /**
@@ -906,6 +989,7 @@ export class Editor {
     id: string,
     opts: { center?: boolean } = {},
   ): boolean {
+    const hidden = this.hiddenLayerOf(id);
     let middle: { x: number; y: number } | null = null;
     if (kind === 'node' || kind === 'anchor') {
       const el = (kind === 'node' ? this.page.nodes : this.page.anchors).find(
@@ -928,9 +1012,38 @@ export class Editor {
       const b = zoneBounds(this.page, zone);
       if (b) middle = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     }
+    if (hidden) {
+      this.setSelection(null);
+      this.onHiddenTarget(id, hidden);
+    }
     if (opts.center && middle) this.panTo(middle.x, middle.y);
     this.renderOverlay();
     return true;
+  }
+
+  /**
+   * Called when something asked to select an element that is not drawn, with
+   * the layer that hides it. The host says so and offers to show the layer.
+   */
+  onHiddenTarget: (id: string, layer: string) => void = () => {};
+
+  /** The hidden layer an element of this page is on, or null when it shows. */
+  private hiddenLayerOf(id: string): string | null {
+    if (this.shown(id)) return null;
+    const { nodes, links, zones } = this.page;
+    const el = (id: string): (Layered & { id: string }) | undefined =>
+      nodes.find((n) => n.id === id) ??
+      links.find((l) => l.id === id) ??
+      zones.find((z) => z.id === id);
+    // A link also goes when the layer of a node at one of its ends does.
+    const link = links.find((l) => l.id === id);
+    const drawn = new Set(this.hitPage().nodes.map((n) => n.id));
+    const end = link
+      ? [link.from, link.to].find(
+          (e) => nodes.some((n) => n.id === e) && !drawn.has(e),
+        )
+      : undefined;
+    return el(end ?? id)?.layer ?? null;
   }
 
   /**
@@ -1091,8 +1204,27 @@ export class Editor {
   }
   /** Re-paint art + overlay (e.g. after a layer's visibility/opacity changed). */
   rerender(): void {
+    this.dropHidden();
     this.renderArt();
     this.renderOverlay();
+  }
+
+  /**
+   * Let go of what is not drawn (its layer was hidden, or it was moved to a
+   * hidden one): a selection nobody can see still had its handles and its
+   * bar on the canvas, and Delete would have reached it.
+   */
+  private dropHidden(): void {
+    this.pruneSelection();
+    if (this.hoverNode && !this.shown(this.hoverNode)) this.hoverNode = null;
+  }
+
+  /** Whether a node, link or zone of this page is drawn: its layer shows. */
+  private shown(id: string): boolean {
+    const page = this.hitPage();
+    return [page.nodes, page.links, page.zones].some((all) =>
+      all.some((e) => e.id === id),
+    );
   }
 
   private renderArt(): void {
@@ -1102,6 +1234,7 @@ export class Editor {
       this.artRaf = 0;
     }
     this.linkShapes.clear();
+    this.linkGroupIndex = null;
     renderPageInto(this.art, this.page, this.artOptions());
     // renderPageInto resets the art viewBox to the page's; re-apply the view.
     this.applyView();
@@ -1134,6 +1267,7 @@ export class Editor {
     this.artRaf = requestAnimationFrame(() => {
       this.artRaf = 0;
       this.linkShapes.clear();
+      this.linkGroupIndex = null;
       renderPageInto(this.art, this.page, this.artOptions());
       this.applyView();
     });
@@ -1236,8 +1370,8 @@ export class Editor {
     for (const id of this.sel) {
       const n = this.page.nodes.find((m) => m.id === id);
       if (!n) continue;
-      const b = nodeBounds(n);
-      const p = 6;
+      const b = drawnBounds(n);
+      const p = OUTLINE_PAD;
       if (n.locked === true) {
         // Locked: muted dashed outline, no drag handles, a small lock glyph.
         out +=
@@ -1253,17 +1387,94 @@ export class Editor {
         const ab = anchorBox(n, la.pad, EDITOR_HIT_BOXES);
         out += `<rect x="${ab.x}" y="${ab.y}" width="${ab.w}" height="${ab.h}" fill="none" stroke="${ACCENT}" stroke-width="1" stroke-dasharray="4 3" opacity="0.55" rx="3"/>`;
       }
-      // corner handles
-      for (const [hx, hy] of [
-        [b.x - p, b.y - p],
-        [b.x + b.w + p, b.y - p],
-        [b.x - p, b.y + b.h + p],
-        [b.x + b.w + p, b.y + b.h + p],
-      ] as const) {
-        out += `<rect x="${hx - 3}" y="${hy - 3}" width="6" height="6" fill="${ACCENT}"/>`;
-      }
     }
-    return out;
+    return out + this.resizeHandlesSvg();
+  }
+
+  /**
+   * The node the corner handles are on: the one selected element, when it is
+   * an unlocked node whose type has a size. Handles are drawn for no other,
+   * so a square on a corner always means "drag me".
+   */
+  private resizable(): { node: NodeConfig; spec: ResizeSpec } | null {
+    if (this.tool !== 'select' || this.selectionCount() !== 1) return null;
+    const node = this.getSelectedNode();
+    if (!node || node.locked === true) return null;
+    const spec = resizeSpec(node);
+    return spec && { node, spec };
+  }
+
+  /** The handles of a node: on the corners of its selection outline. */
+  private resizeHandles(
+    node: NodeConfig,
+  ): { corner: Corner; x: number; y: number }[] {
+    const b = resizeBox(node);
+    const outline = {
+      x: b.x - OUTLINE_PAD,
+      y: b.y - OUTLINE_PAD,
+      w: b.w + OUTLINE_PAD * 2,
+      h: b.h + OUTLINE_PAD * 2,
+    };
+    return CORNERS.map((corner) => ({ corner, ...cornerOf(outline, corner) }));
+  }
+
+  private resizeHandlesSvg(): string {
+    const target = this.resizable();
+    if (!target) return '';
+    const s = this.handleSize() * 0.6;
+    return this.resizeHandles(target.node)
+      .map(
+        (h) =>
+          `<rect data-resize="${h.corner}" x="${h.x - s}" y="${h.y - s}" width="${s * 2}" height="${s * 2}" rx="1" fill="${ACCENT}" stroke="#fff" stroke-width="1"/>`,
+      )
+      .join('');
+  }
+
+  /**
+   * The corner handle a press at `p` would grab. The grab reaches past the
+   * drawn square, but never into the node: zoomed far out it would cover all
+   * of a small one, which could then no longer be dragged or double-clicked.
+   */
+  private resizeHandleAt(p: {
+    x: number;
+    y: number;
+  }): { node: NodeConfig; spec: ResizeSpec; corner: Corner } | null {
+    const target = this.resizable();
+    if (!target || rectHolds(resizeBox(target.node), p)) return null;
+    const tol = this.handleSize() * 1.2;
+    const handle = this.resizeHandles(target.node)
+      .map((h) => ({
+        ...h,
+        off: Math.max(Math.abs(p.x - h.x), Math.abs(p.y - h.y)),
+      }))
+      .filter((h) => h.off <= tol)
+      .sort((a, b) => a.off - b.off)[0];
+    return handle ? { ...target, corner: handle.corner } : null;
+  }
+
+  /** Resize the grabbed node so its corner is under the pointer. */
+  private applyResize(e: PointerEvent): void {
+    const rs = this.resize!;
+    const p = clientToUser(this.overlay, e.clientX, e.clientY);
+    if (!rs.moved) {
+      // Still a click until the pointer has travelled.
+      if (dist(p, rs.start) <= this.dragSlop()) return;
+      this.snapshotForGesture();
+      rs.moved = true;
+    }
+    const node = this.page.nodes.find((n) => n.id === rs.id);
+    if (!node) return;
+    const next = resizeTo(
+      node,
+      rs.spec,
+      rs.box,
+      rs.corner,
+      { x: this.snapVal(p.x - rs.grab.x), y: this.snapVal(p.y - rs.grab.y) },
+      { keepRatio: e.shiftKey, fromCentre: e.altKey },
+    );
+    Object.assign(node, { x: next.x, y: next.y }, next.size);
+    this.scheduleArt();
+    this.renderOverlay();
   }
 
   private guidesSvg(): string {
@@ -1316,7 +1527,7 @@ export class Editor {
     holdMs = 6000,
   ): void {
     clearTimeout(this.spotlightTimer);
-    this.spotlit = targets;
+    this.spotlit = targets.filter((t) => this.shown(t.id));
     const boxes = targets
       .map((t) => this.spotlightBox(t))
       .filter((b): b is BoundsRect => b !== null);
@@ -1339,6 +1550,13 @@ export class Editor {
       this.spotlightTimer = setTimeout(() => this.clearSpotlight(), holdMs);
   }
 
+  /** Ring elements where they are, without moving the view, until cleared. */
+  ring(targets: { kind: 'node' | 'link' | 'zone'; id: string }[]): void {
+    clearTimeout(this.spotlightTimer);
+    this.spotlit = targets.filter((t) => this.shown(t.id));
+    this.renderOverlay();
+  }
+
   /** Remove the problem rings (no-op when there are none). */
   clearSpotlight(): void {
     clearTimeout(this.spotlightTimer);
@@ -1353,11 +1571,11 @@ export class Editor {
   }): BoundsRect | null {
     if (t.kind === 'node') {
       const n = this.page.nodes.find((m) => m.id === t.id);
-      return n ? nodeBounds(n) : null;
+      return n ? drawnBounds(n) : null;
     }
     if (t.kind === 'zone') {
       const z = this.page.zones.find((m) => m.id === t.id);
-      return z ? zoneBounds(this.page, z) : null;
+      return z ? this.zoneRect(z) : null;
     }
     const link = this.page.links.find((l) => l.id === t.id);
     const pts = link ? linkPolyline(this.page, link) : [];
@@ -1398,13 +1616,73 @@ export class Editor {
     if (this.zoneSel === null) return '';
     const zone = this.page.zones.find((z) => z.id === this.zoneSel);
     if (!zone) return '';
-    const b = zoneBounds(this.page, zone);
+    const b = this.zoneRect(zone);
     if (!b) return '';
-    return (
-      `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" ` +
+    let out =
+      `<rect data-zone-sel="" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" ` +
       `fill="${ACCENT}" fill-opacity="0.06" stroke="${ACCENT}" stroke-width="2" ` +
-      `stroke-dasharray="6 4" pointer-events="none"/>`
+      `stroke-dasharray="6 4" pointer-events="none"/>`;
+    // Who belongs: members get a frame, a node that only stands inside gets a
+    // dashed amber one.
+    const members = new Set(zoneMemberIds(this.page, zone.id));
+    const strays = new Set(zoneStrays(this.hitPage(), zone).map((n) => n.id));
+    const px = this.handleSize() / 7;
+    for (const n of this.hitPage().nodes) {
+      const stray = strays.has(n.id);
+      if (!stray && !members.has(n.id)) continue;
+      const r = drawnBounds(n);
+      const pad = 5 * px;
+      out +=
+        `<rect data-zone-${stray ? 'stray' : 'member'}="${escXmlAttr(n.id)}" x="${r.x - pad}" y="${r.y - pad}" ` +
+        `width="${r.w + 2 * pad}" height="${r.h + 2 * pad}" rx="${6 * px}" fill="none" ` +
+        `stroke="${stray ? PROB_WARN : ACCENT}" stroke-width="${1.5 * px}"` +
+        `${stray ? ` stroke-dasharray="${4 * px} ${3 * px}"` : ''} pointer-events="none"/>`;
+    }
+    // Handles: the edges and corners drag the zone's padding.
+    const s = 4 * px;
+    for (const [x, y] of zoneHandlePoints(b))
+      out += `<rect data-zone-handle="" x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" rx="${px}" fill="#0b0e14" stroke="${ACCENT}" stroke-width="${1.5 * px}" pointer-events="none"/>`;
+    return out;
+  }
+
+  /**
+   * The edge or corner of the selected zone that a press at `p` would grab, if
+   * any. Whatever is drawn over the frame there wins: a node or an anchor, or
+   * a link that leads out of the zone.
+   */
+  private zoneEdgeAt(p: { x: number; y: number }): ZoneEdge | null {
+    const zone = this.getSelectedZone();
+    const box = zone ? this.zoneRect(zone) : null;
+    const edge = box ? zoneEdgeAt(box, p, this.handleSize()) : null;
+    if (!edge || this.nodeAt(p) || this.linkAt(p)) return null;
+    return hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad())
+      ? null
+      : edge;
+  }
+
+  /** A drag of a zone's edge or corner: sets the padding on those sides. */
+  private applyZoneResize(e: PointerEvent): void {
+    const zr = this.zoneResize!;
+    const zone = this.page.zones.find((z) => z.id === zr.id);
+    if (!zone) return;
+    const p = clientToUser(this.overlay, e.clientX, e.clientY);
+    if (!zr.moved) {
+      if (dist(p, zr.start) <= this.dragSlop()) return;
+      this.snapshotForGesture();
+      zr.moved = true;
+    }
+    Object.assign(
+      zone,
+      zonePaddingFor(
+        zr.edge,
+        zr.box,
+        zr.padding,
+        { x: p.x - zr.start.x, y: p.y - zr.start.y },
+        (v) => this.snapVal(v),
+      ),
     );
+    this.scheduleArt();
+    this.renderOverlay();
   }
 
   /**
@@ -1434,8 +1712,28 @@ export class Editor {
     return out;
   }
 
+  /** The highlight of links that show no handles, along their drawn routes. */
+  private linkHighlights(ids: ReadonlySet<string>): string {
+    if (ids.size === 0) return '';
+    let out = '';
+    for (const link of this.hitPage().links) {
+      if (!ids.has(link.id)) continue;
+      // One path per link, however many strokes it is drawn with.
+      const d = (this.linkShape(link.id) ?? [linkPolyline(this.page, link)])
+        .filter((poly) => poly.length >= 2)
+        .map((poly) => 'M' + poly.map((p) => `${p.x},${p.y}`).join(' L'))
+        .join(' ');
+      if (d)
+        out += `<path data-link-sel="${escXmlAttr(link.id)}" d="${d}" fill="none" stroke="${ACCENT}" stroke-width="3" opacity="0.5"/>`;
+    }
+    return out;
+  }
+
   private linkSelSvg(): string {
-    if (!this.linkSel) return '';
+    // Links selected with nodes. Not while the block is being dragged: every
+    // route would have to be measured again on every frame.
+    if (!this.linkSel)
+      return this.drag?.moved ? '' : this.linkHighlights(this.selBlockLinks);
     const link = this.page.links.find((l) => l.id === this.linkSel);
     if (!link) return '';
     const pts = linkPolyline(this.page, link);
@@ -1450,15 +1748,7 @@ export class Editor {
       out += `<path d="${d}" fill="none" stroke="${ACCENT}" stroke-width="3" opacity="0.5"/>`;
     }
     // The rest of a multi-selection: the same highlight, no handles.
-    for (const other of this.page.links) {
-      if (!this.linkSelExtra.has(other.id)) continue;
-      const route = linkPolyline(this.page, other);
-      for (const poly of this.linkShape(other.id) ?? [route]) {
-        if (poly.length < 2) continue;
-        const d = 'M' + poly.map((p) => `${p.x},${p.y}`).join(' L');
-        out += `<path data-link-sel d="${d}" fill="none" stroke="${ACCENT}" stroke-width="3" opacity="0.5"/>`;
-      }
-    }
+    out += this.linkHighlights(this.linkSelExtra);
     const s = this.handleSize();
     // Endpoint handles: drag one onto another node/anchor to re-attach that
     // end (hidden while that end is mid-drag; locked links show no handles).
@@ -1476,8 +1766,8 @@ export class Editor {
     for (let k = 0; k < adds.length; k++) {
       const m = adds[k]!;
       out +=
-        `<circle data-wp-add="${k}" cx="${m.x}" cy="${m.y}" r="${s * 0.6}" fill="${ACCENT}" fill-opacity="0.12" stroke="${ACCENT}" stroke-width="1"/>` +
-        `<path d="M${m.x - s * 0.3},${m.y} h${s * 0.6} M${m.x},${m.y - s * 0.3} v${s * 0.6}" stroke="${ACCENT}" stroke-width="1"/>`;
+        `<circle data-wp-add="${k}" cx="${m.x}" cy="${m.y}" r="${s * 0.85}" fill="#0b0e14" fill-opacity="0.75" stroke="${ACCENT}" stroke-width="1.5"/>` +
+        `<path d="M${m.x - s * 0.45},${m.y} h${s * 0.9} M${m.x},${m.y - s * 0.45} v${s * 0.9}" stroke="${ACCENT}" stroke-width="1.5"/>`;
     }
     // Waypoint handles (draggable squares).
     for (let i = 1; i < pts.length - 1; i++) {
@@ -1516,12 +1806,30 @@ export class Editor {
     const layers = (opts.layers as LayerDef[] | undefined) ?? [];
     const visible = opts.visibleLayers as string[] | undefined;
     if (!layers.length && !visible) return this.page;
-    return {
-      ...this.page,
-      nodes: layerView(this.page.nodes, layers, visible),
-      links: layerView(this.page.links, layers, visible),
-      zones: layerView(this.page.zones ?? [], layers, visible),
-    };
+    const page = layerPage(this.page, layers, visible);
+    if (
+      page.links.length === this.page.links.length &&
+      page.flowPaths.length === this.page.flowPaths.length
+    )
+      return page;
+    // An anchor has no layer: it goes with the links that end on it and the
+    // flows that pass through it, and shows while any of them does.
+    const uses = (p: Page): Set<string> =>
+      new Set([
+        ...p.links.flatMap((l) => [l.from, l.to]),
+        ...p.flowPaths.flatMap((f) => f.waypoints ?? []),
+      ]);
+    const used = uses(this.page);
+    const seen = uses(page);
+    page.anchors = page.anchors.filter(
+      (a) => seen.has(a.id) || !used.has(a.id),
+    );
+    return page;
+  }
+
+  /** A zone's box as it is drawn: round the members that show. */
+  private zoneRect(zone: ZoneConfig): BoundsRect | null {
+    return zoneBounds(this.hitPage(), zone);
   }
 
   /** The node under `p`: its glyph first, then its caption (label). */
@@ -1559,6 +1867,20 @@ export class Editor {
     return this.linkShapes.get(id) ?? undefined;
   }
 
+  /** The art's link groups by link id, looked up once per art render. */
+  private linkGroups(): Map<string, Element[]> {
+    if (this.linkGroupIndex) return this.linkGroupIndex;
+    const index = new Map<string, Element[]>();
+    for (const g of this.art.querySelectorAll('g[data-tds-link]')) {
+      const id = g.getAttribute('data-tds-link') ?? '';
+      const list = index.get(id);
+      if (list) list.push(g);
+      else index.set(id, [g]);
+    }
+    this.linkGroupIndex = index;
+    return index;
+  }
+
   private measureLink(id: string): LinkShape | null {
     const artCtm = this.art.getScreenCTM?.();
     if (!artCtm) return null;
@@ -1569,8 +1891,7 @@ export class Editor {
       return null; // zero-size canvas — nothing measurable
     }
     const shape: LinkShape = [];
-    for (const g of this.art.querySelectorAll('g[data-tds-link]')) {
-      if (g.getAttribute('data-tds-link') !== id) continue;
+    for (const g of this.linkGroups().get(id) ?? []) {
       for (const el of g.querySelectorAll<SVGGeometryElement>(
         'path, line, polyline',
       )) {
@@ -1586,7 +1907,11 @@ export class Editor {
         }
         if (!Number.isFinite(len) || len <= 0) continue;
         const m = inv.multiply(ctm);
-        const n = Math.min(240, Math.max(2, Math.ceil(len / 5)));
+        // A straight stroke is its two ends; anything else is sampled.
+        const straight =
+          el.tagName === 'line' ||
+          /^\s*M[^A-Za-z]+L[^A-Za-z]+$/.test(el.getAttribute('d') ?? '');
+        const n = straight ? 1 : Math.min(240, Math.max(2, Math.ceil(len / 5)));
         const pts: { x: number; y: number }[] = [];
         for (let k = 0; k <= n; k++) {
           const q = el.getPointAtLength((len * k) / n);
@@ -1619,7 +1944,7 @@ export class Editor {
     if (shape) {
       // The longest drawn stroke is the wire itself (arrowheads, crossing
       // hops and decorations are short); orient it by proximity to `from`.
-      const main = shape.reduce((x, y) => (y.length > x.length ? y : x));
+      const main = longestStroke(shape);
       const s0 = main[0]!,
         s1 = main[main.length - 1]!;
       return dist(s0, a) + dist(s1, b) <= dist(s0, b) + dist(s1, a)
@@ -1640,7 +1965,7 @@ export class Editor {
   ): { x: number; y: number } {
     const n = this.page.nodes.find((m) => m.id === id);
     if (!n) return c; // anchors are points
-    const h = nodeHalf(n);
+    const h = drawnHalf(n);
     const dx = toward.x - c.x,
       dy = toward.y - c.y;
     const len = Math.hypot(dx, dy);
@@ -1710,7 +2035,7 @@ export class Editor {
     if (target) {
       const n = this.page.nodes.find((m) => m.id === target);
       if (n) {
-        const b = nodeBounds(n);
+        const b = drawnBounds(n);
         out += `<rect x="${b.x - 6}" y="${b.y - 6}" width="${b.w + 12}" height="${b.h + 12}" rx="6" fill="${ACCENT}" fill-opacity="0.1" stroke="${ACCENT}" stroke-width="2"/>`;
       } else {
         const a = resolvePos(this.page, target)!;
@@ -1730,7 +2055,8 @@ export class Editor {
     const link = this.page.links.find((l) => l.id === ed.lid);
     if (!link) return null;
     const t =
-      this.nodeAt(p) ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+      this.nodeAt(p) ??
+      hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
     const other = ed.end === 'from' ? link.to : link.from;
     return t && t !== other ? t : null;
   }
@@ -1785,7 +2111,7 @@ export class Editor {
   ): { x: number; y: number; ox: number; oy: number }[] {
     const n = this.page.nodes.find((m) => m.id === id);
     if (!n) return [];
-    const b = nodeBounds(n);
+    const b = drawnBounds(n);
     const cx = b.x + b.w / 2;
     const cy = b.y + b.h / 2;
     const caption = nodeCaptionRect(n);
@@ -1820,7 +2146,7 @@ export class Editor {
       if (body !== null && body !== id) continue;
       const n = this.page.nodes.find((m) => m.id === id);
       if (!n) continue;
-      const h = nodeHalf(n);
+      const h = drawnHalf(n);
       for (const d of this.connectionDots(id)) {
         // Distance from the dot along the edge's outward direction (negative
         // = into the glyph) and sideways along the edge.
@@ -1871,7 +2197,7 @@ export class Editor {
   ): { x: number; y: number; dir: 'n' | 'e' | 's' | 'w' }[] {
     const n = this.page.nodes.find((m) => m.id === id);
     if (!n) return [];
-    const b = nodeBounds(n);
+    const b = drawnBounds(n);
     const cx = b.x + b.w / 2;
     const cy = b.y + b.h / 2;
     const off = this.dotRadius() * 4.2;
@@ -2056,7 +2382,7 @@ export class Editor {
   quickConnect(fromId: string, dir: 'n' | 'e' | 's' | 'w'): string | null {
     const src = this.page.nodes.find((n) => n.id === fromId);
     if (!src) return null;
-    const h = nodeHalf(src);
+    const h = drawnHalf(src);
     const pitchX = Math.max(180, h.w * 2 + 110);
     const pitchY = Math.max(140, h.h * 2 + 90);
     const step = {
@@ -2118,7 +2444,7 @@ export class Editor {
    */
   private anchorsSvg(): string {
     let out = '';
-    for (const a of this.page.anchors) {
+    for (const a of this.hitPage().anchors) {
       const sel = a.id === this.anchorSel || this.selAnchors.has(a.id);
       const c = sel ? ACCENT : MUTED;
       const r = 5;
@@ -2166,6 +2492,8 @@ export class Editor {
   /** Feed this page's current problem badges; pass `[]` to hide them. */
   setBadges(placements: BadgePlacement[]): void {
     this.badges = placements;
+    // The badge that was hovered went with the old list.
+    this.hoverBadge = null;
     this.renderOverlay();
   }
   /** Register the host's badge-click handler (selection + panel scroll). */
@@ -2252,6 +2580,28 @@ export class Editor {
       circle: g.querySelector('circle')!,
       text: g.querySelector('text')!,
     }));
+    this.syncHoverTitle();
+  }
+
+  /** The problem badge under the pointer, if any. */
+  private hoverBadge: BadgePlacement | null = null;
+
+  /**
+   * The browser tooltip over the canvas: what the problem badge under the
+   * pointer is about, or the whole name of the node there when its caption is
+   * cut short, else nothing. It sits on the
+   * canvas's host because the overlay's own children are rebuilt all the time.
+   */
+  private syncHoverTitle(): void {
+    const host = this.overlay.parentElement;
+    if (!host) return;
+    const n = this.hoverNode
+      ? this.page.nodes.find((m) => m.id === this.hoverNode)
+      : undefined;
+    const cut = !!n && !!nodeLabelRect(n) && nodeLabelLines(n).labelCut;
+    const title =
+      this.hoverBadge?.messages.join('\n') ?? (cut ? String(n.label) : '');
+    if (host.title !== title) host.title = title;
   }
 
   /* ── history ──────────────────────────────────────────────────── */
@@ -2584,39 +2934,63 @@ export class Editor {
   /**
    * A place near (x, y) for new nodes that were not dropped at a point the
    * user chose (a palette click, a stencil stamp): (x, y) itself, or the
-   * nearest spot around it where none of them would land on or right beside
-   * a node already there. Without it every add lands on the view centre and
+   * nearest spot around it where each of them, caption included, keeps the
+   * distance the Problems panel asks for (`LAYOUT_RULES.minNodeGap`) from
+   * every node already there. Without it every add lands on the view centre and
    * a second click looks as if nothing happened. The search goes ring by
    * ring, down-right first (where a pasted copy also goes), so the new nodes
    * gather around the middle of the view instead of marching out of it.
-   * `block` holds each new node's offset from (x, y); hidden-layer nodes are
-   * not in the way.
+   * `block` holds the new nodes, their positions as offsets from (x, y);
+   * hidden-layer nodes are not in the way.
    */
   private clearSpot(
     x: number,
     y: number,
-    block: readonly { x: number; y: number }[] = [{ x: 0, y: 0 }],
+    block: readonly NodeConfig[],
   ): { x: number; y: number } {
-    const page = this.hitPage();
-    const blocked = (cx: number, cy: number): boolean =>
-      block.some(
-        (o) => hitTestNode(page, cx + o.x, cy + o.y, SPOT_CLEARANCE) !== null,
-      );
+    const blocked = this.crowdedBy(block);
+    // Tried as it will be stored: snapping can move a spot closer to a node.
+    const at = (cx: number, cy: number): { x: number; y: number } => ({
+      x: this.snapVal(cx),
+      y: this.snapVal(cy),
+    });
     const nearest = (): { x: number; y: number } => {
-      if (!blocked(x, y)) return { x, y };
+      const middle = at(x, y);
+      if (!blocked(middle)) return middle;
       const RINGS = 12;
       for (let ring = 1; ring <= RINGS; ring++)
         for (const [dx, dy] of SPOT_DIRECTIONS) {
-          const cx = x + dx * ring * CLONE_STEP;
-          const cy = y + dy * ring * CLONE_STEP;
-          if (!blocked(cx, cy)) return { x: cx, y: cy };
+          const spot = at(
+            middle.x + dx * ring * CLONE_STEP,
+            middle.y + dy * ring * CLONE_STEP,
+          );
+          if (!blocked(spot)) return spot;
         }
       // Crowded all around: keep stepping down-right, clear of the search.
       const out = (RINGS + 1) * CLONE_STEP;
-      return { x: x + out, y: y + out };
+      return at(middle.x + out, middle.y + out);
     };
-    const spot = nearest();
-    return { x: this.snapVal(spot.x), y: this.snapVal(spot.y) };
+    return nearest();
+  }
+
+  /** Whether a block of new nodes placed at a point comes too close to a node
+   * on the page, by the Problems panel's rule. */
+  private crowdedBy(
+    block: readonly NodeConfig[],
+  ): (p: { x: number; y: number }) => boolean {
+    const taken = this.hitPage().nodes.map(nodeFootprint);
+    const adding = block.map(nodeFootprint);
+    return (p) =>
+      adding.some((f) => {
+        const box = { ...f, x: f.x + p.x, y: f.y + p.y };
+        return taken.some((t) => rectGap(box, t) < LAYOUT_RULES.minNodeGap);
+      });
+  }
+  private crowded(
+    block: readonly NodeConfig[],
+    p: { x: number; y: number },
+  ): boolean {
+    return this.crowdedBy(block)(p);
   }
 
   /**
@@ -2627,18 +3001,20 @@ export class Editor {
   addNode(type: string, label?: string, extra?: Partial<NodeConfig>): void {
     this.snapshot();
     const id = `n${Date.now().toString(36)}${(this.nodeSeq++).toString(36)}`;
-    const { x, y } = this.clearSpot(
-      this.view.x + this.view.w / 2,
-      this.view.y + this.view.h / 2,
-    );
-    this.page.nodes.push({
+    const node: NodeConfig = {
       id,
       type,
-      x,
-      y,
+      x: 0,
+      y: 0,
       label: label ?? defaultLabel(type),
       ...extra,
-    });
+    };
+    const spot = this.clearSpot(
+      this.view.x + this.view.w / 2,
+      this.view.y + this.view.h / 2,
+      [{ ...node, x: 0, y: 0 }],
+    );
+    this.page.nodes.push({ ...node, ...spot, ...extra });
     this.emitAdds('nodes', [{ id }]);
     this.renderArt();
     this.onChange();
@@ -2686,7 +3062,8 @@ export class Editor {
   linkAtClient(clientX: number, clientY: number): string | null {
     const p = clientToUser(this.overlay, clientX, clientY);
     if (this.nodeAt(p)) return null;
-    if (hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad())) return null;
+    if (hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad()))
+      return null;
     return this.linkAt(p);
   }
 
@@ -2815,10 +3192,11 @@ export class Editor {
     }));
     const beforeFlows = this.page.flowPaths.map((f) => ({
       id: f.id,
-      snap: structuredClone({ waypoints: f.waypoints, hops: f.hops }) as Record<
-        string,
-        unknown
-      >,
+      snap: structuredClone({
+        waypoints: f.waypoints,
+        hops: f.hops,
+        gaps: f.gaps,
+      }) as Record<string, unknown>,
     }));
     const beforeMarkers = this.page.policyMarkers.map((m) => ({
       id: m.id,
@@ -2836,8 +3214,11 @@ export class Editor {
     // (and their links) stay on the canvas.
     if (doomed.zone !== null)
       this.page.zones = this.page.zones.filter((z) => z.id !== doomed.zone);
-    if (doomed.links.size > 0)
+    if (doomed.links.size > 0) {
+      const lost = this.page.links.filter((l) => doomed.links.has(l.id));
       this.page.links = this.page.links.filter((l) => !doomed.links.has(l.id));
+      recordLinkRemoval(this.page, lost);
+    }
     if (doomed.anchors.size > 0)
       this.page.anchors = this.page.anchors.filter(
         (a) => !doomed.anchors.has(a.id),
@@ -2913,7 +3294,7 @@ export class Editor {
         this.patchFromChange(
           was.snap,
           f as unknown as Record<string, unknown>,
-          ['waypoints', 'hops'],
+          ['waypoints', 'hops', 'gaps'],
         );
       if (fp) this.emitPatch('flowPaths', f.id, fp);
     }
@@ -3077,10 +3458,9 @@ export class Editor {
    * can act on a multi-selection); otherwise the selection is replaced with
    * the single hit.
    *
-   * The shell has menus for nodes, links and the empty canvas. An anchor is
-   * reported as 'node' when nodes are selected with it (that menu acts on
-   * the whole block) and as 'empty' otherwise; a zone's empty region is
-   * 'empty'.
+   * The shell has menus for nodes, links and the empty canvas. An anchor or a
+   * link is reported as 'node' when nodes are selected with it (that menu acts
+   * on the whole block); a lone anchor and a zone's empty region as 'empty'.
    */
   pickAt(
     clientX: number,
@@ -3093,7 +3473,7 @@ export class Editor {
       this.renderOverlay();
       return { kind: 'node', id: node };
     }
-    const anchor = hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+    const anchor = hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
     if (anchor) {
       if (!this.selAnchors.has(anchor))
         this.setSelection({ anchors: [anchor] });
@@ -3110,6 +3490,12 @@ export class Editor {
       // (swap, straighten) and the inspector act on the link that was
       // right-clicked while Delete and Lock still cover them all.
       const links = this.selectedLinkIds();
+      const lead = this.selectedNodeIds()[0];
+      if (lead !== undefined && links.includes(link)) {
+        // Selected together with nodes: the menu of the whole block.
+        this.renderOverlay();
+        return { kind: 'node', id: lead };
+      }
       this.setSelection({
         links: links.includes(link)
           ? [link, ...links.filter((id) => id !== link)]
@@ -3129,66 +3515,117 @@ export class Editor {
   /* ── clipboard / duplicate / select-all ───────────────────────── */
 
   /**
-   * Select every node the user can see. Nodes on a hidden layer are left
-   * out, here and in every other select-by command and the marquee: a
-   * Delete or a drag must never reach what is not drawn.
+   * Select every node, link and anchor the user can see. What is on a hidden
+   * layer is left out, here and in every other select-by command and the
+   * marquee: a Delete or a drag must never reach what is not drawn.
    */
   selectAll(): void {
-    this.setSelection({ nodes: this.hitPage().nodes.map((n) => n.id) });
+    const page = this.hitPage();
+    this.setSelection({
+      nodes: page.nodes.map((n) => n.id),
+      anchors: page.anchors.map((a) => a.id),
+      links: page.links.map((l) => l.id),
+    });
     this.renderOverlay();
   }
 
   /* ── select by / filter ───────────────────────────────────────── */
 
-  /** Replace the selection with all visible nodes matching `predicate`. */
-  private selectWhere(predicate: (n: NodeConfig) => boolean): void {
+  /**
+   * Select everything visible that is like the first selected node, and (when
+   * links are selected) like the first selected link. The reference link stays
+   * the primary one, so the inspector keeps showing it.
+   */
+  private selectLike(
+    sameNode: (n: NodeConfig, ref: NodeConfig) => boolean,
+    sameLink: (l: LinkConfig, ref: LinkConfig) => boolean,
+  ): void {
+    const page = this.hitPage();
+    const node = this.page.nodes.find((n) => this.sel.has(n.id));
+    const linkId = this.selectedLinkIds()[0];
+    const link = this.page.links.find((l) => l.id === linkId);
+    if (!node && !link) return;
+    const links = link ? page.links.filter((l) => sameLink(l, link)) : [];
     this.setSelection({
-      nodes: this.hitPage()
-        .nodes.filter(predicate)
-        .map((n) => n.id),
+      nodes: node
+        ? page.nodes.filter((n) => sameNode(n, node)).map((n) => n.id)
+        : [],
+      links: [
+        ...links.filter((l) => l === link),
+        ...links.filter((l) => l !== link),
+      ].map((l) => l.id),
     });
     this.renderOverlay();
   }
 
-  /** The first currently-selected node (selection order is page order). */
-  private firstSelectedNode(): NodeConfig | null {
-    return this.page.nodes.find((n) => this.sel.has(n.id)) ?? null;
-  }
-
-  /** Select every node sharing the (first) selected node's type. */
+  /** Select every node / link of the (first) selected one's type. */
   selectSameType(): void {
-    const ref = this.firstSelectedNode();
-    if (ref) this.selectWhere((n) => n.type === ref.type);
-  }
-
-  /** Select every node sharing the (first) selected node's color. */
-  selectSameColor(): void {
-    const ref = this.firstSelectedNode();
-    if (ref) this.selectWhere((n) => n.color === ref.color);
-  }
-
-  /** Invert the node selection (select the unselected, deselect the selected). */
-  invertSelection(): void {
-    const had = this.sel;
-    this.selectWhere((n) => !had.has(n.id));
+    this.selectLike(
+      (n, ref) => n.type === ref.type,
+      (l, ref) => l.type === ref.type,
+    );
   }
 
   /**
-   * Grow the selection by one hop: add every node linked to a selected node.
-   * Repeatable — press again to keep expanding across the connected component.
+   * Select every node / link of the (first) selected one's colour. Links are
+   * compared by the colour they are drawn in, whether it is their own, their
+   * link style's or their type's default.
+   */
+  selectSameColor(): void {
+    const styles = this.renderOpts?.().linkStyles as LinkStyleDef[] | undefined;
+    this.selectLike(
+      (n, ref) => n.color === ref.color,
+      (l, ref) => drawnLinkColor(l, styles) === drawnLinkColor(ref, styles),
+    );
+  }
+
+  /**
+   * Select what is not selected and drop what is. Among nodes while only nodes
+   * are selected and among links while only links are; otherwise (a mix, or
+   * nothing) among everything on the page.
+   */
+  invertSelection(): void {
+    const page = this.hitPage();
+    const links = new Set(this.selectedLinkIds());
+    const block = this.sel.size + this.selAnchors.size > 0;
+    const mixed = links.size > 0 === block;
+    const rest = (
+      all: readonly { id: string }[],
+      had: ReadonlySet<string>,
+    ): string[] => all.map((e) => e.id).filter((id) => !had.has(id));
+    this.setSelection({
+      nodes: mixed || block ? rest(page.nodes, this.sel) : [],
+      anchors: mixed ? rest(page.anchors, this.selAnchors) : [],
+      links: mixed || !block ? rest(page.links, links) : [],
+    });
+    this.renderOverlay();
+  }
+
+  /**
+   * Grow the selection by one hop: add every node linked to a selected node,
+   * and the nodes (or anchors) a selected link joins. Repeatable — press again
+   * to keep expanding across the connected component.
    */
   growConnected(): void {
-    if (this.sel.size === 0) return;
-    const next = new Set(this.sel);
+    const links = new Set(this.selectedLinkIds());
+    if (this.sel.size === 0 && links.size === 0) return;
+    const nodes = new Set(this.sel);
+    const anchors = new Set(this.selAnchors);
     // Follow only links that are drawn, to nodes that are drawn.
     const page = this.hitPage();
+    const drawn = new Set(page.nodes.map((n) => n.id));
+    const points = new Set(page.anchors.map((a) => a.id));
     for (const l of page.links) {
-      if (this.sel.has(l.from) && page.nodes.some((n) => n.id === l.to))
-        next.add(l.to);
-      if (this.sel.has(l.to) && page.nodes.some((n) => n.id === l.from))
-        next.add(l.from);
+      const picked = links.has(l.id);
+      for (const [end, other] of [
+        [l.from, l.to],
+        [l.to, l.from],
+      ] as const) {
+        if ((picked || this.sel.has(other)) && drawn.has(end)) nodes.add(end);
+        if (picked && points.has(end)) anchors.add(end);
+      }
     }
-    this.setSelection({ nodes: next });
+    this.setSelection({ nodes, anchors, links });
     this.renderOverlay();
   }
 
@@ -3296,11 +3733,12 @@ export class Editor {
             goes(l.from === a.id ? l.to : l.from),
         ),
       );
-    if (orphaned.length)
-      this.setSelection({
-        nodes: this.sel,
-        anchors: [...this.selAnchors, ...orphaned.map((a) => a.id)],
-      });
+    // Links selected with the block go only as part of it: one the clipboard
+    // did not take (it leads out of the block) stays on the page.
+    this.setSelection({
+      nodes: this.sel,
+      anchors: [...this.selAnchors, ...orphaned.map((a) => a.id)],
+    });
     this.deleteSelected();
   }
 
@@ -3398,7 +3836,9 @@ export class Editor {
   /** Paste is available when the buffer matches what's selected. */
   canPasteFormat(): boolean {
     if (!this.formatClip) return false;
-    return this.formatClip.kind === 'node' ? this.sel.size > 0 : !!this.linkSel;
+    return this.formatClip.kind === 'node'
+      ? this.sel.size > 0
+      : this.selectedLinkIds().length > 0;
   }
 
   /**
@@ -3433,10 +3873,61 @@ export class Editor {
     this.onChange();
   }
 
-  /** Duplicate the current selection in place (offset), selecting the copies. */
+  /**
+   * Duplicate the current selection, selecting the copies: beside the
+   * originals, where they crowd no node (see `cloneShift`). Links on their own
+   * are copied between the same two ends.
+   */
   duplicateSelection(): void {
     const block = this.carried();
-    if (block) this.placeClones(block);
+    if (!block) return this.duplicateLinks(this.selectedLinkIds());
+    const { dx, dy } = this.cloneShift(block.nodes);
+    this.placeClones(block, dx, dy);
+  }
+
+  /**
+   * How far to put copies of `nodes` from them: the nearest place around the
+   * originals with room for all of them, or right beside or below the block
+   * when it is larger than that search reaches.
+   */
+  private cloneShift(nodes: readonly NodeConfig[]): { dx: number; dy: number } {
+    const step = { dx: CLONE_STEP, dy: CLONE_STEP };
+    const lead = nodes[0];
+    if (!lead) return step;
+    const block = nodes.map((n) => ({
+      ...n,
+      x: n.x - lead.x,
+      y: n.y - lead.y,
+    }));
+    const from = { x: lead.x + CLONE_STEP, y: lead.y + CLONE_STEP };
+    const spot = this.clearSpot(from.x, from.y, block);
+    if (!this.crowded(block, spot))
+      return { dx: spot.x - lead.x, dy: spot.y - lead.y };
+    const boxes = nodes.map(nodeFootprint);
+    const across =
+      Math.max(...boxes.map((b) => b.x + b.w)) -
+      Math.min(...boxes.map((b) => b.x));
+    const down =
+      Math.max(...boxes.map((b) => b.y + b.h)) -
+      Math.min(...boxes.map((b) => b.y));
+    for (const [dx, dy] of [
+      [across, 0],
+      [0, down],
+    ] as const) {
+      const room = (d: number): number =>
+        d &&
+        (Math.floor((d + LAYOUT_RULES.minNodeGap) / CLONE_STEP) + 1) *
+          CLONE_STEP;
+      const shift = { dx: room(dx), dy: room(dy) };
+      if (
+        !this.crowded(block, {
+          x: lead.x + shift.dx,
+          y: lead.y + shift.dy,
+        })
+      )
+        return shift;
+    }
+    return step;
   }
 
   /**
@@ -3572,19 +4063,12 @@ export class Editor {
 
   /** Select a zone by id (e.g. from the annotations list) and show its editor. */
   selectZone(id: string): boolean {
-    if (!this.page.zones.some((z) => z.id === id)) return false;
-    this.setSelection({ zone: id });
-    this.renderOverlay();
-    return true;
+    return this.selectElement('zone', id);
   }
 
   /** Select a zone and pan it into view (used by the problems panel). */
   focusZone(id: string): void {
-    const zone = this.page.zones.find((z) => z.id === id);
-    if (!zone || !this.selectZone(id)) return;
-    const b = zoneBounds(this.page, zone);
-    if (b) this.panTo(b.x + b.w / 2, b.y + b.h / 2);
-    this.renderOverlay();
+    this.selectElement('zone', id, { center: true });
   }
 
   /**
@@ -3605,8 +4089,7 @@ export class Editor {
     const { nodes, links } = cloneElements(srcNodes, srcLinks, {
       nextNodeId: () => this.newNodeId(),
       nextLinkId: () => this.newLinkId(),
-      dx: 32,
-      dy: 32,
+      ...this.cloneShift(srcNodes),
     });
     // cloneElements maps over srcNodes in order, so nodes[i] is srcNodes[i]'s clone.
     const idMap = new Map(srcNodes.map((n, i) => [n.id, nodes[i]!.id]));
@@ -3786,6 +4269,7 @@ export class Editor {
     // Discrete edits render now; continuous edits (typing) coalesce per frame.
     if (commit) this.renderArt();
     else this.scheduleArt();
+    if ('layer' in patch) this.dropHidden();
     this.renderOverlay();
     this.onChange();
   }
@@ -3833,18 +4317,27 @@ export class Editor {
   }
 
   /**
-   * Patch EVERY selected node (the mini style bar's bulk action): one
-   * snapshot, one gesture batch with a patch per node. No-op keys (already
-   * equal) still emit — assignAndEmit's diffing keeps history clean.
+   * Give every selected node, and every unlocked link selected with them, a
+   * colour (the mini style bar's bulk action): one snapshot, one gesture batch
+   * with a patch per element.
    */
-  updateSelectedNodes(patch: Partial<NodeConfig>): void {
+  colorSelection(color: string | undefined, commit = true): void {
+    const patch = { color };
     const nodes = this.page.nodes.filter((n) => this.sel.has(n.id));
-    if (nodes.length === 0) return;
-    this.snapshot();
+    const picked = new Set(this.selectedLinkIds());
+    const links = this.page.links.filter((l) => picked.has(l.id) && !l.locked);
+    if (nodes.length + links.length === 0) return;
+    if (commit) this.snapshot();
     for (const node of nodes)
       this.assignAndEmit(
         'nodes',
         node as unknown as Record<string, unknown>,
+        patch,
+      );
+    for (const link of links)
+      this.assignAndEmit(
+        'links',
+        link as unknown as Record<string, unknown>,
         patch,
       );
     this.renderArt();
@@ -3880,6 +4373,7 @@ export class Editor {
     }
     if (commit) this.renderArt();
     else this.scheduleArt();
+    if ('layer' in patch) this.dropHidden();
     this.renderOverlay();
     this.onChange();
   }
@@ -3993,6 +4487,7 @@ export class Editor {
       el as unknown as Record<string, unknown>,
       patch,
     );
+    if ('layer' in patch) this.dropHidden();
     this.afterAnnotationChange(commit);
   }
 
@@ -4144,9 +4639,10 @@ export class Editor {
 
   /**
    * Replace the whole selection. This is the only place the selection stores
-   * are written: selecting one family (nodes + anchors, links, or a zone)
-   * always clears the other two, so what Delete, the inspector and the
-   * overlay act on is exactly what was last selected. `null` clears it.
+   * are written: selecting one family (a block of nodes, anchors and the links
+   * given with them; links alone; or a zone) always clears the other two, so
+   * what Delete, the inspector and the overlay act on is exactly what was last
+   * selected. `null` clears it.
    *
    * The shell is told about every store that changed (`quiet` skips that, for
    * a caller that notifies unconditionally itself). Callers re-render the
@@ -4158,29 +4654,36 @@ export class Editor {
     let links: string[] = [];
     let zone: string | null = null;
     if (next) {
-      if ('links' in next) links = [...new Set(next.links)];
-      else if ('zone' in next) zone = next.zone;
+      if ('zone' in next) zone = next.zone;
       else {
         for (const id of next.nodes ?? []) nodes.add(id);
         for (const id of next.anchors ?? []) anchors.add(id);
+        links = [...new Set(next.links ?? [])];
       }
     }
     const was = {
       nodes: this.sel,
       anchors: this.selAnchors,
       links: this.selectedLinkIds(),
+      primary: this._linkSel,
       zone: this.zoneSel,
       anchor: this.anchorSel,
     };
     this.sel = nodes;
     this.selAnchors = anchors;
-    this._linkSel = links[0] ?? null;
-    this.linkSelExtra = new Set(links.slice(1));
+    // Links with nodes or anchors are part of that block; on their own, the
+    // first is the primary.
+    const block = nodes.size + anchors.size > 0;
+    this._linkSel = block ? null : (links[0] ?? null);
+    this.linkSelExtra = new Set(block ? [] : links.slice(1));
+    this.selBlockLinks = new Set(block ? links : []);
     this.zoneSel = zone;
     // The inspector edits one anchor at a time: the lone selected anchor,
-    // when no node is selected with it.
+    // when nothing is selected with it.
     this.anchorSel =
-      nodes.size === 0 && anchors.size === 1 ? [...anchors][0]! : null;
+      nodes.size === 0 && links.length === 0 && anchors.size === 1
+        ? [...anchors][0]!
+        : null;
     if (quiet) return;
     const linksChanged =
       was.links.length !== links.length ||
@@ -4191,32 +4694,31 @@ export class Editor {
       !sameIds(was.nodes, nodes) ||
       !sameIds(was.anchors, anchors);
     if (changed) this.fireSelect();
-    if (linksChanged) this.fireLinkSelect();
+    if (linksChanged || was.primary !== this._linkSel) this.fireLinkSelect();
     if (was.anchor !== this.anchorSel) this.fireAnchorSelect();
     if (was.zone !== zone) this.fireZoneSelect();
   }
 
   /**
-   * Drop from the selection whatever no longer exists on the page (deleted,
-   * undone, or removed behind the editor's back). The rest stays selected.
+   * Drop from the selection whatever is no longer on the page to see (deleted,
+   * undone, removed behind the editor's back, or on a hidden layer). The rest
+   * stays selected.
    */
   private pruneSelection(): void {
+    const page = this.hitPage();
     const present = (all: readonly { id: string }[]): Set<string> =>
       new Set(all.map((e) => e.id));
-    if (this._linkSel !== null) {
-      const links = present(this.page.links);
-      this.setSelection({
-        links: this.selectedLinkIds().filter((id) => links.has(id)),
-      });
-    } else if (this.zoneSel !== null) {
-      if (!this.page.zones.some((z) => z.id === this.zoneSel))
+    if (this.zoneSel !== null) {
+      if (!page.zones.some((z) => z.id === this.zoneSel))
         this.setSelection(null);
     } else {
-      const nodes = present(this.page.nodes);
-      const anchors = present(this.page.anchors);
+      const nodes = present(page.nodes);
+      const anchors = present(page.anchors);
+      const links = present(page.links);
       this.setSelection({
         nodes: [...this.sel].filter((id) => nodes.has(id)),
         anchors: [...this.selAnchors].filter((id) => anchors.has(id)),
+        links: this.selectedLinkIds().filter((id) => links.has(id)),
       });
     }
   }
@@ -4226,21 +4728,29 @@ export class Editor {
    * on `primary`. Locked nodes are excluded; if the primary itself is excluded
    * (locked) no drag begins.
    */
-  private beginGroupDrag(primary: string, p: { x: number; y: number }): void {
+  private beginGroupDrag(
+    primary: string | null,
+    p: { x: number; y: number },
+    moving: { nodes: Iterable<string>; anchors: Iterable<string> } = {
+      nodes: this.sel,
+      anchors: this.selAnchors,
+    },
+  ): void {
     const base = new Map<string, { x: number; y: number }>();
     const anchors = new Set<string>();
-    for (const id of this.sel) {
+    for (const id of moving.nodes) {
       const n = this.page.nodes.find((m) => m.id === id);
       if (n && n.locked !== true) base.set(id, { x: n.x, y: n.y });
     }
-    for (const id of this.selAnchors) {
+    for (const id of moving.anchors) {
       const a = this.page.anchors.find((m) => m.id === id);
       if (a) {
         base.set(id, { x: a.x, y: a.y });
         anchors.add(id);
       }
     }
-    if (base.size > 0 && base.has(primary)) {
+    primary ??= base.keys().next().value ?? '';
+    if (base.has(primary)) {
       this.drag = {
         startX: p.x,
         startY: p.y,
@@ -4379,20 +4889,90 @@ export class Editor {
   setTool(t: 'select' | 'link' | 'anchor'): void {
     this.tool = t;
     this.linkStart = null;
+    this.linkPress = null;
     this.linkCursor = null;
     this.dragLink = null;
     this.hoverNode = null;
     this.renderOverlay();
   }
 
+  /** Whether the Link tool has its first end and waits for the second. */
+  linkPending(): boolean {
+    return this.tool === 'link' && this.linkStart !== null;
+  }
+
+  /**
+   * The Link tool's press on its first end was released at `at`. Dragged to
+   * another node or anchor, it links the two. Released where it went down it
+   * was a click, and released over nothing the drag missed: either way the
+   * first end stays chosen and the next click picks the second.
+   */
+  private endLinkPress(
+    press: { x: number; y: number },
+    at: { x: number; y: number },
+  ): void {
+    const from = this.linkStart;
+    if (from === null || Math.hypot(at.x - press.x, at.y - press.y) <= 4)
+      return;
+    const p = clientToUser(this.overlay, at.x, at.y);
+    const to =
+      this.nodeAt(p) ??
+      hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
+    if (!to || to === from) return;
+    this.linkStart = null;
+    this.linkCursor = null;
+    this.createLink(from, to);
+  }
+
   private createLink(from: string, to: string): void {
     this.snapshot();
-    const id = `l${Date.now().toString(36)}${(this.linkSeq++).toString(36)}`;
-    this.page.links.push({ id, type: 'line', from, to });
+    const id = this.newLinkId();
+    // Between nodes that are linked already it runs beside the link there.
+    const model = this.page.links.find(
+      (l) =>
+        (l.from === from && l.to === to) || (l.from === to && l.to === from),
+    );
+    const course = model
+      ? courseBeside(model, this.page.links, from, to, (end) =>
+          resolvePos(this.page, end),
+        )
+      : {};
+    this.page.links.push({ id, type: 'line', from, to, ...course });
     this.emitAdds('links', [{ id }]);
     this.renderArt();
     this.onChange();
     this.setSelection({ links: [id] });
+    this.renderOverlay();
+  }
+
+  /**
+   * A copy of each of the links between the same two ends, running beside the
+   * original, and select the copies. An identity from a source system stays
+   * with the original: two elements with the same one would be merged by the
+   * next import.
+   */
+  private duplicateLinks(ids: readonly string[]): void {
+    const originals = this.page.links.filter((l) => ids.includes(l.id));
+    if (originals.length === 0) return;
+    this.snapshot();
+    const copies: LinkConfig[] = [];
+    for (const l of originals) {
+      const copy: LinkConfig = {
+        ...structuredClone(l),
+        ...courseBeside(l, this.page.links, l.from, l.to, (end) =>
+          resolvePos(this.page, end),
+        ),
+        id: this.newLinkId(),
+      };
+      delete copy.source;
+      delete copy.locked;
+      this.page.links.push(copy);
+      copies.push(copy);
+    }
+    this.emitAdds('links', copies);
+    this.renderArt();
+    this.onChange();
+    this.setSelection({ links: copies.map((l) => l.id) });
     this.renderOverlay();
   }
 
@@ -4507,9 +5087,10 @@ export class Editor {
   /** Static elements (nodes + anchors) the drag can align/space against. */
   private snapTargets(drag: DragState): { x: number; y: number }[] {
     const out: { x: number; y: number }[] = [];
-    for (const n of this.page.nodes)
+    const page = this.hitPage();
+    for (const n of page.nodes)
       if (!drag.base.has(n.id)) out.push({ x: n.x, y: n.y });
-    for (const a of this.page.anchors)
+    for (const a of page.anchors)
       if (!drag.base.has(a.id)) out.push({ x: a.x, y: a.y });
     return out;
   }
@@ -4627,6 +5208,36 @@ export class Editor {
   }
 
   /**
+   * A press on a link itself: dragged, it bends the link there, as its "+"
+   * handles do; released in place, it only selected the link.
+   */
+  private grabLinkBody(id: string, p: { x: number; y: number }): void {
+    const link = this.page.links.find((l) => l.id === id);
+    if (!link || link.locked) return;
+    const pts = linkPolyline(this.page, link);
+    if (pts.length < 2) return;
+    // The new bend belongs to the segment whose "+" handle is on the same
+    // stretch: the one the press is nearest to.
+    let index = 0;
+    let best = Infinity;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const d = distToSegment(
+        p.x,
+        p.y,
+        pts[k]!.x,
+        pts[k]!.y,
+        pts[k + 1]!.x,
+        pts[k + 1]!.y,
+      );
+      if (d < best) {
+        best = d;
+        index = k;
+      }
+    }
+    this.wpDrag = { index, moved: false, start: p, insert: p };
+  }
+
+  /**
    * Where the "+" (add a bend) handle of each segment of a link sits. Segment
    * k runs between polyline points k and k+1 (the two ends and the bends
    * between them). An orthogonal or curved link is not drawn along those
@@ -4643,9 +5254,7 @@ export class Editor {
     if (!shape) return mids;
     // The longest drawn stroke is the wire itself (arrowheads, crossing hops
     // and decorations are short); orient it from → to.
-    const lengthOf = (poly: { x: number; y: number }[]): number =>
-      poly.reduce((sum, q, i) => (i ? sum + dist(poly[i - 1]!, q) : 0), 0);
-    let route = shape.reduce((a, b) => (lengthOf(b) > lengthOf(a) ? b : a));
+    let route = longestStroke(shape);
     if (route.length < 2) return mids;
     const first = pts[0]!,
       last = pts[pts.length - 1]!;
@@ -4858,7 +5467,7 @@ export class Editor {
     node: NodeConfig,
     p: { x: number; y: number } = node,
   ): InlineEditRequest {
-    const h = nodeHalf(node);
+    const h = drawnHalf(node);
     const c = userToClient(this.overlay, node.x, node.y + h.h + 12);
     return {
       kind: 'node',
@@ -4914,7 +5523,7 @@ export class Editor {
     zone: ZoneConfig,
     p?: { x: number; y: number },
   ): InlineEditRequest {
-    const b = zoneBounds(this.page, zone);
+    const b = this.zoneRect(zone);
     const at = b
       ? { x: b.x + b.w / 2, y: b.y + 6 }
       : (p ?? {
@@ -4942,7 +5551,7 @@ export class Editor {
    */
   beginRename(): boolean {
     if (!this.onInlineEdit) return false;
-    const node = this.selAnchors.size === 0 ? this.getSelectedNode() : null;
+    const node = this.selectionCount() === 1 ? this.getSelectedNode() : null;
     if (node) {
       this.onInlineEdit(this.nodeEditRequest(node));
       return true;
@@ -5305,6 +5914,10 @@ export class Editor {
       }
     }
 
+    // Shift, Ctrl and Cmd all extend / toggle the selection. (A Ctrl/Cmd
+    // click on an element with a followable href was handled above.)
+    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
+
     // Grabbing an end handle of the selected link starts re-attaching that
     // end: drop it on another node/anchor to move the link there.
     if (this.tool === 'select' && this.linkSel && !e.shiftKey) {
@@ -5327,6 +5940,48 @@ export class Editor {
       this.overlay.setPointerCapture(e.pointerId);
       this.renderOverlay();
       return;
+    }
+
+    // An edge or corner of the selected zone resizes it.
+    if (this.tool === 'select' && !additive) {
+      const edge = this.zoneEdgeAt(p);
+      if (edge) {
+        const zone = this.getSelectedZone()!;
+        this.zoneResize = {
+          id: zone.id,
+          edge,
+          box: this.zoneRect(zone)!,
+          padding: zonePadding(zone),
+          start: p,
+          moved: false,
+        };
+        this.overlay.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+
+    // A corner handle of the selected node resizes it. Shift, which keeps the
+    // proportions, may be down already; over another node it adds that one.
+    if (
+      this.tool === 'select' &&
+      (!additive || (e.shiftKey && !this.nodeAt(p)))
+    ) {
+      const handle = this.resizeHandleAt(p);
+      if (handle) {
+        const box = resizeBox(handle.node);
+        const corner = cornerOf(box, handle.corner);
+        this.resize = {
+          id: handle.node.id,
+          spec: handle.spec,
+          corner: handle.corner,
+          box,
+          grab: { x: p.x - corner.x, y: p.y - corner.y },
+          start: p,
+          moved: false,
+        };
+        this.overlay.setPointerCapture(e.pointerId);
+        return;
+      }
     }
 
     // Grabbing a link label (centre or endpoint/port) repositions it. Checked
@@ -5396,20 +6051,22 @@ export class Editor {
       }
     }
 
-    // Link tool: click source, then target, to create a link. Endpoints may be
-    // a node or an anchor (anchors exist precisely to be link endpoints).
+    // Link tool: click source, then target, or drag from one to the other
+    // (see endGesture). Endpoints may be a node or an anchor (anchors exist
+    // precisely to be link endpoints).
     if (this.tool === 'link') {
       const endpoint =
-        hit ?? hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+        hit ?? hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad());
       if (endpoint) {
         if (this.linkStart === null) {
           this.linkStart = endpoint;
           this.linkCursor = p;
+          this.linkPress = { x: e.clientX, y: e.clientY };
         } else if (endpoint !== this.linkStart) {
           this.createLink(this.linkStart, endpoint);
           this.linkStart = null;
           this.linkCursor = null;
-        }
+        } else this.linkPress = { x: e.clientX, y: e.clientY };
       } else {
         this.linkStart = null; // click on empty cancels
       }
@@ -5418,15 +6075,16 @@ export class Editor {
       return;
     }
 
-    // Shift, Ctrl and Cmd all extend / toggle the selection. (A Ctrl/Cmd
-    // click on an element with a followable href was handled above.)
-    const additive = e.shiftKey || e.ctrlKey || e.metaKey;
     if (hit) {
       if (additive) {
         // Toggle the node in the node + anchor selection.
         const nodes = new Set(this.sel);
         if (!nodes.delete(hit)) nodes.add(hit);
-        this.setSelection({ nodes, anchors: this.selAnchors });
+        this.setSelection({
+          nodes,
+          anchors: this.selAnchors,
+          links: this.selBlockLinks,
+        });
       } else if (!this.sel.has(hit)) {
         // Plain click on a fresh node replaces the whole selection.
         this.setSelection({ nodes: [hit] });
@@ -5435,12 +6093,21 @@ export class Editor {
       if (this.sel.has(hit)) this.beginGroupDrag(hit, p);
     } else {
       // No node — try an anchor, then a link, else start a marquee.
-      const anchorHit = hitTestAnchor(this.page, p.x, p.y, this.anchorHitPad());
+      const anchorHit = hitTestAnchor(
+        this.hitPage(),
+        p.x,
+        p.y,
+        this.anchorHitPad(),
+      );
       if (anchorHit) {
         if (additive) {
           const anchors = new Set(this.selAnchors);
           if (!anchors.delete(anchorHit)) anchors.add(anchorHit);
-          this.setSelection({ nodes: this.sel, anchors });
+          this.setSelection({
+            nodes: this.sel,
+            anchors,
+            links: this.selBlockLinks,
+          });
         } else if (!this.selAnchors.has(anchorHit)) {
           // Plain click on a fresh anchor replaces the whole selection.
           this.setSelection({ anchors: [anchorHit] });
@@ -5453,30 +6120,44 @@ export class Editor {
       }
       const link = this.linkAt(p);
       if (link) {
-        if (additive && this.linkSel !== null) {
-          // Toggle the link in the link selection. Dropping the primary
-          // promotes the next selected link.
+        if (additive && this.selectedLinkIds().length > 0) {
+          // Toggle the link among the selected links; nodes and anchors
+          // selected with them stay. Dropping the primary promotes the next
+          // selected link.
           const links = this.selectedLinkIds();
           this.setSelection({
+            nodes: this.sel,
+            anchors: this.selAnchors,
             links: links.includes(link)
               ? links.filter((id) => id !== link)
               : [...links, link],
           });
-        } else this.setSelection({ links: [link] });
+        } else {
+          this.setSelection({ links: [link] });
+          this.grabLinkBody(link, p);
+        }
         this.fireSelect();
         this.overlay.setPointerCapture(e.pointerId);
         this.renderOverlay();
         return;
       }
       // No node/anchor/link. Zones are always the bottom layer: a press on a
-      // zone's empty space starts a marquee like bare canvas does (so nodes
-      // inside a zone can be rubber-banded), and a click released without
-      // dragging selects the zone (see finishUp).
+      // zone's empty space selects the zone when it is released in place (see
+      // finishUp) and moves it when it is dragged (see dragZone). With Shift
+      // it starts a marquee like bare canvas does, so nodes inside a zone can
+      // be rubber-banded.
       this.zonePress = additive ? null : this.zoneAt(p);
-      // An additive marquee extends the node + anchor selection; a plain one
-      // starts from nothing. Either way a link or zone selection ends here.
+      // An additive marquee extends the node + anchor selection (and keeps the
+      // links in it); a plain one starts from nothing. Either way a selection
+      // of links alone, or of a zone, ends here.
       this.setSelection(
-        additive ? { nodes: this.sel, anchors: this.selAnchors } : null,
+        additive
+          ? {
+              nodes: this.sel,
+              anchors: this.selAnchors,
+              links: this.selBlockLinks,
+            }
+          : null,
       );
       this.marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
     }
@@ -5485,9 +6166,14 @@ export class Editor {
     this.renderOverlay();
   }
 
-  /** Every selected link id: the primary first, then the rest. */
+  /**
+   * Every selected link id, whether on their own (the primary first, then the
+   * rest) or together with nodes and anchors.
+   */
   selectedLinkIds(): string[] {
-    return this._linkSel === null ? [] : [this._linkSel, ...this.linkSelExtra];
+    return this._linkSel === null
+      ? [...this.selBlockLinks]
+      : [this._linkSel, ...this.linkSelExtra];
   }
 
   private onMove(e: PointerEvent): void {
@@ -5583,6 +6269,14 @@ export class Editor {
       }
       return;
     }
+    if (this.resize) {
+      this.applyResize(e);
+      return;
+    }
+    if (this.zoneResize) {
+      this.applyZoneResize(e);
+      return;
+    }
     if (this.endDrag) {
       const pp = clientToUser(this.overlay, e.clientX, e.clientY);
       this.endDrag.cursor = pp;
@@ -5645,20 +6339,41 @@ export class Editor {
       ) {
         const hp = clientToUser(this.overlay, e.clientX, e.clientY);
         const over = this.hoverNodeAt(hp);
+        const badge = this.hitTestBadge(hp);
         if (over !== this.hoverNode) {
           this.hoverNode = over;
+          this.hoverBadge = badge;
           this.renderOverlay();
+        } else if (badge !== this.hoverBadge) {
+          this.hoverBadge = badge;
+          this.syncHoverTitle();
         }
-        const grab = this.connectAffordanceAt(hp);
-        this.overlay.style.cursor = !grab
-          ? ''
-          : grab.dir
-            ? 'copy'
-            : 'crosshair';
+        const edge = this.zoneEdgeAt(hp);
+        if (edge) {
+          this.overlay.style.cursor = zoneEdgeCursor(edge);
+          return;
+        }
+        const handle = this.resizeHandleAt(hp);
+        const grab = handle ? null : this.connectAffordanceAt(hp);
+        this.overlay.style.cursor = handle
+          ? handle.corner === 'nw' || handle.corner === 'se'
+            ? 'nwse-resize'
+            : 'nesw-resize'
+          : !grab
+            ? ''
+            : grab.dir
+              ? 'copy'
+              : 'crosshair';
       }
       return;
     }
     const p = clientToUser(this.overlay, e.clientX, e.clientY);
+    if (this.marquee) {
+      this.marquee.x1 = p.x;
+      this.marquee.y1 = p.y;
+      // The move that makes it a drag of the zone also moves the zone (below).
+      if (this.zonePress) this.dragZone(this.zonePress);
+    }
     if (this.drag) {
       const rawX = p.x - this.drag.startX;
       const rawY = p.y - this.drag.startY;
@@ -5676,11 +6391,26 @@ export class Editor {
         this.applyDrag();
         this.scheduleArt();
       }
-    } else if (this.marquee) {
-      this.marquee.x1 = p.x;
-      this.marquee.y1 = p.y;
     }
     this.renderOverlay();
+  }
+
+  /**
+   * A press inside a zone that has become a drag moves the zone with all it
+   * holds, zones inside it included. (With Shift the press never was the
+   * zone's: it draws a marquee.) A zone with nothing to move, because its
+   * nodes are locked, leaves the marquee.
+   */
+  private dragZone(id: string): void {
+    const m = this.marquee!;
+    const from = { x: m.x0, y: m.y0 };
+    if (dist(from, { x: m.x1, y: m.y1 }) <= this.dragSlop()) return;
+    this.zonePress = null;
+    const members = zoneMemberIds(this.page, id);
+    this.beginGroupDrag(null, from, { nodes: members, anchors: members });
+    if (!this.drag) return;
+    this.marquee = null;
+    this.setSelection({ zone: id });
   }
 
   private onUp(e: PointerEvent): void {
@@ -5761,6 +6491,8 @@ export class Editor {
     return !!(
       this.pan ||
       this.drag ||
+      this.resize ||
+      this.zoneResize ||
       this.marquee ||
       this.wpDrag ||
       this.labelDrag ||
@@ -5822,10 +6554,13 @@ export class Editor {
   /** The work of `cancelGesture`, leaving the pointer capture as it is. */
   private abortGesture(): void {
     this.gesturePointer = null;
+    this.linkPress = null;
     const undo = this.gestureUndo;
     this.gestureUndo = null;
     this.pan = null;
     this.drag = null;
+    this.resize = null;
+    this.zoneResize = null;
     this.marquee = null;
     this.zonePress = null;
     this.wpDrag = null;
@@ -5854,6 +6589,9 @@ export class Editor {
    * happens.
    */
   private endGesture(at: { x: number; y: number } | null): void {
+    const press = this.linkPress;
+    this.linkPress = null;
+    if (press && at) this.endLinkPress(press, at);
     this.gestureUndo = null;
     if (this.pan) {
       this.pan = null;
@@ -5879,6 +6617,45 @@ export class Editor {
           );
         this.renderArt();
         this.onChange();
+      }
+      this.renderOverlay();
+      return;
+    }
+    if (this.zoneResize) {
+      const zr = this.zoneResize;
+      this.zoneResize = null;
+      this.overlay.style.cursor = '';
+      const zone = this.page.zones.find((z) => z.id === zr.id);
+      if (zr.moved && zone) {
+        const rec = zone as unknown as Record<string, unknown>;
+        this.emitPatch('zones', zone.id, {
+          set: Object.fromEntries(
+            zoneSides(zr.edge).map((side) => [side, rec[side]]),
+          ),
+        });
+        this.renderArt();
+        this.onChange();
+        this.fireZoneSelect();
+      }
+      this.renderOverlay();
+      return;
+    }
+    if (this.resize) {
+      const rs = this.resize;
+      this.resize = null;
+      this.overlay.style.cursor = '';
+      const node = this.page.nodes.find((n) => n.id === rs.id);
+      if (rs.moved && node) {
+        const rec = node as unknown as Record<string, unknown>;
+        this.emitPatch('nodes', node.id, {
+          set: Object.fromEntries(
+            ['x', 'y', ...rs.spec.keys].map((key) => [key, rec[key]]),
+          ),
+        });
+        this.renderArt();
+        this.onChange();
+        // The inspector shows the new position and size.
+        this.fireSelect();
       }
       this.renderOverlay();
       return;
@@ -5938,7 +6715,7 @@ export class Editor {
         const pp = clientToUser(this.overlay, at.x, at.y);
         const target =
           this.nodeAt(pp) ??
-          hitTestAnchor(this.page, pp.x, pp.y, this.anchorHitPad());
+          hitTestAnchor(this.hitPage(), pp.x, pp.y, this.anchorHitPad());
         if (target && target !== dl.from) this.createLink(dl.from, target);
         else if (!target && this.onConnectEmpty) {
           this.onConnectEmpty({
@@ -6006,10 +6783,10 @@ export class Editor {
           xb = Math.max(x0, x1),
           ya = Math.min(y0, y1),
           yb = Math.max(y0, y1);
-        for (const a of this.page.anchors)
+        for (const a of this.hitPage().anchors)
           if (a.x >= xa && a.x <= xb && a.y >= ya && a.y <= yb)
             anchors.add(a.id);
-        this.setSelection({ nodes, anchors });
+        this.setSelection({ nodes, anchors, links: this.selBlockLinks });
       }
       this.marquee = null;
     }
@@ -6026,7 +6803,7 @@ export class Editor {
   toggleSnap(): void {
     this.snap = !this.snap;
   }
-  /** Total movable elements selected (nodes + anchors) — gates arrow-nudge. */
+  /** Everything selected: nodes, anchors and links (gates arrow-nudge). */
   selectionCount(): number {
     return this.sel.size + this.selAnchors.size + this.selectedLinkIds().length;
   }
@@ -6131,6 +6908,13 @@ function sameIds(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 /** True when the point lies inside the rect (edges included). */
+/** The stroke that runs furthest (by distance, not by how many points it has). */
+function longestStroke(shape: LinkShape): LinkShape[number] {
+  const lengthOf = (poly: LinkShape[number]): number =>
+    poly.reduce((sum, q, i) => (i ? sum + dist(poly[i - 1]!, q) : 0), 0);
+  return shape.reduce((a, b) => (lengthOf(b) > lengthOf(a) ? b : a));
+}
+
 function rectHolds(r: BoundsRect, p: { x: number; y: number }): boolean {
   return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
@@ -6140,7 +6924,8 @@ function defaultLabel(type: string): string {
   // Stock types carry a friendly name ("Home Office", not "Homeoffice").
   const stock = STOCK_NODE_LABELS[type];
   if (stock) return stock;
-  const t = type.replace(/^shape:/, '');
+  if (isBuiltinNodeType(type)) return builtinNodeLabel(type);
+  const t = type;
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 

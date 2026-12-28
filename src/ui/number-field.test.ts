@@ -11,6 +11,7 @@ import {
   numberBounds,
   numberFieldText,
   parseNumberField,
+  numberFieldNote,
 } from './number-field.js';
 
 describe('parseNumberField', () => {
@@ -189,5 +190,27 @@ describe('numberFieldText', () => {
     expect(numberFieldText(undefined)).toBe('');
     expect(numberFieldText(null)).toBe('');
     expect(numberFieldText(Number.NaN)).toBe('');
+  });
+});
+
+describe('numberFieldNote', () => {
+  const positive = { min: 0, exclusiveMin: true };
+  it('says why a number was refused or moved', () => {
+    expect(numberFieldNote('-5', positive)).toBe('Must be more than 0.');
+    expect(numberFieldNote('0', positive)).toBe('Must be more than 0.');
+    expect(numberFieldNote('7', { min: 0, max: 1 })).toBe(
+      'The highest value is 1.',
+    );
+    expect(numberFieldNote('-1', { min: 0 })).toBe('The lowest value is 0.');
+    expect(numberFieldNote('', positive, { badInput: true })).toBe(
+      'Enter a number.',
+    );
+    expect(numberFieldNote('', {}, { required: true })).toBe(
+      'This needs a value.',
+    );
+  });
+  it('says nothing when the number was taken or cleared', () => {
+    expect(numberFieldNote('3', positive)).toBeNull();
+    expect(numberFieldNote('', positive)).toBeNull();
   });
 });

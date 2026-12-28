@@ -165,3 +165,24 @@ describe('problemField', () => {
     ).toEqual({ tab: 'document', field: null });
   });
 });
+
+describe('problems on other pages', () => {
+  it('are counted apart from the ones listed', () => {
+    const v = problemsDockView({
+      ...base,
+      visible: 2,
+      errors: 1,
+      elsewhere: 3,
+    });
+    expect(v.count).toBe('2');
+    expect(v.statusLabel).toBe('2');
+    expect(v.hiddenNote).toBe('3 on other pages');
+  });
+
+  it('keep the way to them open when this page is clean', () => {
+    const v = problemsDockView({ ...base, elsewhere: 3, collapsedPref: false });
+    expect(v.collapsed).toBe(false);
+    expect(v.statusIcon).toBe('warning');
+    expect(v.statusTitle).toMatch(/^No problems on this page, 3 on other/);
+  });
+});

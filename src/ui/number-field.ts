@@ -120,6 +120,30 @@ export function parseNumberField(
   return { kind: 'value', value };
 }
 
+/**
+ * What to tell the person when a field did not take their number as typed:
+ * the value was refused, or moved to the nearest one allowed. Null when it was
+ * taken (or cleared). Same arguments as `parseNumberField`.
+ */
+export function numberFieldNote(
+  text: string,
+  bounds: NumberBounds = {},
+  opts: { required?: boolean; badInput?: boolean } = {},
+): string | null {
+  const parsed = parseNumberField(text, bounds, opts);
+  if (parsed.kind === 'unset') return null;
+  const typed = Number(text.trim());
+  if (parsed.kind === 'invalid') {
+    if (opts.badInput || !Number.isFinite(typed)) return 'Enter a number.';
+    if (text.trim() === '') return 'This needs a value.';
+    return `Must be more than ${bounds.min}.`;
+  }
+  if (parsed.value === typed) return null;
+  return parsed.value > typed
+    ? `The lowest value is ${parsed.value}.`
+    : `The highest value is ${parsed.value}.`;
+}
+
 /** `min` / `max` / `step` attributes for a number input with these bounds. */
 export function boundsAttrs(bounds: NumberBounds): string {
   if (bounds.min === undefined && bounds.max === undefined) return '';

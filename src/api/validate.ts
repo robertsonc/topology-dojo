@@ -7,9 +7,10 @@
  * `parseDoc` (persist) guarantees structural shape; this checks meaning.
  */
 import { BACKDROP_NAMES, isBackdropName } from '../render/backdrops.js';
-import { pageLinkTarget } from './page-link.js';
+import { pageLinkHref, pageLinkTarget } from './page-link.js';
 import { PANEL_SCALE_MAX, PANEL_SCALE_MIN } from '../render/wiresheet-scale.js';
 import type { TopologyDocument } from '../pages/model.js';
+import { flowGaps } from '../pages/flow-gaps.js';
 import { isBuiltinNodeType, isLinkType } from './builtins.js';
 import { isStockNodeType } from '../nodes/stock.js';
 import { LAYER_KINDS } from './layers.js';
@@ -245,11 +246,19 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
         err(where, 'href must not use the javascript: scheme');
       else if (pageLinkTarget(h) !== null) {
         const target = pageLinkTarget(h)!;
-        if (!linkablePages.has(target))
+        if (!linkablePages.has(target)) {
+          // A page's number is the natural guess; say what would work.
+          const meant = /^\d+$/.test(target)
+            ? doc.pages[Number(target) - 1]
+            : doc.pages.find((p) => p.name === target);
           warn(
             where,
-            `page link "${h.slice(0, 60)}" points at no page in this document`,
+            `page link "${h.slice(0, 60)}" points at no page in this document` +
+              (meant
+                ? ` (page "${meant.name}" is ${pageLinkHref(meant.id)})`
+                : ''),
           );
+        }
       } else if (!/^https?:\/\//i.test(h.trim()))
         warn(
           where,
@@ -385,6 +394,12 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       checkTier(n as { tier?: unknown }, `${at} node "${n.id}"`);
       checkSource(n, `${at} node "${n.id}"`);
       checkHrefTip(n as Record<string, unknown>, `${at} node "${n.id}"`);
+      if (['cloud', 'overlayCloud', 'saas'].includes(n.type))
+        for (const k of ['shapeWidth', 'shapeHeight'] as const) {
+          const v = (n as Record<string, unknown>)[k];
+          if (v !== undefined && (typeof v !== 'number' || !(v > 0)))
+            warn(`${at} node "${n.id}"`, `${k} must be a positive number`);
+        }
       // Image nodes: the source must be https or an inline data:image/*, and
       // an inline image must stay well under the workspace per-page cap.
       if (n.type === 'image') {
@@ -440,7 +455,7 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       if (!anchorRefs.has(a.id))
         warn(
           `${at} anchor "${a.id}"`,
-          'orphan anchor — no link or flow path references it',
+          'orphan anchor — nothing ends on it: draw a link to it (an anchor is a link end that is not on a device), or delete it',
         );
     // A callout's leader-line target must reference a present node/anchor.
     for (const n of page.nodes) {
@@ -579,6 +594,15 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       for (const w of wps)
         if (!endpoints.has(w))
           warn(where, `waypoint references missing "${w}"`);
+      wps.forEach((w, i) => {
+        if (i > 0 && w === wps[i - 1])
+          warn(where, `"${w}" is a waypoint twice in a row — remove one`);
+      });
+      for (const [a, b] of flowGaps(page, f))
+        warn(
+          where,
+          `the way from "${a}" to "${b}" was deleted, so the flow goes straight across: draw a link between them, change the waypoints, or turn off Follow link geometry (followLinks) to keep it straight`,
+        );
       // Per-hop annotations must point back into the path and the page.
       for (const h of f.hops ?? []) {
         if (!wps.includes(h.ref))

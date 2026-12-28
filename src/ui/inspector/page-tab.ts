@@ -5,8 +5,13 @@
  * attachment, playback); the same fields are settable headlessly through the
  * MCP set_page_properties tool, so this surface is not GUI-only.
  */
-import { LINK_ATTACH_FIELDS } from '../../api/catalog.js';
+import {
+  getLinkType,
+  getNodeType,
+  LINK_ATTACH_FIELDS,
+} from '../../api/catalog.js';
 import { DEFAULT_PAGE_DURATION } from '../../pages/playback.js';
+import { elementNames } from '../element-names.js';
 import { icon } from '../icons.js';
 import { parseNumberField } from '../number-field.js';
 import type { InspectorContext } from './context.js';
@@ -45,6 +50,7 @@ function pageRows(ctx: InspectorContext): string {
   const [, , w, h] = page.viewBox.split(/\s+/).map(Number);
   return (
     `<label class="insp-row"><span>Name</span><input id="p-name" value="${esc(page.name)}"/></label>` +
+    `<label class="insp-row" title="What links to this page use (#page=${esc(page.id)}), here and through the API"><span>Page ID</span><input id="p-id" class="data" value="${esc(page.id)}" readonly/></label>` +
     `<div class="insp-row"><span>Canvas</span><span class="insp-pair">` +
     `<input type="number" id="p-w" min="1" value="${w || 0}" aria-label="Canvas width" title="Width"/>` +
     `<input type="number" id="p-h" min="1" value="${h || 0}" aria-label="Canvas height" title="Height"/></span></div>` +
@@ -106,13 +112,20 @@ function storyRows(ctx: InspectorContext): string {
   const emph = new Set(page.emphasis ?? []);
   const total = page.nodes.length + page.links.length;
   const item = (id: string, label: string, type: string): string =>
-    `<label class="emph-row" data-text="${esc(`${label || id} ${type}`.toLowerCase())}"><input type="checkbox" class="emph-cb" data-eid="${esc(id)}"${emph.has(id) ? ' checked' : ''}/>` +
-    `<span class="emph-label">${esc(label || id)}</span><span class="emph-type">${esc(type)}</span></label>`;
+    `<label class="emph-row" data-text="${esc(`${label} ${type}`.toLowerCase())}"><input type="checkbox" class="emph-cb" data-eid="${esc(id)}"${emph.has(id) ? ' checked' : ''}/>` +
+    `<span class="emph-label" title="${esc(label)}">${esc(label)}</span><span class="emph-type">${esc(type)}</span></label>`;
+  const names = elementNames(page);
+  const typeName = (t: string, info?: { label: string }): string =>
+    info?.label ?? t;
   const nodeRows = page.nodes
-    .map((n) => item(n.id, n.label ?? n.type, n.type))
+    .map((n) =>
+      item(n.id, names.nodes.get(n.id)!, typeName(n.type, getNodeType(n.type))),
+    )
     .join('');
   const linkRows = page.links
-    .map((l) => item(l.id, l.label ?? `${l.from}→${l.to}`, l.type))
+    .map((l) =>
+      item(l.id, names.links.get(l.id)!, typeName(l.type, getLinkType(l.type))),
+    )
     .join('');
   const list =
     total === 0
@@ -289,6 +302,17 @@ function wireStory(ctx: InspectorContext): void {
   filter?.addEventListener('input', () => {
     picker.filter = filter.value;
     applyFilter();
+  });
+  // Two rows can read alike: the one under the pointer or the focus is ringed
+  // on the canvas.
+  root.querySelectorAll<HTMLElement>('.emph-row').forEach((row) => {
+    const id = row.querySelector<HTMLInputElement>('.emph-cb')!.dataset.eid!;
+    const kind = editor.page.nodes.some((n) => n.id === id) ? 'node' : 'link';
+    const ring = (): void => editor.ring([{ kind, id }]);
+    row.addEventListener('pointerenter', ring);
+    row.addEventListener('focusin', ring);
+    row.addEventListener('pointerleave', () => editor.clearSpotlight());
+    row.addEventListener('focusout', () => editor.clearSpotlight());
   });
   root.querySelectorAll<HTMLInputElement>('.emph-cb').forEach((cb) => {
     cb.addEventListener('change', () => {

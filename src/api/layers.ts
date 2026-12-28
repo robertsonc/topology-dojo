@@ -78,3 +78,41 @@ export function layerView<T extends Layered>(
     (a, b) => layerRank(layers, a.layer) - layerRank(layers, b.layer),
   );
 }
+
+/** The parts of a page that layers show and hide. */
+interface LayeredPage {
+  nodes: readonly (Layered & { id: string })[];
+  links: readonly (Layered & { from: string; to: string })[];
+  zones?: readonly Layered[];
+  flowPaths?: readonly Layered[];
+  policyMarkers?: readonly Layered[];
+}
+
+/**
+ * A page as it is drawn: every collection as `layerView` gives it, and no
+ * link to a node on a hidden layer. Such a link has no place to go to (it
+ * used to run off to the page's origin), whatever layer it is on itself.
+ */
+export function layerPage<P extends LayeredPage>(
+  page: P,
+  layers: readonly LayerDef[] = [],
+  visibleLayers?: readonly string[],
+): P {
+  const view = <T extends Layered>(items: readonly T[] | undefined): T[] =>
+    layerView(items ?? [], layers, visibleLayers);
+  const hidden = new Set(
+    page.nodes
+      .filter((n) => !layerVisible(layers, n.layer, visibleLayers))
+      .map((n) => n.id),
+  );
+  return {
+    ...page,
+    nodes: view(page.nodes),
+    links: view(page.links).filter(
+      (l) => !hidden.has(l.from) && !hidden.has(l.to),
+    ),
+    zones: view(page.zones),
+    flowPaths: view(page.flowPaths),
+    policyMarkers: view(page.policyMarkers),
+  };
+}

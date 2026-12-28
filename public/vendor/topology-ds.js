@@ -108,19 +108,19 @@ const _PORT_DIRS = {
   ne: [1, -1], nw: [-1, -1], se: [1, 1], sw: [-1, 1],
 };
 /** Collision-nudge trial offsets, as fractions of the pill's own width. */
-const WIRE_LABEL_NUDGE_STEPS = [0.25, -0.25, 0.5, -0.5, 1, -1];
+const WIRE_LABEL_NUDGE_STEPS = [0.25, -0.25, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2];
 
 /* ── Node labels ─────────────────────────────────────────────────────
    Metrics + line-count rule for the classic beside-the-glyph node label
    (label + sublabel). MIRROR OF src/render/node-labels.ts — the inspector,
    the layout analyzer, the zone box and the editor size the drawn block from
    that module, so any change here must be made there too, constant for
-   constant. A label without `labelWidth` is truncated to `truncateChars` on
-   one line (pre-#271 output, byte-identical); with `labelWidth` it wraps at
-   labelWidth / charW into up to `maxLines`. A sublabel always wraps: at
+   constant. A label without `labelWidth` stays on one line up to `wrapChars`
+   characters and wraps there when longer (_wrapName); with `labelWidth` it
+   wraps at labelWidth / charW. Both keep up to `maxLines`. A sublabel always wraps: at
    labelWidth / charW, or WIRE_LABEL_WRAP_CHARS without a width. */
 const NODE_LABEL = {
-  label:    { fontSize: 10,  charW: 6,   lineH: 12, maxLines: 2, truncateChars: 24 },
+  label:    { fontSize: 10,  charW: 6,   lineH: 12, maxLines: 2, wrapChars: 24 },
   sublabel: { fontSize: 7.5, charW: 4.5, lineH: 9,  maxLines: 2 },
   /** Baseline gap from the last label line to the first sublabel line. */
   subGap: 13,
@@ -272,7 +272,9 @@ function round2(n) {
 /* ── Node status LEDs ────────────────────────────────────────────────
    `status: 'ok' | 'warn' | 'down' | 'maintenance' | 'unknown'` renders a
    coloured LED at the node's top-right corner — the network-map health
-   notation. Purely visual; absent = no indicator. */
+   notation. `down` is drawn louder, as the one to find on a dense map: a
+   larger badge with a cross, and a red tint over the node. Purely
+   visual; absent = no indicator. */
 const _STATUS_COLORS = {
   ok: '#01a982',
   warn: '#e0a44a',
@@ -289,7 +291,29 @@ const _STATUS_HALF = {
   idcard: [97, 37], ap: [18, 16], text: [40, 10],
 };
 
-function _renderStatusDot(cfg) {
+/** Default half-extents of the cloud types, as drawn. */
+const _CLOUD_HALF = { cloud: [62, 34], overlayCloud: [62, 34], saas: [34, 20] };
+
+/**
+ * Half-extents of a cloud the document gives a size (`shapeWidth` /
+ * `shapeHeight`, 24 at least; an axis left out keeps its default), or null for
+ * a default-size cloud, an overlay sized by the nodes it spans, and any other
+ * type. `kx` / `ky` are the scale against the default size. Mirrored by
+ * src/render/cloud-size.ts — keep the two in step.
+ */
+function _cloudHalf(cfg) {
+  const base = Object.hasOwn(_CLOUD_HALF, cfg.type) ? _CLOUD_HALF[cfg.type] : null;
+  if (!base) return null;
+  if (cfg.type === 'overlayCloud' && Array.isArray(cfg.spans) && cfg.spans.length >= 2) return null;
+  const axis = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.max(24, v) / 2 : 0);
+  const rx = axis(cfg.shapeWidth), ry = axis(cfg.shapeHeight);
+  if (!rx && !ry) return null;
+  const half = { rx: rx || base[0], ry: ry || base[1] };
+  return { ...half, kx: half.rx / base[0], ky: half.ry / base[1] };
+}
+
+/** The status mark of a node; `box` is the node's drawn box. */
+function _renderStatusDot(cfg, box) {
   const c = _STATUS_COLORS[cfg.status];
   if (!c) return '';
   let hw = 20, hh = 20;
@@ -299,12 +323,22 @@ function _renderStatusDot(cfg) {
   } else if (_STATUS_HALF[cfg.type]) {
     [hw, hh] = _STATUS_HALF[cfg.type];
   }
+  // On a sized cloud the dot keeps its place on the outline.
+  const cloud = _cloudHalf(cfg);
+  if (cloud) {
+    const [bw, bh] = _STATUS_HALF[cfg.type] || _STATUS_HALF.cloud;
+    hw = bw * cloud.kx;
+    hh = bh * cloud.ky;
+  }
   const x = cfg.x + hw - 1, y = cfg.y - hh + 1;
-  // Down gets an attention ring; everything else is a plain LED.
-  const ring = cfg.status === 'down'
-    ? `<circle cx="${x}" cy="${y}" r="7" fill="none" stroke="${c}" stroke-width="1" opacity=".55"/>`
-    : '';
-  return `<g data-tds-status="${cfg.status}">${ring}<circle cx="${x}" cy="${y}" r="4" fill="${c}" stroke="#0b0e14" stroke-width="1.2"/></g>`;
+  if (cfg.status === 'down') {
+    const px = Math.max(hw, box.w / 2) + 3, py = Math.max(hh, box.h / 2) + 3, d = 2.6;
+    return `<g data-tds-status="down">` +
+      `<rect x="${cfg.x - px}" y="${cfg.y - py}" width="${px * 2}" height="${py * 2}" rx="7" fill="${c}" fill-opacity=".3"/>` +
+      `<circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#0b0e14" stroke-width="1.2"/>` +
+      `<path d="M${x - d} ${y - d}L${x + d} ${y + d}M${x + d} ${y - d}L${x - d} ${y + d}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></g>`;
+  }
+  return `<g data-tds-status="${cfg.status}"><circle cx="${x}" cy="${y}" r="4" fill="${c}" stroke="#0b0e14" stroke-width="1.2"/></g>`;
 }
 
 function _hrefTipWrap(cfg, gOpen, inner, gClose) {
@@ -1190,7 +1224,7 @@ class TopologyDesigner {
         nodeSvg += this._renderZoneIndicator(nodeCfg.x, nodeCfg.y, nodeCfg.zoneIndicator);
       }
 
-      nodeSvg += _renderStatusDot(nodeCfg);
+      nodeSvg += _renderStatusDot(nodeCfg, this._getNodeAABB(nodeCfg));
 
       nodeSvg = this._focusWrap(elemId, halo, nodeSvg);
       const iso3dAttr = nodeCfg.type && typeof nodeCfg.type === 'string' && nodeCfg.type.startsWith('iso:') ? ' data-tds-iso3d="true"' : '';
@@ -1412,7 +1446,10 @@ class TopologyDesigner {
       router: { rx: 20, ry: 20 }, firewall: { rx: 24, ry: 18 }, database: { rx: 20, ry: 22 },
       ap: { rx: 20, ry: 22 }, idcard: { rx: 99, ry: 39 },
     };
-    const b = bounds[nodeCfg.type] || { rx: 20, ry: 20 };
+    const cloud = _cloudHalf(nodeCfg);
+    const b = cloud
+      ? { rx: cloud.rx + 2, ry: cloud.ry + 2 }
+      : bounds[nodeCfg.type] || { rx: 20, ry: 20 };
     return { x: nodeCfg.x - b.rx, y: nodeCfg.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
   }
 
@@ -3210,20 +3247,22 @@ ${grid}`;
 
   /** Cloud service
    *  cfg.innerClouds: 'both' (default) | 'left' | 'right' | 'none' — controls inner cloud puffs
+   *  cfg.shapeWidth / cfg.shapeHeight: the ellipse's size (default 124 × 68)
    */
   static renderCloud(x, y, cfg = {}) {
     const { label = '', color = '#01a982', sub1 = '', sub2 = '', innerClouds = 'both' } = cfg;
     const ty = sub1 ? y - 2 : y + 4;
     const gfMap = { '#01a982':'tds-glow-green', '#068667':'tds-glow-green', '#7764fc':'tds-glow-purple', '#65aef9':'tds-glow-blue' };
     const gf = gfMap[color] || 'tds-glow';
-    let s = `<ellipse cx="${x}" cy="${y}" rx="70" ry="40" fill="${color}" opacity=".04" filter="url(#${gf})"/>` +
-      `<ellipse cx="${x}" cy="${y}" rx="62" ry="34" fill="${color}" opacity=".1" stroke="${color}" stroke-width="1.5"/>`;
-    if (innerClouds === 'both' || innerClouds === 'left') {
-      s += `<ellipse cx="${x-22}" cy="${y-10}" rx="24" ry="17" fill="${color}" opacity=".07"/>`;
-    }
-    if (innerClouds === 'both' || innerClouds === 'right') {
-      s += `<ellipse cx="${x+24}" cy="${y-7}" rx="21" ry="15" fill="${color}" opacity=".07"/>`;
-    }
+    // `shapeWidth` / `shapeHeight` size the ellipse and its puffs; the text
+    // keeps its size.
+    const { rx, ry, kx, ky } = _cloudHalf(cfg) || { rx: 62, ry: 34, kx: 1, ky: 1 };
+    let s = `<ellipse cx="${x}" cy="${y}" rx="${rx + 8}" ry="${ry + 6}" fill="${color}" opacity=".04" filter="url(#${gf})"/>` +
+      `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${color}" opacity=".1" stroke="${color}" stroke-width="1.5"/>`;
+    const puff = (dx, dy, prx, pry) =>
+      `<ellipse cx="${x + round2(dx * kx)}" cy="${y + round2(dy * ky)}" rx="${round2(prx * kx)}" ry="${round2(pry * ky)}" fill="${color}" opacity=".07"/>`;
+    if (innerClouds === 'both' || innerClouds === 'left') s += puff(-22, -10, 24, 17);
+    if (innerClouds === 'both' || innerClouds === 'right') s += puff(24, -7, 21, 15);
     s += `<text x="${x}" y="${ty}" text-anchor="middle" fill="${color}" font-size="12" font-weight="600" filter="url(#tds-glow)">${_esc(label)}</text>` +
       (sub1 ? `<text x="${x}" y="${y+13}" text-anchor="middle" fill="${color}" font-size="8.5" opacity=".7">${_esc(sub1)}</text>` : '') +
       (sub2 ? `<text x="${x}" y="${y+24}" text-anchor="middle" fill="${color}" font-size="7.5" opacity=".5">${_esc(sub2)}</text>` : '');
@@ -3315,10 +3354,20 @@ ${grid}`;
   /** SaaS cloud */
   static renderSaaS(x, y, cfg = {}) {
     const c = cfg.color || '#d25f4b';
-    let svg = `<ellipse cx="${x}" cy="${y}" rx="42" ry="26" fill="${c}" opacity=".04" filter="url(#tds-glow)"/>` +
-      `<ellipse cx="${x}" cy="${y-4}" rx="34" ry="20" fill="${c}" opacity=".08" stroke="${c}" stroke-width="1"/>` +
-      `<ellipse cx="${x-14}" cy="${y-11}" rx="16" ry="11" fill="${c}" opacity=".05"/>` +
-      `<ellipse cx="${x+16}" cy="${y-9}" rx="14" ry="10" fill="${c}" opacity=".05"/>`;
+    // `shapeWidth` / `shapeHeight` size the cloud; the icon inside grows with
+    // the smaller of the two, so it keeps its proportions.
+    const { kx, ky } = _cloudHalf(cfg) || { kx: 1, ky: 1 };
+    const oval = (dx, dy, rx, ry, rest) =>
+      `<ellipse cx="${x + round2(dx * kx)}" cy="${y - 4 + round2((dy + 4) * ky)}" rx="${round2(rx * kx)}" ry="${round2(ry * ky)}" fill="${c}" ${rest}/>`;
+    let svg = oval(0, 0, 42, 26, 'opacity=".04" filter="url(#tds-glow)"') +
+      oval(0, -4, 34, 20, `opacity=".08" stroke="${c}" stroke-width="1"`) +
+      oval(-14, -11, 16, 11, 'opacity=".05"') +
+      oval(16, -9, 14, 10, 'opacity=".05"');
+    const k = Math.min(kx, ky);
+    // About the cloud's centre, which is 4 above the node's at every size.
+    const scaled = kx !== 1 || ky !== 1;
+    if (scaled)
+      svg += `<g transform="translate(${x} ${y - 4}) scale(${round2(k)}) translate(${-x} ${-(y - 4)})">`;
     // Logo image takes priority over default icon squares
     if (cfg.logoUrl) {
       svg += `<image href="${cfg.logoUrl}" x="${x-14}" y="${y-12}" width="28" height="28" preserveAspectRatio="xMidYMid meet"/>`;
@@ -3329,6 +3378,7 @@ ${grid}`;
         `<rect x="${x-10}" y="${y-1}" width="9" height="9" rx="2" fill="${c}" opacity=".4"/>` +
         `<rect x="${x+2}" y="${y-1}" width="9" height="9" rx="2" fill="${c}" opacity=".6"/>`;
     }
+    if (scaled) svg += '</g>';
     return svg;
   }
 
@@ -4261,6 +4311,9 @@ ${grid}`;
       if (designerBox && Number(designerBox.rx) > 0) hw = Math.max(hw, Number(designerBox.rx));
       if (designerBox && Number(designerBox.ry) > 0) hh = Math.max(hh, Number(designerBox.ry));
     }
+    // A sized cloud: its own half-size, so the label clears the outline.
+    const cloud = _cloudHalf(nodeCfg);
+    if (cloud) { hw = cloud.rx; hh = cloud.ry; }
     const north = p === 'n' || p === 'ne' || p === 'nw';
     const south = p === 's' || p === 'se' || p === 'sw';
     const east = p === 'e' || p === 'ne' || p === 'se';
@@ -4277,6 +4330,8 @@ ${grid}`;
       // Node Designer types (stock pack + custom) fill their hit box, so the
       // fixed 24px baseline sits on the glyph's bottom edge: clear the box.
       if (designerBox && Number(designerBox.ry) > 0) dy = Math.max(24, Number(designerBox.ry) + 14);
+      // The SaaS outline stands 4 above the node's point.
+      if (cloud) dy = nodeCfg.type === 'saas' ? cloud.ry + 4 : cloud.ry + 14;
     }
     else dy = 4; // pure east/west: vertically centred on the glyph
     const ox = Number(nodeCfg.labelOffsetX);
@@ -4303,13 +4358,35 @@ ${grid}`;
     return s;
   }
 
+  /** Wrap a name at `maxChars`: between words, else after a separator inside
+   * one, else wherever the line is full. Mirror of `wrapName` in
+   * src/render/node-labels.ts. */
+  static _wrapName(text, maxChars) {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      let gap = line ? ' ' : '';
+      for (let part of word.match(/[^-_./:]*[-_./:]+|[^-_./:]+/g) || []) {
+        if (line.length + gap.length + part.length > maxChars) {
+          if (line) lines.push(line);
+          line = '';
+          gap = '';
+          for (; part.length > maxChars; part = part.slice(maxChars)) lines.push(part.slice(0, maxChars));
+        }
+        line += gap + part;
+        gap = '';
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
   /** The lines a node's label and sublabel render as (see NODE_LABEL; mirror
    * of `nodeLabelLines` in src/render/node-labels.ts). */
   static _nodeLabelLines(label, sublabel, labelWidth) {
     const w = TopologyDesigner._labelWidthOf(labelWidth);
     const L = NODE_LABEL.label, S = NODE_LABEL.sublabel;
-    const cap = (text, maxChars, maxLines) => {
-      const lines = TopologyDesigner._wrapChars(text, maxChars);
+    const cap = (lines, maxChars, maxLines) => {
       if (lines.length <= maxLines) return lines;
       const kept = lines.slice(0, maxLines);
       kept[maxLines - 1] = kept[maxLines - 1].slice(0, Math.max(1, maxChars - 1)) + '…';
@@ -4319,11 +4396,15 @@ ${grid}`;
     const sub = sublabel == null ? '' : String(sublabel);
     const out = { label: [], sublabel: [] };
     if (lab) {
-      out.label = w === undefined
-        ? [lab.length > L.truncateChars ? lab.slice(0, L.truncateChars) + '…' : lab]
-        : cap(lab, Math.max(1, Math.floor(w / L.charW)), L.maxLines);
+      const maxChars = w === undefined ? L.wrapChars : Math.max(1, Math.floor(w / L.charW));
+      out.label = w !== undefined
+        ? cap(TopologyDesigner._wrapChars(lab, maxChars), maxChars, L.maxLines)
+        : lab.length <= L.wrapChars ? [lab] : cap(TopologyDesigner._wrapName(lab, maxChars), maxChars, L.maxLines);
     }
-    if (sub) out.sublabel = cap(sub, w === undefined ? WIRE_LABEL_WRAP_CHARS : Math.max(1, Math.floor(w / S.charW)), S.maxLines);
+    if (sub) {
+      const maxChars = w === undefined ? WIRE_LABEL_WRAP_CHARS : Math.max(1, Math.floor(w / S.charW));
+      out.sublabel = cap(TopologyDesigner._wrapChars(sub, maxChars), maxChars, S.maxLines);
+    }
     return out;
   }
 
@@ -4520,13 +4601,13 @@ ${grid}`;
       : `<g transform="translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})">${inner}</g>`;
   }
 
-  _renderLinkLabel(from, to, label, color, op, labelOffset, scale = 1, cfg = null) {
+  _renderLinkLabel(from, to, label, color, op, labelOffset, scale = 1, cfg = null, perp = WIRE_LABEL_PERP) {
     const a = Math.atan2(to.y - from.y, to.x - from.x);
     const mx = (from.x + to.x) / 2,
       my = (from.y + to.y) / 2;
     // Default: nudge perpendicular off the wire so it doesn't sit on the line.
-    const lx = mx - Math.sin(a) * WIRE_LABEL_PERP + (labelOffset?.x || 0);
-    const ly = my + Math.cos(a) * WIRE_LABEL_PERP + (labelOffset?.y || 0);
+    const lx = mx - Math.sin(a) * perp + (labelOffset?.x || 0);
+    const ly = my + Math.cos(a) * perp + (labelOffset?.y || 0);
     const pill = this._placePill('link', cfg && cfg.id, label, lx, ly, { x: Math.cos(a), y: Math.sin(a) }, scale, cfg && cfg.labelWidth);
     return this._scaleLabel(
       `<g class="tds-fade" style="opacity:${op}">` + this._pillSVG('link', pill, color, '') + `</g>`,
@@ -4563,11 +4644,12 @@ ${grid}`;
    * adds its centre ±40/±30 (the pre-#271 rule, kept as a floor so sparse
    * zones never shrink), its hit AABB and its classic label rect at the
    * placement actually drawn; the union is padded by `zone.padding`
-   * (default 40). Anchors listed as members add their centre pad only. */
+   * (default 40), or by a side's own `paddingTop` … where set. Anchors listed as members add their centre pad only. */
   _zoneBox(zone) {
     const allNodes = this._getZoneNodesRecursive(zone.id);
     if (allNodes.length === 0) return null;
-    const pad = zone.padding || 40;
+    const all = zone.padding || 40;
+    const side = (v) => (typeof v === 'number' && v >= 0 ? v : all);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const grow = (r) => {
       minX = Math.min(minX, r.x);
@@ -4596,7 +4678,8 @@ ${grid}`;
       if (pb) grow({ x: ab.x - (pb.w || 0), y: ab.y - (pb.n || 0), w: ab.w + (pb.w || 0) + (pb.e || 0), h: ab.h + (pb.n || 0) + (pb.s || 0) });
     }
     if (!isFinite(minX)) return null;
-    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    minX -= side(zone.paddingLeft); minY -= side(zone.paddingTop);
+    maxX += side(zone.paddingRight); maxY += side(zone.paddingBottom);
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
@@ -4836,6 +4919,20 @@ ${grid}`;
    * custom-routed). Siblings keep insertion order and fan on a canonical axis,
    * so each direction of a bidirectional pair lands on a stable side.
    */
+  /**
+   * Whether another link joins the same two ends. A protocol link over the
+   * physical one (a tunnel, a WireGuard link) then draws the label a line
+   * link does, sized to its text and slid clear, on its own side of the wire:
+   * its usual fixed chip is wide enough to cover the other link's label.
+   * MIRROR OF src/render/link-chips.ts `sharesItsEnds`.
+   */
+  _sharesItsEnds(linkCfg) {
+    for (const o of this._links.values())
+      if (o.id !== linkCfg.id && ((o.from === linkCfg.from && o.to === linkCfg.to) || (o.from === linkCfg.to && o.to === linkCfg.from)))
+        return true;
+    return false;
+  }
+
   _parallelOffset(linkCfg) {
     if (linkCfg.waypoints && linkCfg.waypoints.length) return { dx: 0, dy: 0 };
     const siblings = [];
@@ -4846,11 +4943,18 @@ ${grid}`;
         siblings.push(cfg);
     }
     if (siblings.length < 2) return { dx: 0, dy: 0 };
-    const dist = (siblings.indexOf(linkCfg) - (siblings.length - 1) / 2) * 9;
+    // 9px apart, more when one of them is drawn wide enough to touch the next.
+    const widest = siblings.reduce((w, l) => Math.max(w, _num(l.strokeWidth) || 0), 0);
+    const dist = (siblings.indexOf(linkCfg) - (siblings.length - 1) / 2) * Math.max(9, widest + 5);
     if (!dist) return { dx: 0, dy: 0 };
     const lo = linkCfg.from < linkCfg.to ? linkCfg.from : linkCfg.to;
     const hi = linkCfg.from < linkCfg.to ? linkCfg.to : linkCfg.from;
     const pf = this._pos(lo), pt = this._pos(hi);
+    // An orthogonal link runs along both axes: moved square to the straight
+    // line between its ends, its short leg would all but cover a sibling's.
+    // It moves the full distance on each axis instead, so the lanes nest.
+    if (linkCfg.lineStyle === 'orthogonal' && Math.min(Math.abs(pt.x - pf.x), Math.abs(pt.y - pf.y)) > 1)
+      return { dx: Math.sign(pt.y - pf.y) * dist, dy: -Math.sign(pt.x - pf.x) * dist };
     const ang = Math.atan2(pt.y - pf.y, pt.x - pf.x);
     return { dx: Math.sin(ang) * dist, dy: -Math.cos(ang) * dist };
   }
@@ -5106,16 +5210,21 @@ ${grid}`;
         // down on a left-to-right tunnel moved up.) Same for the other chips.
         const tlx = tmx + Math.sin(ta) * 16 + tloX;
         const tly = tmy - Math.cos(ta) * 16 + tloY;
-        svg = this._renderTunnel(stepId, phaseNum, tunnelPath, color, linkCfg.label, tlx, tly, op, linkCfg.dots !== false, _flow, labelScale);
+        const tShared = this._sharesItsEnds(linkCfg);
+        svg = this._renderTunnel(stepId, phaseNum, tunnelPath, color, tShared ? null : linkCfg.label, tlx, tly, op, linkCfg.dots !== false, _flow, labelScale);
+        if (tShared && linkCfg.label) svg += this._renderLinkLabel(from, to, linkCfg.label, color, op, linkCfg.labelOffset, labelScale, linkCfg, -16);
         break;
       }
       case 'wireguard': {
+        const wShared = this._sharesItsEnds(linkCfg);
+        const wLabel = wShared ? null : linkCfg.label;
         if (waypointPath) {
           const mx = (from.x + to.x) / 2 + (linkCfg.labelOffset?.x || 0), my = (from.y + to.y) / 2 + (linkCfg.labelOffset?.y || 0);
-          svg = this._renderFlow(stepId, phaseNum, waypointPath, '#65aef9', linkCfg.label, mx, my, op, linkCfg.dots !== false, _flow, labelScale);
+          svg = this._renderFlow(stepId, phaseNum, waypointPath, '#65aef9', wLabel, mx, my, op, linkCfg.dots !== false, _flow, labelScale);
         } else {
-          svg = this._renderWG(stepId, phaseNum, from.x, from.y, to.x, to.y, linkCfg.label, op, linkCfg.dots !== false, linkCfg.labelOffset, _flow, labelScale);
+          svg = this._renderWG(stepId, phaseNum, from.x, from.y, to.x, to.y, wLabel, op, linkCfg.dots !== false, linkCfg.labelOffset, _flow, labelScale);
         }
+        if (wShared && linkCfg.label) svg += this._renderLinkLabel(from, to, linkCfg.label, '#65aef9', op, linkCfg.labelOffset, labelScale, linkCfg, -14);
         break;
       }
       case 'flow': {
@@ -5472,7 +5581,7 @@ ${grid}`;
             }
 
             // Node status LED (health notation)
-            nodeSvg += _renderStatusDot(nodeCfg);
+            nodeSvg += _renderStatusDot(nodeCfg, this._getNodeAABB(nodeCfg));
 
             // Add zone label if configured
             if (nodeCfg.zoneLabel) {
@@ -5601,34 +5710,38 @@ ${grid}`;
         const waypoints = fp.waypoints || [];
         if (waypoints.length < 2) continue;
 
-        const points = waypoints.map(wId => this._posCached(wId)).filter(Boolean);
-        if (points.length < 2) continue;
+        // A waypoint that is not here (its layer is hidden, or the reference
+        // is broken) has no place: the legs to and from it are left out, as
+        // the links on it are, and the rest of the flow stays where it is.
+        const here = id => this._nodes.has(id) || this._anchors.has(id);
+        const legs = [];
+        for (let i = 1; i < waypoints.length; i++)
+          if (here(waypoints[i - 1]) && here(waypoints[i])) legs.push(i);
+        if (!legs.length) continue;
+        const points = [this._posCached(waypoints[legs[0] - 1])];
 
-        let pathD;
+        let pathD = '';
         // Label sites: the hops as drawn (the stitch segments across a node
         // between two hops are never label sites), or the straight hops.
         const labelSegs = [];
-        if (fp.followLinks !== false) {
+        let prev = 0;
+        for (const i of legs) {
+          const a = this._posCached(waypoints[i - 1]), b = this._posCached(waypoints[i]);
           // Default: ride the drawn link between each consecutive pair
           // (curves, bus waypoints, orthogonal routes, ports); a pair with
           // no link keeps the straight centre→centre hop. Hops are stitched
           // with an L so the flow crosses each node from the previous link's
           // arrival point to the next link's exit point. `followLinks:false`
           // opts out to plain centre→centre segments.
-          pathD = '';
-          for (let i = 1; i < waypoints.length; i++) {
-            const a = this._posCached(waypoints[i - 1]), b = this._posCached(waypoints[i]);
-            const hop = this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer) ||
-              `M${a.x},${a.y} L${b.x},${b.y}`;
-            labelSegs.push(..._pathDSegments(hop));
-            pathD += pathD ? ' ' + hop.replace(/^M/, 'L') : hop;
-          }
-        } else {
-          pathD = `M${points[0].x},${points[0].y}`;
-          for (let i = 1; i < points.length; i++) {
-            pathD += ` L${points[i].x},${points[i].y}`;
-          }
-          labelSegs.push(..._pathDSegments(pathD));
+          const hop = (fp.followLinks !== false &&
+            this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer)) ||
+            `M${a.x},${a.y} L${b.x},${b.y}`;
+          labelSegs.push(..._pathDSegments(hop));
+          pathD += !pathD ? hop
+            : ' ' + (i === prev + 1
+              ? hop.replace(fp.followLinks !== false ? /^M/ : /^M\S+ /, fp.followLinks !== false ? 'L' : '')
+              : hop);
+          prev = i;
         }
 
         const color = fp.color || '#01a982';

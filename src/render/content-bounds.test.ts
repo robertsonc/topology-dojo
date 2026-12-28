@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { pageContentBounds, pageFramedForExport } from './content-bounds.js';
+import {
+  pageContentBounds,
+  pageFramedForExport,
+  presentFrame,
+} from './content-bounds.js';
 import { zoneBox } from './zone-box.js';
 import type { Page } from '../pages/model.js';
 
@@ -102,5 +106,105 @@ describe('pageFramedForExport', () => {
       page({ viewBox: '-500 60 1440 480', nodes, zones } as Partial<Page>),
     );
     expect(roomy.viewBox.split(' ')[0]).toBe('-500');
+  });
+});
+
+describe('presentFrame', () => {
+  const at = (x: number, y: number): Page =>
+    page({
+      viewBox: '0 0 2000 1200',
+      nodes: [
+        { id: 'a', type: 'router', x, y, label: 'A' },
+        { id: 'b', type: 'router', x: x + 700, y: y + 400, label: 'B' },
+      ],
+    });
+  const box = (frame: string | null): number[] => frame!.split(' ').map(Number);
+
+  it('cuts an empty sheet down to what is drawn on it', () => {
+    const [x, y, w, h] = box(presentFrame([at(500, 300)])) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const b = pageContentBounds(at(500, 300))!;
+    expect(w).toBeLessThan(1000);
+    expect(x).toBeLessThanOrEqual(b.x - 40);
+    expect(y).toBeLessThanOrEqual(b.y - 40);
+    expect(x + w).toBeGreaterThanOrEqual(b.x + b.w + 40);
+    expect(y + h).toBeGreaterThanOrEqual(b.y + b.h + 40);
+  });
+
+  it('holds a link bent far away, and labels moved off their wire', () => {
+    const holds = (p: Page, x: number, y: number): boolean => {
+      const [fx, fy, fw, fh] = box(presentFrame([p])) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      return x > fx && x < fx + fw && y > fy && y < fy + fh;
+    };
+    const p = at(500, 300);
+    expect(holds(p, 1700, 60)).toBe(false);
+    p.links.push({
+      id: 'l',
+      type: 'line',
+      from: 'a',
+      to: 'b',
+      waypoints: [{ x: 1700, y: 60 }],
+    });
+    expect(holds(p, 1700, 60)).toBe(true);
+    const q = at(500, 300);
+    q.links.push({
+      id: 'l',
+      type: 'line',
+      from: 'a',
+      to: 'b',
+      label: 'Out of the way',
+      labelOffset: { x: 0, y: 600 },
+    });
+    expect(holds(q, 850, 1100)).toBe(true);
+  });
+
+  it('leaves out what a hidden layer holds', () => {
+    const p = at(500, 300);
+    const shown = presentFrame([p]);
+    p.nodes.push({ id: 'c', type: 'router', x: 1900, y: 60, layer: 'later' });
+    p.links.push({
+      id: 'l',
+      type: 'line',
+      from: 'a',
+      to: 'b',
+      layer: 'later',
+      waypoints: [{ x: 1700, y: 60 }],
+    });
+    const later = { id: 'later', name: 'Later' };
+    expect(presentFrame([p], [later])).not.toBe(shown);
+    expect(presentFrame([p], [{ ...later, defaultVisible: false }])).toBe(
+      shown,
+    );
+  });
+
+  it('takes a flow path that came without its waypoints', () => {
+    const p = at(500, 300);
+    const plain = presentFrame([p]);
+    p.flowPaths.push({ id: 'f', label: 'F' } as Page['flowPaths'][number]);
+    expect(presentFrame([p])).toBe(plain);
+  });
+
+  it('is one frame for several pages, so nothing jumps between them', () => {
+    const [x, , w] = box(presentFrame([at(100, 100), at(900, 500)]));
+    expect(x).toBeLessThan(100);
+    expect(x! + w!).toBeGreaterThan(1600);
+  });
+
+  it('does not blow up a lone node, and has nothing to frame on an empty page', () => {
+    const lone = page({
+      viewBox: '0 0 2000 1200',
+      nodes: [{ id: 'a', type: 'router', x: 1000, y: 600, label: 'A' }],
+    });
+    expect(box(presentFrame([lone])).slice(2)).toEqual([600, 340]);
+    expect(presentFrame([page({ nodes: [] })])).toBeNull();
   });
 });

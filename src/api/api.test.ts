@@ -299,6 +299,23 @@ describe('validateDocument', () => {
     expect(isValid(doc)).toBe(true);
   });
 
+  it('warns on a flow that stops twice in a row at the same place', () => {
+    const flow = (waypoints: string[]): string[] =>
+      validateDocument(
+        createDocument()
+          .page()
+          .node({ id: 'a', type: 'ec', x: 0, y: 0 })
+          .node({ id: 'b', type: 'ec', x: 200, y: 0 })
+          .flowPath({ id: 'f', waypoints })
+          .build(),
+      ).map((p) => `${p.level}: ${p.message}`);
+    // No link joins these two: drawn straight, which is a way to draw a flow.
+    expect(flow(['a', 'b', 'a'])).toEqual([]);
+    expect(flow(['a', 'a', 'b'])).toEqual([
+      'warning: "a" is a waypoint twice in a row — remove one',
+    ]);
+  });
+
   it('carries node metadata and validates a well-formed map', () => {
     const doc = createDocument()
       .page()

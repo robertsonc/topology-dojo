@@ -39,7 +39,6 @@ test('SD-WAN wizard previews vendor-aware counts and creates the diagram', async
     .click();
   await expect(question(page, 'Branch LAN')).toHaveCount(0);
 
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Create diagram' }).click();
   await expect(card).toHaveCount(0);
   await expect.poll(() => statusCount(page, 'nodes')).toBe(6);
@@ -71,7 +70,6 @@ test('overview mode: named regions, drill down to a region page and back', async
     .click();
   await expect(page.locator('.sdw-stats')).toContainText('3 pages');
 
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Create diagram' }).click();
   const frames = page.locator('#filmstrip [data-page]');
   await expect(frames).toHaveCount(3);
@@ -87,6 +85,8 @@ test('overview mode: named regions, drill down to a region page and back', async
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.up('Control');
   };
+  // The page opens at a zoom its names can be read at; fit both regions in.
+  await menuCommand(page, 'view.fit');
   await ctrlClick('#page-canvas [data-tds-node="ne_emea-br01"]');
   await expect(frames.nth(2)).toHaveClass(/\bon\b/);
   await expect(
@@ -116,7 +116,6 @@ test('cloud hub and SSE on-ramp land on the canvas with their counts', async ({
   await expect(page.locator('.sdw-stats')).toHaveText(
     '7 devices · 15 overlay tunnels · 15 underlay (hidden layer) (4 to SSE) · 8 cables',
   );
-  page.once('dialog', (d) => void d.accept());
   await page.getByRole('button', { name: 'Create diagram' }).click();
   await expect(
     page.locator('#page-canvas [data-tds-node="cloudgw_amer"]'),

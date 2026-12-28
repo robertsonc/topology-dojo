@@ -71,9 +71,13 @@ describe('computeBadgePlacements', () => {
     );
     expect(placements).toHaveLength(1);
     expect(placements[0]!.kind).toBe('zone');
-    // zoneBounds: member box ±40×±30 around (0,0), then padded by 40 (default).
-    expect(placements[0]!.x).toBe(80);
-    expect(placements[0]!.y).toBe(-70);
+    // zoneBounds: member box ±40×±30 around (0,0), then padded by 40
+    // (default); the badge stands off that corner, a resize handle.
+    expect(placements[0]!.x).toBe(94);
+    expect(placements[0]!.y).toBe(-84);
+    expect(placements[0]!.messages).toEqual([
+      'zone "z1" overlaps another zone',
+    ]);
   });
 
   it('anchors a link badge at the from/to midpoint, ignoring waypoints', () => {

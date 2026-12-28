@@ -47,3 +47,13 @@ describe('indexPageElements', () => {
     expect(els.labelOf('l1')).toBe('Zone named l1'); // a zone before a link
   });
 });
+
+describe('nameOf', () => {
+  it('names what has no label too, unlike labelOf', () => {
+    const els = indexPageElements(page());
+    expect(els.nameOf('n1')).toBe('Hub one');
+    expect(els.nameOf('n2')).toBe('Router');
+    expect(els.nameOf('l1')).toBe('Hub one → Router');
+    expect(els.nameOf('nope')).toBeUndefined();
+  });
+});

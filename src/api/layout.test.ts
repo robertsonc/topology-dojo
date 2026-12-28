@@ -9,7 +9,7 @@ import {
 } from './layout.js';
 import { tidyPage } from './tidy.js';
 import { nodeBounds } from './geometry.js';
-import { nodeFootprint } from './layout.js';
+import { nodeFootprint, zoneStrays } from './layout.js';
 
 const has = (probs: { message: string }[], re: RegExp): boolean =>
   probs.some((p) => re.test(p.message));
@@ -385,5 +385,22 @@ describe('node label lines in footprints and zone boxes (#271)', () => {
       .zone({ id: 'z', nodes: ['m'], label: 'Z' })
       .build();
     expect(has(analyzeLayout(plain), /visually contains/)).toBe(false);
+  });
+});
+
+describe('zoneStrays', () => {
+  it('names the nodes that stand in a zone without belonging to it', () => {
+    const page = createDocument('Z')
+      .page({ viewBox: '0 0 1200 800' })
+      .node({ id: 'a', type: 'router', x: 200, y: 300, label: 'A' })
+      .node({ id: 'in', type: 'router', x: 400, y: 300, label: 'In' })
+      .node({ id: 'b', type: 'router', x: 600, y: 300, label: 'B' })
+      .node({ id: 'far', type: 'router', x: 1000, y: 300, label: 'Far' })
+      .zone({ id: 'z', nodes: ['a', 'b'] })
+      .build().pages[0]!;
+    const zone = page.zones[0]!;
+    expect(zoneStrays(page, zone).map((n) => n.id)).toEqual(['in']);
+    zone.nodes.push('in');
+    expect(zoneStrays(page, zone)).toEqual([]);
   });
 });

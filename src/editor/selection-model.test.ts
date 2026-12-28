@@ -2,7 +2,8 @@
  * The selection model: nodes and anchors select together (they drag, nudge
  * and delete as one block); links and a zone are each their own family.
  * Exactly one family is selected at a time, whatever was used to select it,
- * so Delete and the inspector always agree with what the overlay shows.
+ * so Delete and the inspector always agree with what the overlay shows. Only
+ * the select-by commands put links in a node block (see select-links.test.ts).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Page } from '../pages/model.js';
@@ -230,7 +231,11 @@ describe('every way of selecting leaves one family selected', () => {
         select(h);
         expect(families(h.editor)).toBe(1);
         act(h);
-        expect(families(h.editor)).toBeLessThanOrEqual(1);
+        // Select all means everything: links join the block of nodes.
+        expect(families(h.editor)).toBeLessThanOrEqual(
+          name === 'select all' ? 2 : 1,
+        );
+        expect(h.editor.getSelectedZone() && name === 'select all').toBeFalsy();
         // The inspector's single-anchor target mirrors a lone anchor.
         const s = selected(h.editor);
         expect(h.editor.getSelectedAnchor()?.id ?? null).toBe(
@@ -409,7 +414,10 @@ describe('selecting never reaches a hidden layer (CODE-06)', () => {
     const h = layered(true);
     h.editor.selectAll();
     expect(selected(h.editor).nodes).toEqual(['a', 'b', 'c', 'hid1', 'hid2']);
-    h.drag({ x: 380, y: 450 }, { x: 540, y: 600 });
+    // The zone reaches down to its shown member now, and a plain drag from
+    // inside it would move it: Shift draws the marquee there.
+    h.editor.clearSelection();
+    h.drag({ x: 380, y: 450 }, { x: 540, y: 600 }, { shiftKey: true });
     expect(selected(h.editor).nodes).toEqual(['c', 'hid1', 'hid2']);
   });
 });

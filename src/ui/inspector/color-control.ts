@@ -1,7 +1,8 @@
 /**
  * The colour control of the properties panel: one button that shows the
  * colour (a swatch and its value, "Auto" while unset) and opens a small
- * popover with the nine swatches, a hex field and "Auto".
+ * popover with the swatches of a palette, a fine
+ * adjustment, a hex field and "Auto".
  *
  * The popover keeps the data contract the panel's wiring already reads, so
  * the code that writes the document does not change: the hex field carries
@@ -23,20 +24,42 @@
 import { placeMenu } from '../menu.js';
 import { icon } from '../icons.js';
 import { registerOverlay } from '../overlay.js';
+import {
+  hexToHsl,
+  hslToHex,
+  MAX_RECENT,
+  normalHex,
+  PALETTES,
+  paletteById,
+  withRecent,
+  type Palette,
+} from '../palettes.js';
 import { esc } from './html.js';
+import { readStored, writeStored } from './storage.js';
 
-/** The nine colours of the palette, in the order they are shown. */
-export const SWATCHES = [
-  '#01a982',
-  '#05cc93',
-  '#65aef9',
-  '#7764fc',
-  '#deb146',
-  '#fc6161',
-  '#00a4b3',
-  '#d25f4b',
-  '#b1b9be',
-] as const;
+const PALETTE_KEY = 'topology-dojo:palette';
+const RECENT_KEY = 'topology-dojo:recent-colours';
+
+/** The palette last chosen in this browser (a view choice, not the
+ * document's). */
+export function currentPalette(): Palette {
+  return paletteById(readStored(PALETTE_KEY));
+}
+
+function recentColours(): string[] {
+  try {
+    const raw: unknown = JSON.parse(readStored(RECENT_KEY) ?? '[]');
+    return Array.isArray(raw)
+      ? raw
+          .filter((c): c is string => typeof c === 'string')
+          .map(normalHex)
+          .filter((c): c is string => c !== null)
+          .slice(0, MAX_RECENT)
+      : [];
+  } catch {
+    return [];
+  }
+}
 
 /** A usable colour value as typed in the hex field. */
 export function isHexColour(value: string): boolean {
@@ -57,6 +80,71 @@ export interface ColourBinding {
   label: string;
 }
 
+function swatchHtml(hex: string, name: string, current: string): string {
+  const on = hex === current.toLowerCase();
+  const title = name === hex ? hex : `${name} (${hex})`;
+  return `<button type="button" class="sw${on ? ' on' : ''}" data-color="${hex}" style="background:${hex}" title="${esc(title)}" aria-label="Color ${esc(name)}" aria-pressed="${on}"></button>`;
+}
+
+function paletteSwatches(palette: Palette, current: string): string {
+  return palette.colours
+    .map((c) => swatchHtml(c.hex, c.name, current))
+    .join('');
+}
+
+function recentHtml(current: string): string {
+  const recent = recentColours();
+  return recent.length
+    ? `<span class="colour-cap">Recent</span><div class="swatches">${recent
+        .map((c) => swatchHtml(c, c, current))
+        .join('')}</div>`
+    : '';
+}
+
+/** The three sliders and what each runs over. */
+const SLIDERS = [
+  ['h', 'Hue', 360],
+  ['s', 'Saturation', 100],
+  ['l', 'Lightness', 100],
+] as const;
+
+/**
+ * What a colour popover holds: the palette and its swatches, the colours used
+ * lately, the fine adjustment, and the hex field with "Auto". `hexAttrs` binds
+ * the hex field, `groupAttrs` the swatches.
+ */
+function colourPanelHtml(
+  name: string,
+  current: string,
+  hexAttrs: string,
+  groupAttrs: string,
+): string {
+  const palette = currentPalette();
+  const c = esc(current);
+  return (
+    `<select class="field" data-colour-palette aria-label="Color palette">${PALETTES.map(
+      (p) =>
+        `<option value="${p.id}"${p === palette ? ' selected' : ''}>${esc(p.label)}</option>`,
+    ).join('')}</select>` +
+    `<div class="colour-group" ${groupAttrs}>` +
+    `<div class="swatches" data-colour-swatches>${paletteSwatches(palette, current)}</div>` +
+    `<span class="colour-note" data-colour-note${palette.note ? '' : ' hidden'}>${esc(palette.note ?? '')}</span>` +
+    `<div class="colour-recent" data-colour-recent>${recentHtml(current)}</div></div>` +
+    `<div class="colour-fine">` +
+    SLIDERS.map(
+      ([id, label, max]) =>
+        `<label><span>${label}</span><input type="range" class="range" data-colour-slider="${id}" min="0" max="${max}" value="0"/></label>`,
+    ).join('') +
+    `</div>` +
+    `<div class="colour-pop-row">` +
+    `<input type="color" class="colour-native" data-colour-native title="Pick any color" aria-label="${name}: pick any color"/>` +
+    `<span class="hexwrap"><i class="hexdot" style="background:${c || 'transparent'}"></i>` +
+    `<input class="hex field data" ${hexAttrs} value="${c}" placeholder="auto" aria-label="${name} hex value" spellcheck="false"/></span>` +
+    `<button type="button" class="btn btn-sm" data-colour-auto>Auto</button>` +
+    `</div>`
+  );
+}
+
 /** The markup of one colour row: label, then the button and its popover. */
 export function colourRowHtml(
   binding: ColourBinding,
@@ -66,11 +154,8 @@ export function colourRowHtml(
   const c = current ?? '';
   const kind = binding.attr === 'data-key' ? 'data-kind' : 'data-akind';
   const group = binding.attr === 'data-key' ? 'data-swatch' : 'data-aswatch';
-  const swatches = SWATCHES.map(
-    (s) =>
-      `<button type="button" class="sw${s === c ? ' on' : ''}" data-color="${s}" style="background:${s}" title="${s}" aria-label="Color ${s}" aria-pressed="${s === c}"></button>`,
-  ).join('');
   const name = esc(binding.label);
+  const key = esc(binding.key);
   return (
     `<div class="insp-row insp-colour"><span>${rowLabel}</span>` +
     `<span class="colour-ctl">` +
@@ -78,12 +163,13 @@ export function colourRowHtml(
     `<i class="colour-dot" style="background:${esc(c) || 'transparent'}"></i>` +
     `<span class="colour-val">${esc(colourValueText(c))}</span>${icon('chevron-down', { size: 12 })}</button>` +
     `<div class="colour-pop" role="dialog" aria-label="${name}" hidden>` +
-    `<div class="swatches" ${group}="${esc(binding.key)}">${swatches}</div>` +
-    `<div class="colour-pop-row">` +
-    `<span class="hexwrap"><i class="hexdot" style="background:${esc(c) || 'transparent'}"></i>` +
-    `<input class="hex field data" ${binding.attr}="${esc(binding.key)}" ${kind}="color" value="${esc(c)}" placeholder="auto" aria-label="${name} hex value" spellcheck="false"/></span>` +
-    `<button type="button" class="btn btn-sm" data-colour-auto>Auto</button>` +
-    `</div></div></span></div>`
+    colourPanelHtml(
+      name,
+      c,
+      `${binding.attr}="${key}" ${kind}="color"`,
+      `${group}="${key}"`,
+    ) +
+    `</div></span></div>`
   );
 }
 
@@ -93,13 +179,31 @@ let open: {
   button: HTMLElement;
   release: () => void;
   stop: AbortController;
+  /** The colour it showed when it opened. */
+  was: string;
 } | null = null;
 
-/** Close the open popover (if any). The panel calls this before it redraws. */
-export function closeColourPopover(): void {
-  if (!open) return;
-  const { pop, button, release, stop } = open;
+const hexOf = (pop: HTMLElement): string =>
+  pop.querySelector<HTMLInputElement>('input.hex')!.value.trim();
+
+/**
+ * Close the open popover, if any. The panel calls this for its own (`within`)
+ * before it redraws: one that belongs to another part of the page stays, or
+ * it would close at the first step of a slider, whose change redraws the
+ * panel.
+ */
+export function closeColourPopover(within?: Node): void {
+  if (!open || (within && !within.contains(open.pop))) return;
+  const { pop, button, release, stop, was } = open;
   open = null;
+  // A colour made here, not taken from a palette, is offered again.
+  const made = normalHex(hexOf(pop));
+  if (
+    made &&
+    made !== normalHex(was) &&
+    !PALETTES.some((p) => p.colours.some((c) => c.hex === made))
+  )
+    writeStored(RECENT_KEY, JSON.stringify(withRecent(recentColours(), made)));
   stop.abort();
   pop.hidden = true;
   button.setAttribute('aria-expanded', 'false');
@@ -121,6 +225,12 @@ function place(pop: HTMLElement, button: HTMLElement): void {
 function show(pop: HTMLElement, button: HTMLElement): void {
   closeColourPopover();
   pop.hidden = false;
+  // The palette and the recent colours may have changed since it was drawn.
+  pop
+    .querySelector('[data-colour-recent]')!
+    .replaceChildren(fragment(recentHtml(hexOf(pop))));
+  choosePalette(pop, currentPalette());
+  syncFine(pop, hexOf(pop));
   place(pop, button);
   button.setAttribute('aria-expanded', 'true');
   const stop = new AbortController();
@@ -160,7 +270,118 @@ function show(pop: HTMLElement, button: HTMLElement): void {
     },
     { signal: stop.signal },
   );
-  open = { pop, button, release, stop };
+  open = { pop, button, release, stop, was: hexOf(pop) };
+}
+
+function fragment(html: string): DocumentFragment {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  return t.content;
+}
+
+/** Show a palette's swatches in a popover. */
+function choosePalette(pop: HTMLElement, palette: Palette): void {
+  pop.querySelector<HTMLSelectElement>('[data-colour-palette]')!.value =
+    palette.id;
+  pop
+    .querySelector('[data-colour-swatches]')!
+    .replaceChildren(fragment(paletteSwatches(palette, hexOf(pop))));
+  const note = pop.querySelector<HTMLElement>('[data-colour-note]')!;
+  note.textContent = palette.note ?? '';
+  note.hidden = !palette.note;
+}
+
+/** Put the sliders and the colour field where `value` is. */
+function syncFine(pop: HTMLElement, value: string): void {
+  const hsl = hexToHsl(value) ?? hexToHsl('#01a982')!;
+  for (const [id] of SLIDERS)
+    pop.querySelector<HTMLInputElement>(`[data-colour-slider="${id}"]`)!.value =
+      String(hsl[id]);
+  tintSliders(pop);
+  pop.querySelector<HTMLInputElement>('[data-colour-native]')!.value =
+    normalHex(value) ?? hslToHex(hsl);
+}
+
+function sliderValue(pop: HTMLElement, id: 'h' | 's' | 'l'): number {
+  return Number(
+    pop.querySelector<HTMLInputElement>(`[data-colour-slider="${id}"]`)!.value,
+  );
+}
+
+/** Each slider's track shows what it would give. */
+function tintSliders(pop: HTMLElement): void {
+  const h = sliderValue(pop, 'h');
+  const s = sliderValue(pop, 's');
+  const l = sliderValue(pop, 'l');
+  const track = (id: string, stops: string[]): void =>
+    pop
+      .querySelector<HTMLElement>(`[data-colour-slider="${id}"]`)!
+      .style.setProperty('--colour-track', `linear-gradient(90deg, ${stops})`);
+  track(
+    'h',
+    [0, 60, 120, 180, 240, 300, 360].map((x) => `hsl(${x} 85% 55%)`),
+  );
+  track('s', [`hsl(${h} 0% ${l}%)`, `hsl(${h} 100% ${l}%)`]);
+  track('l', ['#000', `hsl(${h} ${s}% 50%)`, '#fff']);
+}
+
+/**
+ * Wire a popover's own controls. All of them write through the hex field, by
+ * its input event, so whoever listens to that field hears every change.
+ */
+function wirePanel(pop: HTMLElement): HTMLInputElement {
+  const hex = pop.querySelector<HTMLInputElement>('input.hex')!;
+  const type = (value: string): void => {
+    hex.value = value;
+    hex.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  // Set while a slider moves: its own rounding must not move the others.
+  let sliding = false;
+  hex.addEventListener('input', () => {
+    const typed = hex.value.trim();
+    pop.querySelector<HTMLElement>('.hexdot')!.style.background = isHexColour(
+      typed,
+    )
+      ? typed
+      : 'transparent';
+    pop.querySelectorAll<HTMLElement>('[data-color]').forEach((sw) => {
+      const on = sw.dataset.color!.toLowerCase() === typed.toLowerCase();
+      sw.classList.toggle('on', on);
+      sw.setAttribute('aria-pressed', String(on));
+    });
+    if (!sliding && normalHex(typed)) syncFine(pop, typed);
+  });
+  pop.querySelectorAll<HTMLElement>('[data-colour-slider]').forEach((el) => {
+    // The popover's own business: the panel listens for changes to bound
+    // fields, and a slider is none.
+    el.addEventListener('input', (e) => {
+      e.stopPropagation();
+      sliding = true;
+      const value = hslToHex({
+        h: sliderValue(pop, 'h'),
+        s: sliderValue(pop, 's'),
+        l: sliderValue(pop, 'l'),
+      });
+      tintSliders(pop);
+      pop.querySelector<HTMLInputElement>('[data-colour-native]')!.value =
+        value;
+      type(value);
+      sliding = false;
+    });
+  });
+  const native = pop.querySelector<HTMLInputElement>('[data-colour-native]')!;
+  native.addEventListener('input', (e) => {
+    e.stopPropagation();
+    type(native.value);
+  });
+  const choice = pop.querySelector<HTMLSelectElement>('[data-colour-palette]')!;
+  choice.addEventListener('change', (e) => {
+    e.stopPropagation();
+    writeStored(PALETTE_KEY, choice.value);
+    choosePalette(pop, paletteById(choice.value));
+    if (open?.pop === pop) place(pop, open.button);
+  });
+  return hex;
 }
 
 /**
@@ -172,25 +393,19 @@ export function wireColourControls(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>('.colour-ctl').forEach((ctl) => {
     const button = ctl.querySelector<HTMLElement>('[data-colour-open]')!;
     const pop = ctl.querySelector<HTMLElement>('.colour-pop')!;
-    const hex = pop.querySelector<HTMLInputElement>('input.hex')!;
+    const hex = wirePanel(pop);
     button.addEventListener('click', () => {
       if (open?.pop === pop) closeColourPopover();
       else show(pop, button);
     });
-    const dots = ctl.querySelectorAll<HTMLElement>('.colour-dot, .hexdot');
+    const dot = ctl.querySelector<HTMLElement>('.colour-dot')!;
     const value = ctl.querySelector<HTMLElement>('.colour-val')!;
     const name = button.getAttribute('aria-label')!.replace(/: [^:]*$/, '');
     hex.addEventListener('input', () => {
       const typed = hex.value.trim();
-      const shown = isHexColour(typed) ? typed : 'transparent';
-      dots.forEach((d) => (d.style.background = shown));
+      dot.style.background = isHexColour(typed) ? typed : 'transparent';
       value.textContent = colourValueText(typed);
       button.setAttribute('aria-label', `${name}: ${colourValueText(typed)}`);
-      pop.querySelectorAll<HTMLElement>('[data-color]').forEach((sw) => {
-        const on = sw.dataset.color!.toLowerCase() === typed.toLowerCase();
-        sw.classList.toggle('on', on);
-        sw.setAttribute('aria-pressed', String(on));
-      });
     });
     pop
       .querySelector<HTMLButtonElement>('[data-colour-auto]')
@@ -200,5 +415,51 @@ export function wireColourControls(root: ParentNode): void {
         closeColourPopover();
         button.focus();
       });
+  });
+}
+
+/**
+ * The same popover on its own, for a button outside the properties panel (the
+ * selection bar's). `onPick` hears each change; `final` is false while a
+ * slider or the hex field is still being worked, and `colour` is undefined
+ * for "Auto". It is taken out of the page when it closes.
+ */
+export function openColourPanel(
+  mount: HTMLElement,
+  button: HTMLElement,
+  opts: {
+    name: string;
+    current: string | undefined;
+    onPick: (colour: string | undefined, final: boolean) => void;
+    onClose?: () => void;
+  },
+): void {
+  if (open?.button === button) return closeColourPopover();
+  const pop = document.createElement('div');
+  pop.className = 'colour-pop floating';
+  pop.hidden = true;
+  pop.setAttribute('role', 'dialog');
+  pop.setAttribute('aria-label', opts.name);
+  pop.innerHTML = colourPanelHtml(esc(opts.name), opts.current ?? '', '', '');
+  const hex = wirePanel(pop);
+  hex.addEventListener('input', () => {
+    const colour = normalHex(hex.value);
+    if (colour) opts.onPick(colour, false);
+  });
+  pop.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    const sw = t.closest<HTMLElement>('[data-color]');
+    if (sw) opts.onPick(sw.dataset.color!, true);
+    else if (t.closest('[data-colour-auto]')) opts.onPick(undefined, true);
+    else return;
+    hex.value = '';
+    closeColourPopover();
+  });
+  mount.appendChild(pop);
+  show(pop, button);
+  open!.stop.signal.addEventListener('abort', () => {
+    // After the popover has given up its overlay and focus.
+    setTimeout(() => pop.remove(), 0);
+    opts.onClose?.();
   });
 }

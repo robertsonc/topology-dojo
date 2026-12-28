@@ -9,10 +9,12 @@
  * lockstep.
  *
  * Rules (engine `_renderNodeLabel`):
- * - `label` without `labelWidth` is truncated to `TRUNCATE_CHARS` + "…" on one
- *   line — the pre-#271 behaviour, kept so existing documents render
- *   byte-identical. With `labelWidth` it word-wraps at `labelWidth / charW`
- *   characters into up to `maxLines` lines (ellipsis on the last kept line).
+ * - `label` without `labelWidth` stays on one line up to `wrapChars`
+ *   characters. A longer one wraps there into up to `maxLines` lines
+ *   (`wrapName`: hostnames have no spaces, so it also breaks after "-", "_",
+ *   "." , "/" and ":", and inside a word as a last resort). With `labelWidth`
+ *   it word-wraps at `labelWidth / charW` characters into up to `maxLines`
+ *   lines. Either way an ellipsis ends the last kept line when text is left.
  * - `sublabel` always wraps: at `labelWidth / charW` characters when a width
  *   is set, else at `WRAP_CHARS` (26, shared with wire labels), up to
  *   `maxLines` lines with an ellipsis after that.
@@ -33,14 +35,14 @@ export interface NodeLabelMetrics {
 
 /* mirror: public/vendor/topology-ds.js `NODE_LABEL` (keep in lockstep) */
 export const NODE_LABEL: Readonly<{
-  label: NodeLabelMetrics & { truncateChars: number };
+  label: NodeLabelMetrics & { wrapChars: number };
   sublabel: NodeLabelMetrics;
   /** Baseline gap from the last label line to the first sublabel line. */
   subGap: number;
   /** How far the text box reaches above the label's first baseline. */
   ascent: number;
 }> = {
-  label: { fontSize: 10, charW: 6, lineH: 12, maxLines: 2, truncateChars: 24 },
+  label: { fontSize: 10, charW: 6, lineH: 12, maxLines: 2, wrapChars: 24 },
   sublabel: { fontSize: 7.5, charW: 4.5, lineH: 9, maxLines: 2 },
   subGap: 13,
   ascent: 10,
@@ -49,19 +51,44 @@ export const NODE_LABEL: Readonly<{
 export interface NodeLabelLines {
   label: string[];
   sublabel: string[];
-  /** True when the label was wrapped (not truncated) and lost lines. */
+  /** True when the label is longer than the lines it may take. */
   labelCut: boolean;
   /** True when the sublabel lost lines to the line cap. */
   sublabelCut: boolean;
 }
 
-/** Wrap at `maxChars`, keep `maxLines`, ellipsis on the last kept line. */
-function wrapCapped(
-  text: string,
+/**
+ * Wrap a name at `maxChars`: between words, else after a separator inside one
+ * ("CORE-01-" / "HOSTNAME"), else wherever the line is full. No line is ever
+ * longer than `maxChars`.
+ */
+export function wrapName(text: string, maxChars: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    let gap = line ? ' ' : '';
+    for (let part of word.match(/[^-_./:]*[-_./:]+|[^-_./:]+/g) ?? []) {
+      if (line.length + gap.length + part.length > maxChars) {
+        if (line) lines.push(line);
+        line = '';
+        gap = '';
+        for (; part.length > maxChars; part = part.slice(maxChars))
+          lines.push(part.slice(0, maxChars));
+      }
+      line += gap + part;
+      gap = '';
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/** Keep `maxLines` lines, with an ellipsis on the last one if more follow. */
+function capLines(
+  lines: string[],
   maxChars: number,
   maxLines: number,
 ): { lines: string[]; cut: boolean } {
-  const lines = wrapAtChars(text, maxChars);
   if (lines.length <= maxLines) return { lines, cut: false };
   const kept = lines.slice(0, maxLines);
   kept[maxLines - 1] =
@@ -83,16 +110,15 @@ export function nodeLabelLines(n: {
   let labelLines: string[] = [];
   let labelCut = false;
   if (label) {
-    if (w === undefined) {
-      labelLines = [
-        label.length > L.truncateChars
-          ? label.slice(0, L.truncateChars) + '…'
-          : label,
-      ];
-    } else {
-      const r = wrapCapped(
-        label,
-        Math.max(1, Math.floor(w / L.charW)),
+    if (w === undefined && label.length <= L.wrapChars) labelLines = [label];
+    else {
+      const maxChars =
+        w === undefined ? L.wrapChars : Math.max(1, Math.floor(w / L.charW));
+      const r = capLines(
+        w === undefined
+          ? wrapName(label, maxChars)
+          : wrapAtChars(label, maxChars),
+        maxChars,
         L.maxLines,
       );
       labelLines = r.lines;
@@ -104,7 +130,7 @@ export function nodeLabelLines(n: {
   if (sublabel) {
     const maxChars =
       w === undefined ? WRAP_CHARS : Math.max(1, Math.floor(w / S.charW));
-    const r = wrapCapped(sublabel, maxChars, S.maxLines);
+    const r = capLines(wrapAtChars(sublabel, maxChars), maxChars, S.maxLines);
     subLines = r.lines;
     sublabelCut = r.cut;
   }
