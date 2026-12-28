@@ -305,6 +305,17 @@ function withSecurityHeaders(resp: Response): Response {
   headers.set('x-content-type-options', 'nosniff');
   headers.set('referrer-policy', 'strict-origin-when-cross-origin');
   headers.set('x-frame-options', 'DENY');
+  // Cloudflare adds its Web Analytics script to pages on the way out, and the
+  // CSP above then blocks it with an error in every visitor's console. Pages
+  // go out as they are. To use Web Analytics, drop this and allow the script.
+  if (headers.get('content-type')?.startsWith('text/html')) {
+    const cache = headers.get('cache-control');
+    if (!cache?.includes('no-transform'))
+      headers.set(
+        'cache-control',
+        cache ? `${cache}, no-transform` : 'no-transform',
+      );
+  }
   return new Response(resp.body, {
     status: resp.status,
     statusText: resp.statusText,
