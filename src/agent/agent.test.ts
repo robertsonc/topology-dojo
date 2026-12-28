@@ -16,7 +16,12 @@ import {
   type TurnEvent,
   type TurnRecord,
 } from './model.js';
-import { SYSTEM_PROMPT, rememberedTurns, turnMessages } from './prompt.js';
+import {
+  SYSTEM_PROMPT,
+  cleanReply,
+  rememberedTurns,
+  turnMessages,
+} from './prompt.js';
 import {
   runTurn,
   type ModelReply,
@@ -178,7 +183,7 @@ describe('the tools a turn may use', () => {
       expect(outcome.activity.detail, words).toContain(words);
     }
     const cut = await call(WRITE_TOOL, '{"operations":[{"type":"elem');
-    expect(cut.activity.detail).toContain('fewer operations');
+    expect(cut.activity.detail).toContain('not complete JSON');
     expect(turn.operations).toHaveLength(0);
   });
 
@@ -234,6 +239,29 @@ describe('the tools a turn may use', () => {
     expect((await call('get_workspace_document', {})).ok).toBe(false);
   });
 
+  it('commits what is different in the end, not every step to it', () => {
+    const turn = new TurnWorkspace('w1', 1, diagram());
+    turn.stage([addNode('c')] as never);
+    turn.stage([
+      {
+        type: 'element.patch',
+        pageId: 'p1',
+        kind: 'nodes',
+        elementId: 'c',
+        patch: { set: { label: 'C' } },
+      },
+    ]);
+    // Not tied to the device before it, which someone may delete meanwhile.
+    expect(turn.operations).toEqual([
+      {
+        type: 'element.add',
+        pageId: 'p1',
+        kind: 'nodes',
+        element: { id: 'c', type: 'switch', x: 300, y: 400, label: 'C' },
+      },
+    ]);
+  });
+
   it('knows when edits cancelled each other out', () => {
     const turn = new TurnWorkspace('w1', 1, diagram());
     turn.stage([addNode('c')] as never);
@@ -262,7 +290,7 @@ describe('the prompt', () => {
       .map((line) =>
         JSON.parse(line.replaceAll('"pageId":P', '"pageId":"p1"')),
       );
-    expect(examples.length).toBeGreaterThan(7);
+    expect(examples).toHaveLength(4);
     const document = diagram();
     for (const id of ['leaf-1', 'host-1', 'fw-1', 'app-1'])
       document.pages[0]!.nodes.push({ id, type: 'switch', x: 1, y: 1 });
@@ -334,10 +362,33 @@ describe('the prompt', () => {
     );
     const messages = rememberedTurns(turns);
     expect(messages).toHaveLength(12);
-    expect(messages[0]!.content).toMatch(/^request 4 /);
-    expect(messages.at(-1)!.content).toContain('Applied as revision 12');
+    expect(messages[0]!.content).toContain('request 4 ');
+    expect(messages.at(-2)!.content).toContain('applied as revision 12');
     expect(JSON.stringify(messages).length).toBeLessThan(8_000);
   });
+});
+
+it('keeps notes about the outcome out of the answers', () => {
+  // Seen on staging: the model copied a line it had been shown.
+  const copied =
+    'Added FW 1 between Spine 1 and Leaf 1. [Applied as revision 2: 3 changes]';
+  expect(cleanReply(copied)).toBe('Added FW 1 between Spine 1 and Leaf 1.');
+  expect(cleanReply('Set the label to [Core].')).toBe(
+    'Set the label to [Core].',
+  );
+  const [, answer] = rememberedTurns([
+    {
+      id: 't',
+      at: '2026-01-01T00:00:00.000Z',
+      request: 'Add a firewall',
+      status: 'done',
+      reply: copied,
+      activity: [],
+      usage: emptyUsage(),
+      change: { revision: 2, operations: 3, pages: [], checkpointId: 'c' },
+    },
+  ]);
+  expect(answer!.content).not.toMatch(/revision/i);
 });
 
 describe('the event stream', () => {
@@ -466,7 +517,11 @@ describe('the step loop', () => {
     const heavy = await run((request) =>
       request.toolChoice === 'none'
         ? say('s')
-        : use('read', { input: 30_000, output: 1_024, cached: 0 }),
+        : use('read', {
+            input: 10_000,
+            output: request.maxOutputTokens,
+            cached: 0,
+          }),
     );
     expect(heavy.result.limit).toBe('tokens');
     const allowed = heavy.requests.reduce(
@@ -485,6 +540,48 @@ describe('the step loop', () => {
     });
     expect(long.result).toMatchObject({ limit: 'tokens', reply: '' });
     expect(long.requests).toHaveLength(1);
+  });
+
+  it('never uses a call that was cut off, and says to send less', async () => {
+    const callTool = vi.fn(async () => ({
+      ok: true,
+      content: '{}',
+      activity: { label: 'read', ok: true },
+    }));
+    const half = use('add_elements');
+    half.toolCalls[0]!.function.arguments = '{"nodes":[{"id":"a"';
+    const { result, requests } = await run(
+      (_, step) => (step === 1 ? { ...half, cutOff: true } : say('ok')),
+      { callTool },
+    );
+    expect(callTool).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ reply: 'ok' });
+    const [, call, answer] = requests[1]!.messages;
+    // Broken JSON in the history would fail the next request.
+    expect(call).toMatchObject({
+      tool_calls: [{ function: { name: 'add_elements', arguments: '{}' } }],
+    });
+    expect(answer!.content).toContain('cut off');
+
+    // The calls before it in the same answer are whole.
+    const two = { ...use(), cutOff: true };
+    two.toolCalls = [...two.toolCalls, ...half.toolCalls];
+    await run((_, step) => (step === 1 ? two : say('ok')), { callTool });
+    expect(callTool).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take a call written as text for the answer', async () => {
+    const stray = '<tool_call>add_elements<arg_key>nodes</arg_key><arg_value>[';
+    const { result, requests } = await run((_, step) =>
+      step === 1 ? { ...say(stray), cutOff: true } : say('Added.'),
+    );
+    expect(result).toMatchObject({ reply: 'Added.' });
+    expect(requests[1]!.messages.at(-1)!.content).toContain('smaller parts');
+    expect((await run(() => say(stray))).result).toMatchObject({
+      limit: 'rejected',
+      reply: '',
+      refusal: expect.stringContaining('could not be read') as string,
+    });
   });
 
   it('gives up after three refused steps in a row', async () => {
@@ -570,6 +667,19 @@ describe('the model call', () => {
       usage: { input: 10, output: 5, cached: 4 },
     });
     expect(() => modelReply({ response: 'hello' })).toThrow('shape');
+  });
+
+  it('takes arguments that arrive as an object', () => {
+    const { toolCalls } = modelReply({
+      choices: [
+        {
+          message: {
+            tool_calls: [{ function: { name: 'f', arguments: { a: 1 } } }],
+          },
+        },
+      ],
+    });
+    expect(toolCalls[0]!.function.arguments).toBe('{"a":1}');
   });
 
   it('tells a used-up budget from a busy model', () => {

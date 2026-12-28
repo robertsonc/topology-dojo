@@ -1899,7 +1899,8 @@ const workspacePanelHandle = mountWorkspacePanel({
   recordSteps: (steps) => {
     if (steps) for (const step of steps) editor.pushDocumentStep(step);
     else editor.resetHistory();
-    refreshChrome();
+    // The status bar was drawn when the document loaded, before the step.
+    renderStatus();
   },
   getCurrentPageId: () => editor.page.id,
   takePendingOperations: () => editor.takePendingOperations(),

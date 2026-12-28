@@ -9,9 +9,9 @@ This is Phase 1 of the product spec: one model, signed-in users, staging
 first. It adds a Durable Object migration (`v6`) and a Workers AI binding, and
 ships switched off in production.
 
-**Status:** built and tested against a scripted model. The real model has not
-been called yet: tool-calling quality, latency, and token use are open until
-the staging acceptance below.
+**Status:** built, and on staging since 2026-12-28. The automated tests use a
+scripted model. The first requests to the real one are under
+[Staging results](#staging-results); latency and token use are still open.
 
 ## How a turn runs
 
@@ -48,11 +48,17 @@ the tab does not end it, and the drawer reads the result from the history.
 1. **Own loop, no agent framework.** `src/agent/turn-loop.ts` is about the size
    of the glue an SDK would need, and its limits are checked before each model
    call.
-2. **Ten tools, ids left out.** The model sees short descriptions written for
-   it and never a workspace id, an operation id or a base revision: the bridge
-   (`src/agent/chat-tools.ts`) fills them in, and refuses an argument that
-   names another diagram. Sharing, deleting, live-device and legacy draft tools
-   are not in the list. The MCP server's own list is unchanged.
+2. **Thirteen tools, ids left out.** The model sees short descriptions written
+   for it and never a workspace id, an operation id or a base revision: the
+   bridge (`src/agent/chat-tools.ts`) fills them in, and refuses an argument
+   that names another diagram. Sharing, deleting, live-device and legacy draft
+   tools are not in the list. The MCP server's own list is unchanged.
+   Three of them exist only here (`src/agent/edit-tools.ts`): add, change and
+   remove elements, as plain lists with a schema. The MCP operation list needs
+   a nested object with page, kind, id and position for every element, which
+   the model got wrong on staging. The app now supplies the open page, link ids
+   and positions (`src/agent/placement.ts`), replaces the old link when a
+   device goes between two others, and accepts elements that are sent twice.
 3. **Writes are staged on a working copy.** Reads in the same turn see them.
    Nothing reaches the coordinator until the turn ends. Changes that would
    leave errors in the diagram, such as a link to a missing node, are not
@@ -61,7 +67,8 @@ the tab does not end it, and the drawer reads the result from the history.
 4. **What a limit does.** At the step or token limit the model gets one last
    call without tools to sum up, and what was staged is applied. After three
    refused steps in a row, a model failure, 90 seconds, or Stop, nothing is
-   applied.
+   applied. A call that was cut off at the output limit is not used, even if
+   what arrived can be read, and the model is told to send less.
 5. **Conflicts.** The coordinator already rebases a batch over edits that touch
    different fields. The spec's wording ("a concurrent user edit yields a
    proposal") would turn away work that fits, so only an overlapping edit
@@ -111,7 +118,7 @@ the tab does not end it, and the drawer reads the result from the history.
 | Limit            | Value                      |
 | ---------------- | -------------------------- |
 | Steps per turn   | 8                          |
-| Output tokens    | 1,024 a step, 4,096 a turn |
+| Output tokens    | 2,048 a step, 4,096 a turn |
 | Input tokens     | 80,000 a turn, summed      |
 | Wall clock       | 90 s                       |
 | Messages         | 6 a minute, 50 a day       |
@@ -121,7 +128,7 @@ the tab does not end it, and the drawer reads the result from the history.
 At the [listed price](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/)
 of $0.0605 per million input tokens and $0.40 per million output tokens, the
 worst turn costs about $0.0065 and the worst day about $0.33 per user. The
-gateway's spending limit is a second, independent stop. The Worker's own quotas
+gateway's budget policy is a second, independent stop. The Worker's own quotas
 hold without it.
 
 Each turn logs one `assistant_turn` line with its steps, input, cached and
@@ -156,14 +163,32 @@ These need the real model and the gateway, so no automated test covers them.
    a small change. Expect only the change.
 6. Compare the `assistant_turn` lines with the cost table. A usual turn should
    stay well inside the limits; record the figures here.
-7. Set the staging gateway's spending limit very low and send messages until it
-   is reached. Expect a plain “used up” message and no change. Cloudflare's
+7. Set the cap in the staging gateway's policy very low and send messages until
+   it is reached. Expect a plain “used up” message and no change. Cloudflare's
    documentation does not say how the error looks through the binding, or
-   whether calls with logging off count toward the limit.
+   whether calls with logging off count toward the cap.
 8. Stop a turn, close the tab during another that takes over a minute, and edit
    the same node during a third. The second must still finish: whether the
    platform keeps the chat object alive that long without a connection was only
    tested locally, with a short turn.
+
+### Staging results
+
+2026-12-28, `5e20d97`, by hand. The gateway and its policy let the calls
+through.
+
+| Request                                | Result                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 1, on an empty diagram                 | Passed: 6 nodes, 8 links, one revision. It added a zone nobody asked for and said 12 links.             |
+| 1, on a diagram with content           | Failed 3 of 3: refused for ids that were there, missing positions, a wrong page id, a made-up operation |
+| 2, firewall between a core and an edge | Applied with 3 changes, so a direct link, if there was one, stayed                                      |
+| 2, firewall between a spine and a leaf | Failed: the old link stayed, and the firewall was not in the zone around it                             |
+| Ctrl+Z after it                        | Passed. The history count in the status bar followed late.                                              |
+| 4                                      | Passed                                                                                                  |
+
+The edit tools in decision 2, the outcome of earlier turns moved out of the
+model's own answers (it had started to write “[Applied as revision …]” itself),
+and the history count are changed since. The list has to be run again.
 
 ## Not in this phase
 

@@ -29,7 +29,7 @@ import {
   type TurnRecord,
   type TurnSelection,
 } from '../src/agent/model.js';
-import { turnMessages } from '../src/agent/prompt.js';
+import { cleanReply, turnMessages } from '../src/agent/prompt.js';
 import {
   runTurn,
   type ModelReply,
@@ -431,6 +431,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     let trail = loadTrail(this.ctx.storage);
     const toolbox = new ChatToolbox({
       turn: work,
+      openPageId: input.pageId,
       reads: service,
       renderDocument,
       catalog: workerCatalogLoader(this.env.ASSETS),
@@ -468,7 +469,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       problems: () => work.problems(),
       usage: record.usage,
     });
-    record.reply = result.reply;
+    record.reply = cleanReply(result.reply);
     const [broken] = work.problems();
     if (broken && result.limit !== 'rejected') {
       // What it says it did is not what happens.

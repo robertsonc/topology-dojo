@@ -20,13 +20,14 @@ import { TopologyStore } from '../mcp/store.js';
 import type { ElementPageResult } from '../workspace/model.js';
 import { elementPage, pageSummary } from '../workspace/views.js';
 import type { WorkspaceOperationInput } from '../workspace/upsert.js';
+import { EDIT_TOOLS, editTools } from './edit-tools.js';
 import type { TurnActivity } from './model.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
 /** Most characters of one tool result the model is given (~6k tokens). */
 export const MAX_RESULT_CHARS = 20_000;
 
-/** The tool that stages changes. */
+/** The tool that stages an operation list; `EDIT_TOOLS` stage the rest. */
 export const WRITE_TOOL = 'apply_workspace_changes';
 
 /**
@@ -41,8 +42,9 @@ export const CHAT_TOOLS: Readonly<Record<string, string>> = {
   get_workspace_document:
     'Compact overview (summary: true), or everything on one page (pageIndex). Prefer get_workspace_elements.',
   get_workspace_changes: 'What was changed after a revision, newest last.',
+  ...EDIT_TOOLS,
   [WRITE_TOOL]:
-    'Change the diagram. Pass an operations list; related changes belong in one call, at most 12 operations per call. The changes are staged and applied together when you finish your answer. Refused calls change nothing.',
+    'Only for what the three tools above cannot do: pages, the title, flow paths, anchors, policy markers. Pass an operations list.',
   describe_workspace_operations:
     'The full reference for operation types. Only needed for one the instructions do not cover.',
   describe_capabilities:
@@ -53,6 +55,11 @@ export const CHAT_TOOLS: Readonly<Record<string, string>> = {
     'Check how one page looks when drawn, staged changes included: overlaps, clipped text, links through nodes.',
   list_checkpoints: 'Saved versions of this diagram.',
 };
+
+const WRITE_TOOLS: ReadonlySet<string> = new Set([
+  ...Object.keys(EDIT_TOOLS),
+  WRITE_TOOL,
+]);
 
 /** Arguments the turn fills in itself; the model never sees them. */
 const PINNED = ['workspaceId', 'topologyId', 'baseRevision', 'operationId'];
@@ -76,6 +83,8 @@ export type TurnReads = Pick<
 
 export interface ChatToolboxOptions {
   turn: TurnWorkspace;
+  /** The page on screen when the message was sent. */
+  openPageId?: string;
   reads: TurnReads;
   renderDocument: ToolDeps['renderDocument'];
   catalog?: ToolDeps['catalog'];
@@ -192,19 +201,27 @@ export class ChatToolbox {
   readonly modelTools: ModelTool[];
   private readonly tools: Map<string, ToolDef>;
   private readonly store = new TopologyStore();
+  private readonly openPageId: string;
   private lastStaged: StagedWrite | undefined;
 
   constructor(private readonly options: ChatToolboxOptions) {
+    const { turn, reads } = options;
+    const onStaged = (staged: StagedWrite): void => {
+      this.lastStaged = staged;
+    };
+    this.openPageId = (
+      turn.base.pages.find((page) => page.id === options.openPageId) ??
+      turn.base.pages[0]!
+    ).id;
     const all = new Map(
-      createTools(this.store, {
-        renderDocument: options.renderDocument,
-        ...(options.catalog ? { catalog: options.catalog } : {}),
-        workspace: turnWorkspaceDeps(
-          options.turn,
-          options.reads,
-          (staged) => (this.lastStaged = staged),
-        ),
-      }).map((tool) => [tool.name, tool]),
+      [
+        ...createTools(this.store, {
+          renderDocument: options.renderDocument,
+          ...(options.catalog ? { catalog: options.catalog } : {}),
+          workspace: turnWorkspaceDeps(turn, reads, onStaged),
+        }),
+        ...editTools({ turn, openPageId: this.openPageId, onStaged }),
+      ].map((tool) => [tool.name, tool]),
     );
     this.tools = new Map(
       Object.keys(CHAT_TOOLS).map((name) => {
@@ -249,7 +266,7 @@ export class ChatToolbox {
       parsed = raw.trim() ? JSON.parse(raw) : {};
     } catch {
       throw new Error(
-        'the arguments were not complete JSON (long calls are cut off); send fewer operations per call',
+        'the arguments were not complete JSON; send the call again with less in it',
       );
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
@@ -274,7 +291,34 @@ export class ChatToolbox {
       args.pageIndex === undefined
     )
       throw new Error('pass summary: true, or pageIndex for one page');
+    this.fillIn(tool, args);
     return parseToolArgs(tool, args);
+  }
+
+  /** Repair what models get wrong in form only: a list sent as its JSON text,
+   * and a page left out, which means the open one. */
+  private fillIn(tool: ToolDef, args: Record<string, unknown>): void {
+    for (const [key, schema] of Object.entries(tool.inputShape)) {
+      const value = args[key];
+      if (typeof value !== 'string' || !/^\s*[[{]/.test(value)) continue;
+      if (z.safeParse(schema, value).success) continue;
+      try {
+        args[key] = JSON.parse(value);
+      } catch {
+        // Left as it is: the argument check says what was expected.
+      }
+    }
+    if (tool.name === 'get_workspace_elements') args.pageId ??= this.openPageId;
+    if (tool.name === WRITE_TOOL && Array.isArray(args.operations))
+      args.operations = args.operations.map((op: unknown) =>
+        op &&
+        typeof op === 'object' &&
+        /^(element\.|page\.patch$)/.test(
+          String((op as { type?: unknown }).type),
+        )
+          ? { pageId: this.openPageId, ...op }
+          : op,
+      );
   }
 
   private async run(
@@ -282,10 +326,10 @@ export class ChatToolbox {
     args: Record<string, unknown>,
   ): Promise<ToolOutcome> {
     const { turn, consumeWrite } = this.options;
-    if (tool.name === WRITE_TOOL) {
+    if (WRITE_TOOLS.has(tool.name)) {
       await consumeWrite();
       this.lastStaged = undefined;
-      await tool.handler(args);
+      const said = await tool.handler(args);
       const staged = this.lastStaged as StagedWrite | undefined;
       if (!staged) throw new Error('nothing was staged');
       return {
@@ -294,6 +338,7 @@ export class ChatToolbox {
           staged: staged.added,
           stagedInTotal: staged.total,
           projectedRevision: turn.revision,
+          ...(tool.name === WRITE_TOOL ? {} : (said as object)),
           ...(staged.problems.length ? { fixThese: staged.problems } : {}),
         }),
         activity: {
@@ -372,7 +417,7 @@ export class ChatToolbox {
 }
 
 function failedLabel(name: string): string {
-  if (name === WRITE_TOOL) return 'A change was refused';
+  if (WRITE_TOOLS.has(name)) return 'A change was refused';
   return name ? 'A read failed' : 'Tried something it cannot do';
 }
 

@@ -1,0 +1,554 @@
+/**
+ * The three write tools a model gets for everyday changes: add, change and
+ * remove elements of one page.
+ *
+ * The operation list the MCP tools take is one nested object per element with
+ * the page, kind, id and coordinates each time. A small model gets lost in it:
+ * on staging, "Build a 2-spine, 4-leaf fabric" was refused every time for a
+ * wrong page id, a missing position or a made-up operation. Here it writes
+ * plain lists of devices and links with a schema to follow, and the app fills
+ * in the rest: the open page, link ids, positions, and the links that go away
+ * with a device.
+ *
+ * All of it ends up as the same operations, checked the same way.
+ */
+import { z } from 'zod';
+import { addLink, addNode, addZone } from '../api/builder.js';
+import { getLinkType, getNodeType } from '../api/catalog.js';
+import { removeElement, updateElement } from '../api/edit.js';
+import { mirrorPairKey } from '../api/tiers.js';
+import type { ToolDef } from '../mcp/tools.js';
+import type { Page, TopologyDocument } from '../pages/model.js';
+import type { LinkConfig } from '../vendor/topology-ds.js';
+import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
+
+/** Elements one call may name, of each sort. */
+const MAX_ITEMS = 100;
+/** Mistakes named in one refusal: enough to fix them in one go. */
+const MAX_NAMED_MISTAKES = 6;
+/** Ids listed when a name matches nothing. */
+const MAX_LISTED_IDS = 40;
+
+const ELEMENT_COLLECTIONS = [
+  'nodes',
+  'links',
+  'anchors',
+  'zones',
+  'flowPaths',
+  'policyMarkers',
+] as const;
+
+type Fields = Record<string, unknown>;
+
+const pageId = z.string().optional().describe('Default: the open page.');
+const ids = z.array(z.string()).min(1).max(MAX_ITEMS);
+
+const ADD = {
+  nodes: z
+    .array(
+      z.looseObject({
+        id: z.string().describe('New and short, e.g. "leaf-1".'),
+        type: z.string(),
+        label: z.string(),
+        row: z
+          .number()
+          .optional()
+          .describe('On an empty page: 1 is the top row.'),
+        between: z
+          .array(z.string())
+          .length(2)
+          .optional()
+          .describe(
+            'To put it into the link between two devices, their ids: that link is replaced by one to each. Do not list those links.',
+          ),
+      }),
+    )
+    .max(MAX_ITEMS)
+    .optional()
+    .describe('Devices. The app positions them.'),
+  links: z
+    .array(
+      z.looseObject({
+        from: z.string().describe('Node id.'),
+        to: z.string().describe('Node id.'),
+        type: z.string().optional().describe('Default: line.'),
+        label: z.string().optional(),
+        fromLabel: z.string().optional().describe('Port at the from end.'),
+        toLabel: z.string().optional().describe('Port at the to end.'),
+      }),
+    )
+    .max(MAX_ITEMS)
+    .optional(),
+  mesh: z
+    .array(
+      z.object({
+        from: ids,
+        to: ids,
+        type: z.string().optional().describe('Default: line.'),
+      }),
+    )
+    .max(20)
+    .optional()
+    .describe('Links every node in from to every node in to.'),
+  zones: z
+    .array(z.looseObject({ label: z.string(), nodes: ids }))
+    .max(MAX_ITEMS)
+    .optional()
+    .describe('A labelled box around nodes.'),
+  pageId,
+};
+
+const CHANGE = {
+  changes: z
+    .array(
+      z.object({
+        id: z.string(),
+        set: z.record(z.string(), z.unknown()).optional(),
+        unset: z.array(z.string()).optional().describe('Fields to clear.'),
+      }),
+    )
+    .min(1)
+    .max(MAX_ITEMS),
+  pageId,
+};
+
+const REMOVE = { ids, pageId };
+
+/** What the model is told each tool does, in the order it sees them. */
+export const EDIT_TOOLS: Readonly<Record<string, string>> = {
+  add_elements:
+    'Add devices, links and zones to a page. Links can name devices added in the same call.',
+  change_elements:
+    'Change fields of elements that are there: label, color, type, ports, position.',
+  remove_elements:
+    'Remove elements by id. Links of a removed device go with it.',
+};
+
+/** Runs over a list and names every mistake in it, not only the first. */
+class Mistakes {
+  private readonly found: string[] = [];
+
+  each<T>(
+    list: readonly T[] | undefined,
+    what: string,
+    run: (item: T) => void,
+  ) {
+    list?.forEach((item, index) => {
+      try {
+        run(item);
+      } catch (error) {
+        this.found.push(
+          `${what}[${index}]: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    });
+  }
+
+  throwIfAny(): void {
+    if (!this.found.length) return;
+    const more = this.found.length - MAX_NAMED_MISTAKES;
+    throw new Error(
+      this.found.slice(0, MAX_NAMED_MISTAKES).join('; ') +
+        (more > 0 ? `; and ${more} more` : ''),
+    );
+  }
+}
+
+function pageOf(document: TopologyDocument, id: string): Page {
+  const page = document.pages.find((p) => p.id === id);
+  if (page) return page;
+  throw new Error(
+    `there is no page "${id}"; leave pageId out for the open page, or use one of ${document.pages
+      .map((p) => `"${p.id}"`)
+      .join(', ')}`,
+  );
+}
+
+const same = (a: unknown, b: unknown): boolean =>
+  String(a ?? '')
+    .trim()
+    .toLowerCase() ===
+  String(b ?? '')
+    .trim()
+    .toLowerCase();
+
+/** The id of the node or anchor a link end means: its id, or a label only
+ * one node has. */
+function endOf(page: Page, name: string): string {
+  const id = name.trim();
+  if ([...page.nodes, ...page.anchors].some((e) => e.id === id)) return id;
+  const named = page.nodes.filter((n) => same(n.id, id) || same(n.label, id));
+  if (named.length === 1) return named[0]!.id;
+  const known = page.nodes.map((n) => n.id);
+  throw new Error(
+    `there is no device "${id}" on this page. ${
+      known.length
+        ? `Devices: ${known.slice(0, MAX_LISTED_IDS).join(', ')}${known.length > MAX_LISTED_IDS ? ', …' : ''}`
+        : 'It has none yet: add them first'
+    }`,
+  );
+}
+
+function elementOf(page: Page, id: string): Fields | undefined {
+  for (const kind of ELEMENT_COLLECTIONS) {
+    const found = (page[kind] as unknown as Fields[]).find((e) => e.id === id);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function freeId(page: Page, wanted: string): string {
+  const base =
+    wanted
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'item';
+  let id = base;
+  for (let n = 2; elementOf(page, id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+/** The fields the model gave, without the ones it may not set this way. */
+function fieldsOf(item: Fields, ...without: string[]): Fields {
+  const left = new Set([...without, '__proto__', 'prototype', 'constructor']);
+  return Object.fromEntries(
+    Object.entries(item).filter(
+      ([key, value]) => !left.has(key) && value !== undefined && value !== null,
+    ),
+  );
+}
+
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/** Whether two links say the same, whatever their ids. */
+function sameLink(a: LinkConfig, b: LinkConfig): boolean {
+  const said = (link: LinkConfig): string => {
+    const { id: _id, ...rest } = link;
+    return JSON.stringify(Object.entries(rest).sort());
+  };
+  return said(a) === said(b);
+}
+
+const pair = (link: { from: string; to: string }): string =>
+  [link.from, link.to].sort().join(' – ');
+
+/** What the two halves of a link keep of it. */
+const KEPT_BY_HALVES = [
+  'type',
+  'color',
+  'lineStyle',
+  'width',
+  'vlan',
+  'bandwidth',
+  'layer',
+];
+
+/** Put a device into the link between two others. */
+function insertBetween(page: Page, id: string, names: readonly string[]): void {
+  const [a, b] = names.map((name) => endOf(page, name)) as [string, string];
+  if (a === b || a === id || b === id)
+    throw new Error('"between" needs two other devices');
+  const direct = page.links.filter((l) => pair(l) === pair({ from: a, to: b }));
+  if (direct.length > 1)
+    throw new Error(
+      `there are ${direct.length} links between ${a} and ${b} (${direct
+        .map((l) => `"${l.id}"${l.label ? ` ${l.label}` : ''}`)
+        .join(', ')}): remove the one to replace, and add its two links`,
+    );
+  const [old] = direct;
+  const [from, to] = old ? [old.from, old.to] : [a, b];
+  const kept = Object.fromEntries(
+    Object.entries(old ?? {}).filter(([key]) => KEPT_BY_HALVES.includes(key)),
+  );
+  if (old) removeElement(page, old.id);
+  const linked = (x: string, y: string): boolean =>
+    page.links.some((l) => pair(l) === pair({ from: x, to: y }));
+  if (!linked(from, id))
+    addLink(page, {
+      type: 'line',
+      ...kept,
+      id: freeId(page, `${from}-${id}`),
+      from,
+      to: id,
+      ...(old?.label ? { label: old.label } : {}),
+      ...(old?.fromLabel ? { fromLabel: old.fromLabel } : {}),
+    });
+  if (!linked(id, to))
+    addLink(page, {
+      type: 'line',
+      ...kept,
+      id: freeId(page, `${id}-${to}`),
+      from: id,
+      to,
+      ...(old?.toLabel ? { toLabel: old.toLabel } : {}),
+    });
+  // Between two of a zone's devices is inside its box.
+  for (const zone of page.zones)
+    if (zone.nodes.includes(a) && zone.nodes.includes(b))
+      zone.nodes = [...new Set([...zone.nodes, id])];
+}
+
+/**
+ * Links that go straight between the two neighbours of a new device: what is
+ * left when a device is put in between and the old link is forgotten. Two of
+ * a pair (core-1, core-2) are linked to each other for a reason.
+ */
+function bypassed(
+  page: Page,
+  added: ReadonlySet<string>,
+  before: ReadonlySet<LinkConfig>,
+): string[] {
+  const name = (id: string) => {
+    const node = page.nodes.find((n) => n.id === id);
+    return mirrorPairKey(String(node?.label ?? id));
+  };
+  return [...added].flatMap((id) => {
+    const ends = new Set(
+      page.links.flatMap((l) =>
+        l.from === id ? [l.to] : l.to === id ? [l.from] : [],
+      ),
+    );
+    if (ends.size !== 2) return [];
+    const [a, b] = [...ends] as [string, string];
+    const [one, two] = [name(a), name(b)];
+    if (one && two && one.prefix === two.prefix) return [];
+    return page.links
+      .filter((l) => before.has(l) && pair(l) === pair({ from: a, to: b }))
+      .map(
+        (l) =>
+          `${a} and ${b} are still linked directly by "${l.id}": if ${id} goes between them, remove "${l.id}"`,
+      );
+  });
+}
+
+export interface EditToolOptions {
+  turn: TurnWorkspace;
+  /** The page on screen: what a call without a page id is about. */
+  openPageId: string;
+  onStaged: (staged: StagedWrite) => void;
+}
+
+export function editTools(options: EditToolOptions): ToolDef[] {
+  const { turn, onStaged } = options;
+
+  const edit = (
+    args: Fields,
+    change: (page: Page, document: TopologyDocument) => Fields,
+  ): Fields => {
+    const id = String(args.pageId ?? options.openPageId).trim();
+    let said: Fields = {};
+    onStaged(
+      turn.edit((document) => {
+        said = change(pageOf(document, id), document);
+      }, id),
+    );
+    const page = pageOf(turn.document, id);
+    return {
+      ...said,
+      pageNow: {
+        nodes: page.nodes.length,
+        links: page.links.length,
+        zones: page.zones.length,
+      },
+    };
+  };
+
+  const add = (args: Fields): Fields => {
+    const given = args as z.infer<z.ZodObject<typeof ADD>>;
+    if (
+      ![given.nodes, given.links, given.mesh, given.zones].some(
+        (l) => l?.length,
+      )
+    )
+      throw new Error('give at least one of nodes, links, mesh or zones');
+    return edit(args, (page, document) => {
+      const before = turn.base.pages.find((p) => p.id === page.id);
+      const linksBefore = [...page.links];
+      const counted = [page.nodes.length, page.links.length] as const;
+      const thereAlready: string[] = [];
+      const mistakes = new Mistakes();
+
+      mistakes.each(given.nodes, 'nodes', (item) => {
+        const id = item.id.trim();
+        if (!id) throw new Error('needs an id');
+        const type = item.type.trim();
+        if (!getNodeType(type, document.customNodes))
+          throw new Error(
+            `unknown type "${type}"; use one of the node types you were given`,
+          );
+        const at = finite(item.x) && finite(item.y);
+        const fields = {
+          ...fieldsOf(item, 'id', 'row', 'between', ...(at ? [] : ['x', 'y'])),
+          type,
+        };
+        const how = at
+          ? null
+          : {
+              ...(finite(item.row) ? { row: item.row } : {}),
+              ...(item.between ? { between: true } : {}),
+            };
+        const there = page.nodes.find((n) => n.id === id);
+        if (there) {
+          // Sent again, or named so that the links in this call can use it.
+          if (!before?.nodes.some((n) => n.id === id)) {
+            updateElement(page, id, fields);
+            turn.place(page.id, id, how);
+          } else if (there.type !== type || !same(there.label, item.label))
+            throw new Error(
+              `"${id}" is already a device on this page (${there.type}, "${there.label ?? ''}"). Use another id for a new one, or change_elements to change it`,
+            );
+          thereAlready.push(id);
+          return;
+        }
+        if (elementOf(page, id))
+          throw new Error(`"${id}" is taken on this page; use another id`);
+        addNode(page, { x: 0, y: 0, ...fields, id, type });
+        turn.place(page.id, id, how);
+      });
+
+      const connect = (item: Fields): void => {
+        const type = String(item.type ?? 'line').trim();
+        if (!getLinkType(type))
+          throw new Error(
+            `unknown type "${type}"; use one of the link types you were given`,
+          );
+        const from = endOf(page, String(item.from));
+        const to = endOf(page, String(item.to));
+        if (from === to) throw new Error(`links "${from}" to itself`);
+        const wanted = typeof item.id === 'string' ? item.id.trim() : '';
+        const link: LinkConfig = {
+          ...fieldsOf(item, 'id'),
+          id: wanted,
+          type,
+          from,
+          to,
+        };
+        if (linksBefore.some((l) => sameLink(l, link))) {
+          thereAlready.push(`${from} – ${to}`);
+          return;
+        }
+        addLink(page, {
+          ...link,
+          id: freeId(page, wanted || `${from}-${to}`),
+        });
+      };
+      mistakes.each(given.links, 'links', connect);
+      mistakes.each(given.mesh, 'mesh', ({ from, to, type }) => {
+        for (const a of from)
+          for (const b of to) connect({ from: a, to: b, type });
+      });
+
+      // After the links: one that was listed as well is not drawn twice.
+      mistakes.each(given.nodes, 'nodes', ({ id, between }) => {
+        if (between && page.nodes.some((n) => n.id === id.trim()))
+          insertBetween(page, id.trim(), between);
+      });
+
+      mistakes.each(given.zones, 'zones', (item) => {
+        const nodes = [...new Set(item.nodes.map((n) => endOf(page, n)))];
+        const there = page.zones.find(
+          (zone) => zone.id === item.id || same(zone.label, item.label),
+        );
+        if (there) {
+          there.nodes = [...new Set([...there.nodes, ...nodes])];
+          thereAlready.push(there.id);
+          return;
+        }
+        addZone(page, {
+          ...fieldsOf(item, 'id', 'nodes'),
+          id: freeId(page, String(item.id ?? `zone-${item.label}`)),
+          nodes,
+        });
+      });
+      mistakes.throwIfAny();
+
+      // Two links between the same devices can be meant, so they are drawn
+      // and pointed out.
+      const count = new Map<string, number>();
+      for (const link of page.links)
+        count.set(pair(link), (count.get(pair(link)) ?? 0) + 1);
+      const doubled = new Set(
+        page.links
+          .filter((l) => !linksBefore.includes(l) && count.get(pair(l))! > 1)
+          .map(pair),
+      );
+      const check = bypassed(
+        page,
+        new Set((given.nodes ?? []).map((n) => n.id.trim())),
+        new Set(linksBefore),
+      );
+      return {
+        added: {
+          nodes: page.nodes.length - counted[0],
+          links: page.links.length - counted[1],
+        },
+        ...(check.length ? { check } : {}),
+        ...(thereAlready.length ? { thereAlready } : {}),
+        ...(doubled.size ? { nowSeveralLinksBetween: [...doubled] } : {}),
+      };
+    });
+  };
+
+  const change = (args: Fields): Fields =>
+    edit(args, (page) => {
+      const mistakes = new Mistakes();
+      mistakes.each(
+        (args as z.infer<z.ZodObject<typeof CHANGE>>).changes,
+        'changes',
+        ({ id: name, set = {}, unset = [] }) => {
+          const id = elementOf(page, name.trim())
+            ? name.trim()
+            : endOf(page, name);
+          const fields = fieldsOf(set, 'id', 'row');
+          if (!Object.keys(fields).length && !unset.length)
+            throw new Error('needs "set" with fields, or "unset"');
+          for (const end of ['from', 'to'])
+            if (fields[end] !== undefined)
+              fields[end] = endOf(page, String(fields[end]));
+          updateElement(page, id, {
+            ...Object.fromEntries(unset.map((field) => [field, null])),
+            ...fields,
+          });
+          if (fields.x !== undefined || fields.y !== undefined)
+            turn.place(page.id, id, null);
+        },
+      );
+      mistakes.throwIfAny();
+      return {};
+    });
+
+  const remove = (args: Fields): Fields =>
+    edit(args, (page) => {
+      const mistakes = new Mistakes();
+      let links = 0;
+      const targets = new Set(args.ids as string[]);
+      const gone = new Set<string>();
+      mistakes.each([...targets], 'ids', (name) => {
+        const id = elementOf(page, name.trim())
+          ? name.trim()
+          : // A link that went with a device named before it.
+            gone.has(name.trim())
+            ? null
+            : endOf(page, name);
+        if (id === null) return;
+        const had = page.links.map((link) => link.id);
+        links += removeElement(page, id).cascaded.links;
+        const left = new Set(page.links.map((link) => link.id));
+        for (const link of had) if (!left.has(link)) gone.add(link);
+      });
+      mistakes.throwIfAny();
+      return links ? { linksRemovedWithDevices: links } : {};
+    });
+
+  const tool = (
+    name: string,
+    inputShape: z.ZodRawShape,
+    handler: (args: Fields) => Fields,
+  ): ToolDef => ({ name, description: EDIT_TOOLS[name]!, inputShape, handler });
+  return [
+    tool('add_elements', ADD, add),
+    tool('change_elements', CHANGE, change),
+    tool('remove_elements', REMOVE, remove),
+  ];
+}

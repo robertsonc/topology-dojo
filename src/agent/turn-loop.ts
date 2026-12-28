@@ -75,6 +75,36 @@ const CHARS_PER_TOKEN = 3;
 const SUMMARY_REQUEST =
   'You have reached the limit for one message. Do not call tools. In one or two sentences, say what you changed and what is left to do.';
 
+/** What a step that ran out of room is told, and the person if it goes on. */
+const CUT_OFF = {
+  forModel:
+    'Your call was too long and was cut off, so nothing in it was used. Send it again in smaller parts: the devices first, then the links in another call. Use mesh to link every device in one list to every device in another.',
+  detail: 'the change was too long to write in one go; ask for a part of it',
+};
+const UNREADABLE = {
+  forModel:
+    'That call could not be read, so nothing in it was used. Send it again as a tool call, with less in it.',
+  detail: 'the model wrote a change in a form that could not be read',
+};
+
+/** Whether text is a tool call that the provider did not recognise as one,
+ * which is how one that was cut off can arrive. */
+function isStrayCall(text: string): boolean {
+  return /<\/?(tool_call|arg_key|arg_value)>/.test(text);
+}
+
+/** The call as the history keeps it. Servers parse the arguments of earlier
+ * calls again, and one that is not an object fails the whole next request. */
+function readableCall(call: ModelToolCall): ModelToolCall {
+  try {
+    const args: unknown = JSON.parse(call.function.arguments);
+    if (args && typeof args === 'object' && !Array.isArray(args)) return call;
+  } catch {
+    // Not JSON.
+  }
+  return { ...call, function: { ...call.function, arguments: '{}' } };
+}
+
 export function estimateTokens(value: unknown): number {
   return Math.ceil(JSON.stringify(value).length / CHARS_PER_TOKEN);
 }
@@ -132,6 +162,25 @@ export async function runTurn(
       'auto',
       Math.min(TURN_LIMITS.outputTokensPerStep, outputLeft),
     );
+    const refuse = (why: typeof CUT_OFF): string => {
+      refusal = why.detail;
+      options.onActivity({
+        label: 'A change was refused',
+        ok: false,
+        detail: why.detail,
+      });
+      return why.forModel;
+    };
+    if (!reply.toolCalls.length && isStrayCall(reply.text)) {
+      messages.push({
+        role: 'user',
+        content: refuse(reply.cutOff ? CUT_OFF : UNREADABLE),
+      });
+      failedSteps += 1;
+      if (failedSteps >= TURN_LIMITS.failedSteps)
+        return { reply: '', limit: 'rejected', refusal };
+      continue;
+    }
     if (!reply.toolCalls.length) {
       const problems = options.problems();
       if (!problems.length || askedToRepair)
@@ -148,11 +197,20 @@ export async function runTurn(
     messages.push({
       role: 'assistant',
       content: reply.text,
-      tool_calls: reply.toolCalls,
+      tool_calls: reply.toolCalls.map(readableCall),
     });
     let anyOk = false;
-    for (const call of reply.toolCalls) {
+    for (const [index, call] of reply.toolCalls.entries()) {
       checkpoint();
+      if (reply.cutOff && index === reply.toolCalls.length - 1) {
+        // The end of it is missing, even if what is there can be read.
+        messages.push({
+          role: 'tool',
+          tool_call_id: call.id,
+          content: JSON.stringify({ error: refuse(CUT_OFF) }),
+        });
+        continue;
+      }
       const outcome = await callTool(
         call.function.name,
         call.function.arguments,

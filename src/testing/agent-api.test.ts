@@ -71,6 +71,12 @@ const scripts = {
     () => write(node('p2', 'edge', 300)),
     () => reply('Added a spine and an edge switch.'),
   ][step](),
+  mesh: (step) => step
+    ? reply('Added a fabric. [Applied as revision 1: 9 changes]')
+    : reply('', [['add_elements', {
+        nodes: ['spine-1', 'spine-2', 'leaf-1', 'leaf-2'].map((id) => ({ id, type: 'switch', label: id, row: id.startsWith('spine') ? 1 : 2 })),
+        mesh: [{ from: ['spine-1', 'spine-2'], to: ['leaf-1', 'leaf-2'] }],
+      }]]),
   label: (step) => step ? reply('Renamed.') : write(label('p1', 'a', 'Assistant')),
   refused: () => write(label('p1', 'missing', 'x')),
   late: async (step, signal) => {
@@ -256,13 +262,17 @@ class Person {
     });
   }
 
-  chat(message: string, turnId: string = crypto.randomUUID()) {
-    return this.post('chat', { turnId, message, pageId: 'p1' });
+  chat(
+    message: string,
+    turnId: string = crypto.randomUUID(),
+    pageId: string = 'p1',
+  ) {
+    return this.post('chat', { turnId, message, pageId });
   }
 
   /** Send a message and wait for its end. */
-  async turn(message: string, turnId?: string) {
-    const res = await this.chat(message, turnId);
+  async turn(message: string, turnId?: string, pageId?: string) {
+    const res = await this.chat(message, turnId, pageId);
     expect(res.status, message).toBe(200);
     const events = await readEvents(res);
     const last = events.at(-1);
@@ -597,6 +607,24 @@ describe('a turn', () => {
     expect((await me.history()).turns).toEqual([record]);
   });
 
+  it('puts devices given as a list on the page that is open', async () => {
+    const me = await Person.create('202');
+    const { record } = await me.turn('Build it #mesh', undefined, 'p2');
+    expect(record).toMatchObject({
+      status: 'done',
+      reply: 'Added a fabric.',
+      change: { revision: 1, operations: 8, pages: [{ id: 'p2' }] },
+    });
+    const { document } = await me.workspace<{
+      document: { pages: { nodes: { y: number }[]; links: object[] }[] };
+    }>();
+    const [core, wan] = document.pages;
+    expect(core!.nodes).toHaveLength(1);
+    expect(wan!.links).toHaveLength(4);
+    const rows = new Set(wan!.nodes.slice(-4).map((node) => node.y));
+    expect(rows.size).toBe(2);
+  });
+
   it('calls the model through the gateway, unlogged, as this user', async () => {
     const me = await Person.create('201');
     await modelCalls();
@@ -632,10 +660,10 @@ describe('a turn', () => {
     await me.turn('And now? #question');
     const [call] = await modelCalls();
     const text = call!.input.messages.map((m) => `${m.role}: ${m.content}`);
-    expect(text[1]).toBe('user: Rename it #label');
-    expect(text[2]).toBe(
-      'assistant: Renamed. [Applied as revision 1: 1 changes]',
+    expect(text[1]).toBe(
+      'user: Earlier request (applied as revision 1, 1 changes): Rename it #label',
     );
+    expect(text[2]).toBe('assistant: Renamed.');
   });
 
   it('is one turn however often it is sent', async () => {

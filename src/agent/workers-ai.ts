@@ -51,7 +51,11 @@ export function modelReply(output: unknown): ModelReply {
         type: 'function' as const,
         function: {
           name: String(fn.name ?? ''),
-          arguments: typeof fn.arguments === 'string' ? fn.arguments : '',
+          // Text in the documented shape; some models send the object.
+          arguments:
+            typeof fn.arguments === 'string'
+              ? fn.arguments
+              : JSON.stringify(fn.arguments ?? {}),
         },
       };
     }),

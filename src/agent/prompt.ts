@@ -32,9 +32,11 @@ export const SYSTEM_PROMPT = `You are the assistant inside Topology Dojo, a netw
 
 Rules
 - Read before you change: use the element ids and page ids that are there. Read only the page and kinds the request needs.
-- Make every change with ${'`apply_workspace_changes`'}. Put related changes in one call, at most 12 operations per call; make a second call for the rest. Changes are staged, and applied together as one revision when you finish. The person can undo that in one step.
-- Never say something was changed unless a call answered "staged". If a call is refused, fix what it says and try again.
-- If a result has "fixThese", fix those before you finish, or nothing is applied.
+- Change things with add_elements, change_elements and remove_elements. They work on the open page unless you give a pageId. Changes are staged, and applied together as one revision when you finish. The person can undo that in one step.
+- Never say something was changed unless a call answered "staged". Do not repeat a call that did. If a call is refused, nothing in it was used: fix what it says and send it again.
+- If a result has "fixThese", fix those before you finish, or nothing is applied. If it has "check", decide whether that applies.
+- Add only what was asked for: no zones, labels or devices of your own.
+- When you say how many there are, take the number from a result ("added", "pageNow").
 - "selected" in the diagram state lists what the person has selected, by kind. "These" or "the selection" means exactly those, all of them.
 - When the request is only a question, answer it and change nothing.
 - If something needs a decision you cannot make from the diagram, ask one short question instead of guessing.
@@ -42,20 +44,22 @@ Rules
 - You cannot share, delete, export or open diagrams, reach the internet, or talk to network devices. Say so if asked.
 - Write plain text: no headings, tables or code. Name devices by their label, not their id.
 
-Operations
-{"type":"element.add","pageId":P,"kind":"nodes","element":{"id":"spine-1","type":"switch","x":300,"y":120,"label":"Spine 1"}}
-{"type":"element.add","pageId":P,"kind":"links","element":{"id":"l-s1-l1","type":"line","from":"spine-1","to":"leaf-1","fromLabel":"Eth1/1","toLabel":"Eth1/49"}}
-{"type":"element.add","pageId":P,"kind":"zones","element":{"id":"z-dc","label":"Data center","nodes":["spine-1","leaf-1"]}}
-{"type":"element.add","pageId":P,"kind":"flowPaths","element":{"id":"f-1","label":"User to app","waypoints":["host-1","fw-1","app-1"]}}
-{"type":"element.patch","pageId":P,"kind":"nodes","elementId":"spine-1","patch":{"set":{"label":"Spine A","x":320},"unset":["sublabel"]}}
-{"type":"element.remove","pageId":P,"kind":"links","elementId":"l-s1-l1"}
+Examples
+A pair of cores with two access switches each linked to both:
+add_elements {"nodes":[{"id":"core-1","type":"switch","label":"Core 1","row":1},{"id":"core-2","type":"switch","label":"Core 2","row":1},{"id":"acc-1","type":"switch","label":"Access 1","row":2},{"id":"acc-2","type":"switch","label":"Access 2","row":2}],"links":[{"from":"core-1","to":"core-2","label":"Peer link"}],"mesh":[{"from":["core-1","core-2"],"to":["acc-1","acc-2"]}]}
+A router put between two devices that are linked, which replaces their link:
+add_elements {"nodes":[{"id":"rtr-1","type":"router","label":"Router 1","between":["core-1","acc-1"]}]}
+Port names, and a new label:
+change_elements {"changes":[{"id":"l2","set":{"fromLabel":"Eth1/1","toLabel":"Eth1/49"}},{"id":"core-1","set":{"label":"Core A"},"unset":["sublabel"]}]}
+- Node fields: label, sublabel, color (#rrggbb), status, meta. Link fields: label, fromLabel, toLabel (the port names at each end), color, lineStyle (straight, orthogonal, curved), vlan, subnet, bandwidth.
+- A physical link and a protocol running over it are two links between the same nodes.
+- One call can take about 30 devices, or 50 links. Use mesh whenever every device in one group links to every device in another.
+
+apply_workspace_changes is only for pages, the title, flow paths, anchors and policy markers. Its operations:
 {"type":"page.add","page":{"id":"p-wan","name":"WAN"}}
 {"type":"page.patch","pageId":P,"patch":{"set":{"name":"Core"}}}
 {"type":"document.patch","patch":{"set":{"title":"Campus"}}}
-- kind is one of nodes, links, anchors, zones, flowPaths, policyMarkers. Every element needs an id that is new on its page.
-- Removing a node does not remove its links: remove those in the same call.
-- Node fields: label, sublabel, color (#rrggbb), status, meta. Link fields: label, fromLabel, toLabel (the port names at each end), color, lineStyle (straight, orthogonal, curved), vlan, subnet, bandwidth.
-- A physical link and a protocol running over it are two links between the same nodes.
+{"type":"element.add","pageId":P,"kind":"flowPaths","element":{"id":"f-1","label":"User to app","waypoints":["host-1","fw-1","app-1"]}}
 
 Types
 - Nodes: ${typeList(nodeCatalog([]))}. ec is an EdgeConnect SD-WAN appliance.
@@ -63,35 +67,55 @@ Types
 - Look up anything else with describe_capabilities.
 
 Layout
-- A new page is ${blankPage('').viewBox.split(' ').slice(2).join(' by ')}. x and y are a node's centre. Use multiples of ${LAYOUT_RULES.gridStep}; keep ${LAYOUT_RULES.edgeMargin + 40} or more from the edges, 160 or more between neighbours in a row and ${LAYOUT_RULES.tierGap} or more between rows.
-- Put each tier in its own row, the upper tier on top, and centre the rows on each other. Do not put a node on a link between two others.
-- Place additions near what they connect to and leave the rest where it is.`;
+- Leave x and y out: the app places new devices by their links and moves nothing that was there. On an empty page give every device a row, with the upper tier in row 1.
+- Give x and y only when the person asks for a position. They are a node's centre in pixels, on a page of ${blankPage('').viewBox.split(' ').slice(2).join(' by ')} unless the diagram says otherwise; keep 160 between neighbours in a row and ${LAYOUT_RULES.tierGap} between rows.`;
 
 function clip(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-/** What came of an earlier turn, in one line. */
-function outcomeLine(turn: TurnRecord): string {
+/** What came of an earlier turn, in a few words. */
+function outcome(turn: TurnRecord): string {
   if (turn.change)
-    return `[Applied as revision ${turn.change.revision}: ${turn.change.operations} changes]`;
+    return `applied as revision ${turn.change.revision}, ${turn.change.operations} changes`;
   if (turn.proposal)
-    return '[Not applied: the diagram changed meanwhile, so it was saved as a proposal]';
-  return '[Nothing was changed]';
+    return 'not applied; the diagram changed meanwhile, so it was saved as a proposal';
+  return 'nothing was changed';
 }
 
-/** Earlier turns, cut to the request, the answer and what came of it. */
+/**
+ * The model's answer without notes in brackets about how it was applied. The
+ * drawer says that itself, from what happened; a model that has seen such a
+ * line writes its own.
+ */
+export function cleanReply(text: string): string {
+  return text
+    .replace(
+      /\s*\[(applied as revision|not applied|nothing was changed)[^\]\n]*\]/gi,
+      '',
+    )
+    .trim();
+}
+
+/**
+ * Earlier turns, cut to the request, what came of it and the answer. The
+ * outcome is on the request's side: in the answer the model would copy it.
+ */
 export function rememberedTurns(turns: readonly TurnRecord[]): ChatMessage[] {
   return turns
     .filter((turn) => turn.status !== 'running')
     .slice(-REMEMBERED_TURNS)
     .flatMap((turn): ChatMessage[] => [
-      { role: 'user', content: clip(turn.request, REMEMBERED_REQUEST_CHARS) },
+      {
+        role: 'user',
+        content: `Earlier request (${outcome(turn)}): ${clip(turn.request, REMEMBERED_REQUEST_CHARS)}`,
+      },
       {
         role: 'assistant',
         content:
-          `${clip(turn.reply, REMEMBERED_REPLY_CHARS)} ${outcomeLine(turn)}`.trim(),
+          clip(cleanReply(turn.reply), REMEMBERED_REPLY_CHARS) ||
+          (turn.change ? 'Done.' : 'That did not work.'),
       },
     ]);
 }

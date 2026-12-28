@@ -15,7 +15,7 @@ export const TURN_LIMITS = {
   /** Model calls, the closing summary included. */
   steps: 8,
   /** Tokens one model call may write. */
-  outputTokensPerStep: 1_024,
+  outputTokensPerStep: 2_048,
   /** Tokens all model calls of the turn may write together. */
   outputTokens: 4_096,
   /** Tokens read, summed over the calls (each one reads the whole prompt). */

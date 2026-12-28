@@ -21,7 +21,7 @@ import {
   diffDocuments,
   summarizeOperations,
 } from '../src/workspace/operations.js';
-import { bootEditor, clickNode, menuCommand } from './helpers.js';
+import { bootEditor, clickNode, menuCommand, statusCount } from './helpers.js';
 
 type Turn = (doc: TopologyDocument) => WorkspaceOperation[];
 
@@ -312,6 +312,7 @@ test('a turn over two pages keeps the view and is one Ctrl+Z', async ({
   await page.locator('#ccZoomIn').click();
   const zoom = await page.locator('#ccZoom').textContent();
   const view = await page.locator('#page-canvas').getAttribute('viewBox');
+  const history = await statusCount(page, 'history');
 
   server.turn = rename('Edge guard');
   await ask(page, 'Rename the firewalls');
@@ -332,12 +333,15 @@ test('a turn over two pages keeps the view and is one Ctrl+Z', async ({
   await expect(page.locator('#ccZoom')).toHaveText(zoom!);
   expect(await page.locator('#page-canvas').getAttribute('viewBox')).toBe(view);
   await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+  // The count moves with the change, not with the pointer after it.
+  expect(await statusCount(page, 'history')).toBe(history + 1);
 
   await page.keyboard.press('Control+z');
   await expect
     .poll(() => [label(server, 0), label(server, 1)])
     .toEqual([before, before]);
   await expect(drawer(page).getByText('Undone.')).toBeVisible();
+  expect(await statusCount(page, 'history')).toBe(history);
   await expect(page.locator('#frames-ind')).toHaveText('2/2');
   await page.keyboard.press('Control+y');
   await expect

@@ -9,6 +9,7 @@
 import { CREATE_REQUIRED } from '../api/edit.js';
 import { documentErrors, errorsBeyond } from '../api/validate.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
+import { withDocumentHitBoxes } from '../render/hit-boxes.js';
 import {
   MAX_COMMIT_BYTES,
   MAX_COMMIT_OPERATIONS,
@@ -18,6 +19,7 @@ import type { ElementKind, WorkspaceOperation } from '../workspace/model.js';
 import { applyOperations, diffDocuments } from '../workspace/operations.js';
 import { prepareOperations } from '../workspace/prepare.js';
 import type { WorkspaceOperationInput } from '../workspace/upsert.js';
+import { placeNodes, type Placing } from './placement.js';
 
 /** Most new problems reported back to the model for one staged write. */
 const MAX_REPORTED_PROBLEMS = 6;
@@ -93,9 +95,52 @@ function checkShapes(
   });
 }
 
+/**
+ * The operations that turn `base` into `working`. The diff ties everything new
+ * to the element before it. What was added at the end goes without: someone
+ * may delete that element before the commit, and "at the end" still holds.
+ */
+function turnOperations(
+  base: TopologyDocument,
+  working: TopologyDocument,
+): WorkspaceOperation[] {
+  const atEnd = (
+    list: readonly { id: string }[],
+    old: readonly { id: string }[] | undefined,
+    id: string,
+  ): boolean => {
+    const known = new Set(old?.map((e) => e.id));
+    return !list
+      .slice(list.findIndex((e) => e.id === id))
+      .some((e) => known.has(e.id));
+  };
+  return diffDocuments(base, working).map((op) => {
+    if (
+      op.type === 'page.add' &&
+      atEnd(working.pages, base.pages, op.page.id)
+    ) {
+      const { afterPageId: _anchor, ...rest } = op;
+      return rest;
+    }
+    if (op.type === 'element.add') {
+      const of = (document: TopologyDocument) =>
+        document.pages.find((p) => p.id === op.pageId)?.[op.kind] as
+          | { id: string }[]
+          | undefined;
+      if (atEnd(of(working) ?? [], of(base), String(op.element.id))) {
+        const { afterElementId: _anchor, ...rest } = op;
+        return rest;
+      }
+    }
+    return op;
+  });
+}
+
 export class TurnWorkspace {
   private working: TopologyDocument;
   private staged: WorkspaceOperation[] = [];
+  /** Per page, the devices added without a position (see `placement.ts`). */
+  private auto = new Map<string, Map<string, Placing>>();
   private readonly errorsBefore: ReadonlyMap<string, string>;
 
   constructor(
@@ -117,6 +162,8 @@ export class TurnWorkspace {
     return this.baseRevision + (this.staged.length ? 1 : 0);
   }
 
+  /** What a commit has to do: the difference the turn makes, so something
+   * added and then moved or taken out again is not two operations. */
   get operations(): readonly WorkspaceOperation[] {
     return this.staged;
   }
@@ -128,19 +175,67 @@ export class TurnWorkspace {
   stage(input: readonly WorkspaceOperationInput[]): StagedWrite {
     if (!input.length)
       throw new Error('at least one workspace operation is required');
-    const operations = prepareOperations(this.working, checkShapes(input));
-    const next = [...this.staged, ...operations];
-    if (next.length > MAX_COMMIT_OPERATIONS)
+    const staged = this.apply(checkShapes(input));
+    for (const op of input)
+      if (
+        op.type === 'element.patch' &&
+        (op.patch.set?.x !== undefined || op.patch.set?.y !== undefined)
+      )
+        this.auto.get(op.pageId)?.delete(op.elementId);
+    return staged;
+  }
+
+  /**
+   * Change one page of the working copy through `change` and stage what is
+   * different afterwards, with the devices `place` was told of positioned.
+   * Throws without staging anything when `change` or a check does.
+   */
+  edit(
+    change: (document: TopologyDocument) => void,
+    pageId: string,
+  ): StagedWrite {
+    const auto = structuredClone(this.auto);
+    try {
+      const next = structuredClone(this.working);
+      change(next);
+      const page = next.pages.find((p) => p.id === pageId);
+      const added = this.auto.get(pageId);
+      if (page && added)
+        withDocumentHitBoxes(next.customNodes, () => placeNodes(page, added));
+      const operations = diffDocuments(this.working, next);
+      return operations.length
+        ? this.apply(operations)
+        : { added: 0, total: this.staged.length, problems: this.problems() };
+    } catch (error) {
+      this.auto = auto;
+      throw error;
+    }
+  }
+
+  /** Leave a device's position to the app, given what is known about it.
+   * Null: it has one of its own. */
+  place(pageId: string, nodeId: string, how: Placing | null): void {
+    const page = this.auto.get(pageId) ?? new Map<string, Placing>();
+    this.auto.set(pageId, page);
+    if (how) page.set(nodeId, { ...page.get(nodeId), ...how });
+    else page.delete(nodeId);
+  }
+
+  private apply(input: readonly WorkspaceOperationInput[]): StagedWrite {
+    const operations = prepareOperations(this.working, input);
+    const working = applyOperations(this.working, operations);
+    const staged = turnOperations(this.base, working);
+    if (staged.length > MAX_COMMIT_OPERATIONS)
       throw new Error(
         `one message can make at most ${MAX_COMMIT_OPERATIONS} changes; ${this.staged.length} are already staged`,
       );
-    if (commitBytes(next) > MAX_COMMIT_BYTES)
+    if (commitBytes(staged) > MAX_COMMIT_BYTES)
       throw new Error('one message can stage at most 512 KiB of changes');
-    this.working = applyOperations(this.working, operations);
-    this.staged = next;
+    this.working = working;
+    this.staged = staged;
     return {
       added: operations.length,
-      total: next.length,
+      total: staged.length,
       problems: this.problems(),
     };
   }
@@ -156,9 +251,6 @@ export class TurnWorkspace {
 
   /** Whether committing would change anything (an edit may undo another). */
   changesDocument(): boolean {
-    return (
-      this.staged.length > 0 &&
-      diffDocuments(this.base, this.working).length > 0
-    );
+    return this.staged.length > 0;
   }
 }
