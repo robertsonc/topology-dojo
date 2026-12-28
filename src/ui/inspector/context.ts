@@ -16,6 +16,8 @@ export interface InspectorContext {
   rerender(): void;
   /** The document changed outside the editor's own updates: autosave it. */
   markDirty(): void;
+  /** A layer was shown or hidden: draw everything that shows what is on it. */
+  layersChanged(): void;
   /** The panel's Title field changed the document's title: the top bar's
    * title field, which edits the same value, shows it. */
   titleChanged(): void;

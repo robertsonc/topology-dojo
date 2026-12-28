@@ -275,9 +275,8 @@ function wireLayers(ctx: InspectorContext): void {
       const l = layers[Number(btn.dataset.li)];
       if (!l) return;
       l.defaultVisible = l.defaultVisible === false; // toggle (default = visible)
-      editor.rerender();
+      ctx.layersChanged();
       ctx.rerender(); // refresh the eye glyph
-      ctx.markDirty();
     });
   });
   root.querySelectorAll<HTMLInputElement>('.layer-op').forEach((slider) => {
