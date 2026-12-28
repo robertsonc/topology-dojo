@@ -7,7 +7,7 @@
  * the turn's owner commits `operations` as one batch (`worker/chat.ts`).
  */
 import { CREATE_REQUIRED } from '../api/edit.js';
-import { validateDocument } from '../api/validate.js';
+import { documentErrors } from '../api/validate.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import {
   MAX_COMMIT_BYTES,
@@ -93,14 +93,6 @@ function checkShapes(
   });
 }
 
-function errorsIn(document: TopologyDocument): Set<string> {
-  return new Set(
-    validateDocument(document)
-      .filter((problem) => problem.level === 'error')
-      .map((problem) => `${problem.where} ${problem.message}`),
-  );
-}
-
 export class TurnWorkspace {
   private working: TopologyDocument;
   private staged: WorkspaceOperation[] = [];
@@ -112,7 +104,7 @@ export class TurnWorkspace {
     readonly base: TopologyDocument,
   ) {
     this.working = base;
-    this.errorsBefore = errorsIn(base);
+    this.errorsBefore = documentErrors(base);
   }
 
   /** The document with every staged change applied. */
@@ -146,7 +138,7 @@ export class TurnWorkspace {
       throw new Error('one message can stage at most 512 KiB of changes');
     this.working = applyOperations(this.working, operations);
     this.staged = next;
-    const problems = [...errorsIn(this.working)].filter(
+    const problems = [...documentErrors(this.working)].filter(
       (message) => !this.errorsBefore.has(message),
     );
     return {

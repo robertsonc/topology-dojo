@@ -101,6 +101,11 @@ import { sanitizeCustomNode } from './nodes/sanitize.js';
 import type { CustomNodeSpec } from './nodes/spec.js';
 import { openConnectAgent } from './ui/connect-agent.js';
 import { mountWorkspacePanel } from './ui/workspace-panel.js';
+import {
+  takeDocumentStep,
+  type DocumentStep,
+  type StepDirection,
+} from './workspace/document-step.js';
 import { mountProfilePanel } from './ui/profile-panel.js';
 import { mountAdminDashboard } from './ui/admin-dashboard.js';
 import {
@@ -1659,6 +1664,17 @@ function zoomToReadable(left: number): void {
 }
 /** The view the last automatic fit chose, to tell it from one the person did. */
 let fittedView: ReturnType<typeof editor.getView> | null = null;
+/** Whether the view is still the one the last automatic fit chose. */
+function viewIsFitted(): boolean {
+  const fit = fittedView;
+  const view = editor.getView();
+  return (
+    !!fit &&
+    (['x', 'y', 'w', 'h'] as const).every(
+      (k) => Math.abs(fit[k] - view[k]) < 0.01,
+    )
+  );
+}
 /** Put back what this tab showed before a reload. False when there is nothing
  * to put back for the page on the canvas. */
 function restoreSessionView(): boolean {
@@ -1675,7 +1691,6 @@ window.addEventListener('pagehide', () => {
   const rect = overlaySvg.getBoundingClientRect();
   if (rect.width <= 0) return;
   const view = editor.getView();
-  const fit = fittedView;
   saveSessionView(sessionStorageOrNone(), {
     slot: activeSlot,
     pageId: editor.page.id,
@@ -1684,11 +1699,7 @@ window.addEventListener('pagehide', () => {
     y: view.y + view.h / 2,
     width: rect.width,
     height: rect.height,
-    fitted:
-      !!fit &&
-      (['x', 'y', 'w', 'h'] as const).every(
-        (k) => Math.abs(fit[k] - view[k]) < 0.01,
-      ),
+    fitted: viewIsFitted(),
   });
 });
 // Initial fit once the canvas has real dimensions (constructor ran pre-layout).
@@ -1715,6 +1726,16 @@ function loadDoc(
   // to another revision (a pull, an accepted proposal, a restored checkpoint)
   // is still the document the user was editing, so their undo steps stay.
   stopPlayback();
+  // It also stays where it is: same page, same view. `resumeView` is only for
+  // the start of a session.
+  const place = sameDocument
+    ? {
+        pageId: editor.page.id,
+        zoom: editor.zoom(),
+        view: editor.getView(),
+        fitted: viewIsFitted(),
+      }
+    : null;
   if (!sameDocument) editor.resetHistory();
   activeSlot = slot;
   if (slot === 'local') {
@@ -1744,13 +1765,25 @@ function loadDoc(
   useDocumentNodeTypes(doc.customNodes);
   invalidatePreview(); // custom types replaced — clear cached previews
   finalizeFrameDelete(); // a pending frame restore can't outlive its document
-  current = sync ? 0 : openingPage(slot);
+  const samePage = place
+    ? doc.pages.findIndex((page) => page.id === place.pageId)
+    : -1;
+  current = samePage >= 0 ? samePage : sync ? 0 : openingPage(slot);
   openReadable = generated;
   buildPalette();
   // Adopt the incoming document's brand palette (canvas + chrome + inputs).
   applyBrandPalette(doc.palette, false);
   showPage(doc.pages[current]!);
-  if (!sync) restoreSessionView();
+  if (place && samePage >= 0) {
+    // A page still at its automatic fit is fitted again, to its new content.
+    if (!place.fitted) {
+      editor.zoomTo(place.zoom);
+      editor.panTo(
+        place.view.x + place.view.w / 2,
+        place.view.y + place.view.h / 2,
+      );
+    }
+  } else if (!sync) restoreSessionView();
   untouchedDoc = null;
   renderFilmstrip();
   renderProblems();
@@ -1761,6 +1794,45 @@ function loadDoc(
       activeSlot === 'shared' ? '👁 shared copy' : undefined,
     );
 }
+
+/* Assistant turns as undo steps: one Ctrl+Z takes a whole turn back, on every
+ * page it changed. The editor keeps their place in each page's history; the
+ * document is replaced here. */
+function pageNames(step: DocumentStep, ids: readonly string[]): string {
+  const named = [...doc.pages, ...step.after.pages, ...step.before.pages];
+  return ids
+    .map((id) => `“${named.find((page) => page.id === id)?.name ?? id}”`)
+    .join(', ');
+}
+function showDocumentStep(
+  step: DocumentStep,
+  direction: StepDirection,
+): boolean {
+  const next = takeDocumentStep(step, doc, direction);
+  if (!next) {
+    showCanvasNote(
+      `The assistant’s changes cannot be ${direction === 'undo' ? 'undone' : 'redone'}: later changes overlap them.`,
+    );
+    return false;
+  }
+  loadDoc(next, false, activeSlot, true);
+  markDirty();
+  const elsewhere = step.pageIds.filter((id) => id !== editor.page.id);
+  if (elsewhere.length)
+    showCanvasNote(
+      `${direction === 'undo' ? 'Undid' : 'Redid'} the assistant’s changes, also on ${pageNames(step, elsewhere)}.`,
+    );
+  return true;
+}
+editor.documentSteps = {
+  take: showDocumentStep,
+  blocked: (step, direction, pageIds) =>
+    showCanvasNote(
+      direction === 'undo'
+        ? `The assistant’s changes are next to undo here, but ${pageNames(step, pageIds)} was edited after them. Undo those edits first.`
+        : `The assistant’s changes cannot be redone: ${pageNames(step, pageIds)} was edited since.`,
+    ),
+};
 
 /* Shared Agent Workspace ---------------------------------------------------
  *
@@ -1778,6 +1850,10 @@ const workspacePanelHandle = mountWorkspacePanel({
   blank: (title) => blankDocument(title),
   loadDoc: (next, sync, sameDocument) =>
     loadDoc(next, sync, 'local', sameDocument),
+  recordSteps: (steps) => {
+    for (const step of steps) editor.pushDocumentStep(step);
+    refreshChrome();
+  },
   getCurrentPageId: () => editor.page.id,
   takePendingOperations: () => editor.takePendingOperations(),
   persist: (next) => {

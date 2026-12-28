@@ -71,6 +71,10 @@ import type {
   WorkspaceOperation,
   WorkspacePresence,
 } from '../workspace/model.js';
+import {
+  assistantSteps,
+  type DocumentStep,
+} from '../workspace/document-step.js';
 import { recentDiagrams, keepDraft, readDraft } from '../workspace/library.js';
 import { openMyDiagrams, diagramTitle } from './my-diagrams.js';
 import type { ConnectAgentTarget } from './connect-agent.js';
@@ -99,6 +103,9 @@ function esc(s: string): string {
 const WORKSPACE_LINK_KEY = 'topology-dojo:workspace-link';
 /** How many recent revisions the timeline requests (server caps summaries at 50). */
 const TIMELINE_LIMIT = 30;
+/** Most revisions looked through for undo steps (the server's own limit when
+ * it is asked for operations). Further behind, checkpoints are the way back. */
+const MAX_STEP_REVISIONS = 10;
 interface StoredWorkspaceLink {
   owner?: string;
   id: string;
@@ -143,6 +150,8 @@ export interface WorkspacePanelHost {
    * not a different document — the editor keeps its undo history.
    */
   loadDoc(next: TopologyDocument, sync?: boolean, sameDocument?: boolean): void;
+  /** Put assistant turns that just reached the canvas into undo history. */
+  recordSteps(steps: readonly DocumentStep[]): void;
   /** The page id the browser is currently viewing (for lease grants). */
   getCurrentPageId(): string;
   /**
@@ -338,14 +347,16 @@ export function renderWorkspaceChoicesHtml(
 /** Pure: the named-checkpoint section — a create row plus the list, each with
  * restore / fork / delete (all browser-owner actions). */
 export function renderCheckpointsHtml(workspace: ActiveWorkspace): string {
-  const atCap = workspace.checkpoints.length >= 12;
+  // Those the assistant keeps come and go by themselves, outside the limit.
+  const own = workspace.checkpoints.filter((c) => !c.assistant).length;
+  const atCap = own >= 12;
   const list = workspace.checkpoints.length
     ? workspace.checkpoints
         .map(
           (checkpoint) =>
             `<div class="ws-checkpoint" data-cid="${esc(checkpoint.id)}">` +
             `<div class="ws-checkpoint-head"><span class="ws-v">${esc(checkpoint.name)}</span>` +
-            `<span class="hint"><span class="data">r${checkpoint.revision}</span> · ${checkpoint.pageCount} page${checkpoint.pageCount === 1 ? '' : 's'} · ${esc(checkpoint.createdBy.kind)}</span></div>` +
+            `<span class="hint"><span class="data">r${checkpoint.revision}</span> · ${checkpoint.pageCount} page${checkpoint.pageCount === 1 ? '' : 's'} · ${checkpoint.assistant ? 'assistant' : esc(checkpoint.createdBy.kind)}</span></div>` +
             `<div class="ws-actions">` +
             `<button class="btn btn-sm ws-cp-restore" data-cid="${esc(checkpoint.id)}">Restore</button>` +
             `<button class="btn btn-sm ws-cp-fork" data-cid="${esc(checkpoint.id)}">Fork</button>` +
@@ -355,7 +366,7 @@ export function renderCheckpointsHtml(workspace: ActiveWorkspace): string {
         .join('')
     : `<div class="hint">No checkpoints yet.</div>`;
   return (
-    `<h4 class="section-label">Checkpoints <span class="data">(${workspace.checkpoints.length}/12)</span></h4>` +
+    `<h4 class="section-label">Checkpoints <span class="data">(${own}/12)</span></h4>` +
     `<div class="card"><div class="ws-row">` +
     `<input id="wsCheckpointName" class="field" type="text" maxlength="120" placeholder="Name this checkpoint…" aria-label="Checkpoint name"${atCap ? ' disabled' : ''}>` +
     `<button class="btn" id="wsCheckpointCreate"${atCap ? ' disabled' : ''}>Save</button></div>` +
@@ -371,6 +382,7 @@ export function renderCheckpointsHtml(workspace: ActiveWorkspace): string {
 const TIMELINE_SOURCE_LABEL: Record<string, string> = {
   ui: 'edit',
   'agent-lease': 'agent',
+  'in-ui-agent': 'assistant',
   proposal: 'proposal',
   restore: 'restore',
   migration: 'migration',
@@ -1425,6 +1437,7 @@ export function mountWorkspacePanel(
       let revision = result.revision;
       if (result.rebased || replay) {
         const snapshot = await getWorkspace(workspace.id);
+        const changes = await changesWithTurns(workspace, snapshot.revision);
         if (activeWorkspace !== workspace || workspace.pending !== request)
           return false;
         const next =
@@ -1438,7 +1451,13 @@ export function mountWorkspacePanel(
           workspace.paused = true;
           return false;
         }
+        const steps = assistantSteps(
+          host.getDoc(),
+          changes,
+          request.operationId,
+        );
         host.loadDoc(next, false, true);
+        host.recordSteps(steps);
         target = snapshot.document;
         revision = snapshot.revision;
       }
@@ -1496,10 +1515,47 @@ export function mountWorkspacePanel(
     }
   }
 
+  /**
+   * The revisions between the canvas and `revision`, when an assistant turn is
+   * among them; otherwise nothing. Only a help for undo, so it never fails.
+   */
+  async function changesWithTurns(
+    workspace: ActiveWorkspace,
+    revision: number,
+    known?: ChangesResult | null,
+  ): Promise<ChangesResult['changes']> {
+    const since = workspace.revision;
+    if (revision <= since || revision - since > MAX_STEP_REVISIONS) return [];
+    try {
+      const log =
+        known && known.revision >= revision
+          ? known
+          : await getWorkspaceChanges(workspace.id, since);
+      if (
+        !log.changes.some(
+          (change) =>
+            change.revision > since && change.source === 'in-ui-agent',
+        )
+      )
+        return [];
+      const { changes } = await getWorkspaceChanges(
+        workspace.id,
+        since,
+        MAX_STEP_REVISIONS,
+        'operations',
+      );
+      const wanted = changes.filter((change) => change.revision <= revision);
+      return wanted.at(-1)?.revision === revision ? wanted : [];
+    } catch {
+      return [];
+    }
+  }
+
   function adoptWorkspaceSnapshot(
     snapshot: Awaited<ReturnType<typeof getWorkspace>>,
     status = 'synced',
     sameDocument = true,
+    changes: ChangesResult['changes'] = [],
   ): void {
     const workspace = activeWorkspace;
     if (
@@ -1516,7 +1572,9 @@ export function mountWorkspacePanel(
     workspace.paused = false;
     workspace.status = status;
     workspace.error = null;
+    const steps = assistantSteps(host.getDoc(), changes);
     host.loadDoc(snapshot.document, false, sameDocument);
+    host.recordSteps(steps);
     host.cloudStatus(true);
     writeWorkspaceLink();
     cacheActiveWorkspace();
@@ -1563,6 +1621,11 @@ export function mountWorkspacePanel(
       });
       if (action === 'adopt') {
         const snapshot = await getWorkspace(workspace.id);
+        const changes = await changesWithTurns(
+          workspace,
+          snapshot.revision,
+          workspace.timeline,
+        );
         if (
           activeWorkspace !== workspace ||
           workspace.syncing ||
@@ -1572,7 +1635,12 @@ export function mountWorkspacePanel(
           snapshot.revision <= workspace.revision
         )
           return;
-        adoptWorkspaceSnapshot(snapshot, 'synced · agent update received');
+        adoptWorkspaceSnapshot(
+          snapshot,
+          'synced · agent update received',
+          true,
+          changes,
+        );
       } else if (action === 'rebase') {
         await syncWorkspace(); // coordinator rebases disjoint work or reports conflict
       }

@@ -45,6 +45,21 @@ export interface Problem {
   where: string;
 }
 
+/**
+ * The document's errors as text, to tell what a change broke from what was
+ * broken before. Pages go by name only: adding one moves the others' index.
+ */
+export function documentErrors(doc: TopologyDocument): Set<string> {
+  return new Set(
+    validateDocument(doc)
+      .filter((problem) => problem.level === 'error')
+      .map(
+        ({ where, message }) =>
+          `${where.replace(/^page\[\d+\]\.?\s*/, 'page ')} ${message}`,
+      ),
+  );
+}
+
 export function validateDocument(doc: TopologyDocument): Problem[] {
   return withDocumentHitBoxes(doc.customNodes, () =>
     validateDocumentUnscoped(doc),

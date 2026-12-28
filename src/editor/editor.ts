@@ -58,6 +58,10 @@ import type {
   FieldPatch,
   WorkspaceOperation,
 } from '../workspace/model.js';
+import type {
+  DocumentStep,
+  StepDirection,
+} from '../workspace/document-step.js';
 import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
 import { captionBounds } from '../render/caption.js';
 import {
@@ -136,8 +140,8 @@ const LINK_TYPES = [
 ];
 const LINK_STYLES = ['straight', 'orthogonal', 'curved'];
 
-/** One undo / redo step. */
-interface HistoryEntry {
+/** One undo / redo step of a page. */
+interface PageEntry {
   /** The page as it was before the step, as JSON (see `serialize`). */
   page: string;
   /**
@@ -151,11 +155,35 @@ interface HistoryEntry {
 }
 
 /**
+ * A step that changed several pages at once. Every page it concerns holds the
+ * same entry, and undoing it on one takes it off all of them.
+ */
+interface DocumentEntry {
+  document: DocumentStep;
+  /** The pages whose history got it: those it changed and the one on show. */
+  holders: readonly string[];
+}
+
+type HistoryEntry = PageEntry | DocumentEntry;
+
+/** What the shell does for steps that span pages (see `DocumentEntry`). */
+export interface DocumentSteps {
+  /** Replace the document. False leaves document and history as they are. */
+  take(step: DocumentStep, direction: StepDirection): boolean;
+  /** These pages were edited after the step, so it cannot be taken now. */
+  blocked(
+    step: DocumentStep,
+    direction: StepDirection,
+    pageIds: readonly string[],
+  ): void;
+}
+
+/**
  * Page fields a history step never restores, because nothing that edits them
  * pushes an undo step:
  * - `name`: `renamePage`, and the filmstrip, which writes it on the page;
  * - `view`, `panelScale`: set through the MCP page-properties tool only.
- * (`viewBox` is edited both ways; see `HistoryEntry.resized`. The playback
+ * (`viewBox` is edited both ways; see `PageEntry.resized`. The playback
  * and presentation fields — caption, duration, transition, emphasis,
  * lineJumps, linkAttach, portLabels — all go through `updatePageProps` /
  * `applyEmphasis`, which do push a step, so they are restored.)
@@ -375,6 +403,8 @@ export class Editor {
     { undo: HistoryEntry[]; redo: HistoryEntry[] }
   >();
   private static readonly MAX_STASHED_HISTORIES = 32;
+  /** Set by the shell, which owns the document this page belongs to. */
+  documentSteps: DocumentSteps | null = null;
   /**
    * Gesture-native operation buffer (Packet S2). Each mutating gesture records
    * the semantic `WorkspaceOperation`(s) it just performed here, right where it
@@ -419,8 +449,7 @@ export class Editor {
    * page, and the redo stack that entry replaced: what `cancelGesture` puts
    * back so a cancelled gesture leaves no trace in history.
    */
-  private gestureUndo: { entry: HistoryEntry; redo: HistoryEntry[] } | null =
-    null;
+  private gestureUndo: { entry: PageEntry; redo: HistoryEntry[] } | null = null;
   /**
    * A press on a bend handle of the selected link. `index` is the waypoint
    * being dragged; with `insert` set the press was on a segment's "+" handle
@@ -1082,7 +1111,7 @@ export class Editor {
    * Set the page's viewBox (canvas extent) and reframe to it. Not placed on the
    * undo stack — a structural change like the filmstrip rename, kept out so that
    * undoing node edits never resets pan/zoom. Undoing an earlier step does not
-   * bring the old size back either (see `HistoryEntry.resized`).
+   * bring the old size back either (see `PageEntry.resized`).
    */
   setViewBox(vb: string): void {
     if (this.page.viewBox !== vb) this.emitPagePatch({ set: { viewBox: vb } });
@@ -2619,26 +2648,28 @@ export class Editor {
     return this.undoStack.length;
   }
 
-  private snapshot(): void {
+  private snapshot(): PageEntry {
     this.nudgeActive = false; // any new snapshot ends a nudge-coalescing run
-    this.undoStack.push(this.capture(false));
+    const entry = this.capture(false);
+    this.undoStack.push(entry);
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.redoStack = [];
+    return entry;
   }
 
   /** The page as it is now, as a history entry. */
-  private capture(resized: boolean): HistoryEntry {
+  private capture(resized: boolean): PageEntry {
     return { page: JSON.stringify(serialize(this.page)), resized };
   }
 
   /**
    * Mark the step just pushed as one that resizes the canvas itself ("fit
    * page to content", a tidy that grows the page), so undoing it puts the old
-   * size back. See `HistoryEntry.resized`.
+   * size back. See `PageEntry.resized`.
    */
   private markResized(): void {
     const step = this.undoStack[this.undoStack.length - 1];
-    if (step) step.resized = true;
+    if (step && 'resized' in step) step.resized = true;
   }
 
   /**
@@ -2694,6 +2725,82 @@ export class Editor {
     this.histories.clear();
     this.nudgeActive = false;
     clearTimeout(this.nudgeTimer);
+  }
+
+  /**
+   * Record a change to several pages, already made, as one undo step on each
+   * page it changed and on the page being shown, so Ctrl+Z right after it
+   * takes it back wherever the person is looking.
+   */
+  pushDocumentStep(step: DocumentStep): void {
+    this.endNudgeRun();
+    const exists = new Set(step.after.pages.map((page) => page.id));
+    const holders = [...new Set([this.page.id, ...step.pageIds])].filter((id) =>
+      exists.has(id),
+    );
+    // One entry for all: that is how the pages know it is the same step.
+    const entry: DocumentEntry = { document: step, holders };
+    for (const id of holders) {
+      const history = this.historyOf(id);
+      history.undo.push(entry);
+      if (history.undo.length > 100) history.undo.shift();
+      if (id === this.page.id) this.redoStack = [];
+      else this.histories.set(id, { undo: history.undo, redo: [] });
+    }
+  }
+
+  /**
+   * Where a step stands: `undo` when it is in effect, `redo` when it has been
+   * undone, null when no page remembers it.
+   */
+  documentStepState(id: string): StepDirection | null {
+    const pages = [this.page.id, ...this.histories.keys()];
+    const holds = (direction: StepDirection) =>
+      pages.some((page) =>
+        this.historyOf(page)[direction].some(
+          (entry) => 'document' in entry && entry.document.id === id,
+        ),
+      );
+    return holds('undo') ? 'undo' : holds('redo') ? 'redo' : null;
+  }
+
+  /** A page's stacks, wherever they are kept at the moment. */
+  private historyOf(pageId: string): {
+    undo: HistoryEntry[];
+    redo: HistoryEntry[];
+  } {
+    return pageId === this.page.id
+      ? { undo: this.undoStack, redo: this.redoStack }
+      : (this.histories.get(pageId) ?? { undo: [], redo: [] });
+  }
+
+  /**
+   * Undo or redo a step on all pages that hold it. It has to be the next one
+   * on each of them: anything on top was made with the step in place, as a
+   * snapshot that would bring it back.
+   */
+  private takeDocumentEntry(
+    entry: DocumentEntry,
+    direction: StepDirection,
+  ): void {
+    const { document: step, holders } = entry;
+    const later = holders.filter(
+      (id) => this.historyOf(id)[direction].at(-1) !== entry,
+    );
+    if (later.length) {
+      this.documentSteps?.blocked(step, direction, later);
+      return;
+    }
+    // The shell loads the resulting document, which may put another page on
+    // the canvas; the stacks move with their page ids.
+    if (!this.documentSteps?.take(step, direction)) return;
+    const other = direction === 'undo' ? 'redo' : 'undo';
+    for (const id of holders) {
+      const history = this.historyOf(id);
+      history[direction].pop();
+      history[other].push(entry);
+    }
+    this.afterHistoryStep();
   }
 
   /* ── gesture → operation funnel (Packet S2) ───────────────────────
@@ -2859,7 +2966,7 @@ export class Editor {
    * the whole page, and restoring all of it used to undo a page rename or a
    * canvas resize made AFTER the step being undone.
    */
-  private restore(entry: HistoryEntry): void {
+  private restore(entry: PageEntry): void {
     const p = JSON.parse(entry.page) as Record<string, unknown>;
     const page = this.page as unknown as Record<string, unknown>;
     // serialize() emits every mutable page field (undefined included), so its
@@ -2878,9 +2985,11 @@ export class Editor {
     // undo entry (or is about to push one), and stepping through history
     // under it leaves the drag impossible to undo.
     if (this.gestureActive()) return;
-    const prev = this.undoStack.pop();
+    const prev = this.undoStack.at(-1);
     if (prev === undefined) return;
     this.endNudgeRun();
+    if ('document' in prev) return this.takeDocumentEntry(prev, 'undo');
+    this.undoStack.pop();
     // Undo/redo replace the page wholesale; emitting precise inverse ops isn't
     // worth the risk, so we drop any buffered intent and let the sync fall back
     // to the snapshot diff, which computes the correct net delta.
@@ -2894,9 +3003,11 @@ export class Editor {
 
   redo(): void {
     if (this.gestureActive()) return; // see undo
-    const next = this.redoStack.pop();
+    const next = this.redoStack.at(-1);
     if (next === undefined) return;
     this.endNudgeRun();
+    if ('document' in next) return this.takeDocumentEntry(next, 'redo');
+    this.redoStack.pop();
     this.pendingOps = [];
     this.undoStack.push(this.capture(next.resized));
     this.restore(next);
@@ -6507,11 +6618,7 @@ export class Editor {
    */
   private snapshotForGesture(): void {
     const redo = this.redoStack;
-    this.snapshot();
-    this.gestureUndo = {
-      entry: this.undoStack[this.undoStack.length - 1]!,
-      redo,
-    };
+    this.gestureUndo = { entry: this.snapshot(), redo };
   }
 
   /** Let go of the pointer capture the gesture in flight holds, if any. */
