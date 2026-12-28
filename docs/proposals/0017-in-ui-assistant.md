@@ -88,6 +88,9 @@ the tab does not end it, and the drawer reads the result from the history.
    after a reload. It asks how many later changes may go with it, and the
    coordinator refuses if another arrives meanwhile. The browser remembers which
    turns it took back, so none is offered for undo twice.
+   A canvas that was behind records the turns among up to 50 revisions it
+   catches up on. Further behind it forgets its undo history instead, because an
+   older step would bring back a page from before the turn and everything else.
 9. **Where the drawer sits.** Beside the properties panel from 1,440px, where
    about 520px of canvas is left with the library open. Below that the two
    take turns. On a phone it is a sheet over the stage.

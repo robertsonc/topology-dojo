@@ -103,9 +103,11 @@ function esc(s: string): string {
 const WORKSPACE_LINK_KEY = 'topology-dojo:workspace-link';
 /** How many recent revisions the timeline requests (server caps summaries at 50). */
 const TIMELINE_LIMIT = 30;
-/** Most revisions looked through for undo steps (the server's own limit when
- * it is asked for operations). Further behind, checkpoints are the way back. */
-const MAX_STEP_REVISIONS = 10;
+/** Most revisions turned into undo steps. Further behind, checkpoints are the
+ * way back. */
+const MAX_STEP_REVISIONS = 50;
+/** Revisions asked for at once; the server gives fewer with operations. */
+const LOG_PAGE = 50;
 interface StoredWorkspaceLink {
   owner?: string;
   id: string;
@@ -150,8 +152,12 @@ export interface WorkspacePanelHost {
    * not a different document — the editor keeps its undo history.
    */
   loadDoc(next: TopologyDocument, sync?: boolean, sameDocument?: boolean): void;
-  /** Put assistant turns that just reached the canvas into undo history. */
-  recordSteps(steps: readonly DocumentStep[]): void;
+  /**
+   * Put assistant turns that just reached the canvas into undo history. Null:
+   * there are turns that cannot be steps. The history is then forgotten,
+   * because an older step would bring back a page from before them.
+   */
+  recordSteps(steps: readonly DocumentStep[] | null): void;
   /** The page id the browser is currently viewing (for lease grants). */
   getCurrentPageId(): string;
   /**
@@ -1467,11 +1473,9 @@ export function mountWorkspacePanel(
           workspace.paused = true;
           return false;
         }
-        const steps = assistantSteps(
-          host.getDoc(),
-          changes,
-          request.operationId,
-        );
+        const steps =
+          changes &&
+          assistantSteps(host.getDoc(), changes, request.operationId);
         host.loadDoc(next, false, true);
         host.recordSteps(steps);
         target = snapshot.document;
@@ -1531,47 +1535,65 @@ export function mountWorkspacePanel(
     }
   }
 
+  /** Every revision after `since` up to `revision`, or null when some of them
+   * are no longer kept. */
+  async function readLog(
+    id: string,
+    since: number,
+    revision: number,
+    detail: 'summary' | 'operations',
+  ): Promise<ChangesResult['changes'] | null> {
+    const changes: ChangesResult['changes'] = [];
+    for (let at = since; at < revision; ) {
+      const page = await getWorkspaceChanges(id, at, LOG_PAGE, detail);
+      const next = page.nextRevision ?? page.revision;
+      if (page.checkpointRequired || next <= at) return null;
+      changes.push(...page.changes.filter((c) => c.revision <= revision));
+      at = next;
+    }
+    return changes.length === revision - since ? changes : null;
+  }
+
   /**
    * The revisions between the canvas and `revision`, when an assistant turn is
-   * among them; otherwise nothing. Only a help for undo, so it never fails.
+   * among them; otherwise nothing. Null when one is, or may be, but they cannot
+   * be followed one by one. Only a help for undo, so it never fails.
    */
   async function changesWithTurns(
     workspace: ActiveWorkspace,
     revision: number,
     known?: ChangesResult | null,
-  ): Promise<ChangesResult['changes']> {
+  ): Promise<ChangesResult['changes'] | null> {
     const since = workspace.revision;
-    if (revision <= since || revision - since > MAX_STEP_REVISIONS) return [];
+    if (revision <= since) return [];
     try {
       const log =
-        known && known.revision >= revision
-          ? known
-          : await getWorkspaceChanges(workspace.id, since);
+        known &&
+        known.revision >= revision &&
+        known.changes.some((change) => change.revision === since + 1)
+          ? known.changes
+          : await readLog(workspace.id, since, revision, 'summary');
+      if (!log) return null;
       if (
-        !log.changes.some(
+        !log.some(
           (change) =>
             change.revision > since && change.source === 'in-ui-agent',
         )
       )
         return [];
-      const { changes } = await getWorkspaceChanges(
-        workspace.id,
-        since,
-        MAX_STEP_REVISIONS,
-        'operations',
-      );
-      const wanted = changes.filter((change) => change.revision <= revision);
-      return wanted.at(-1)?.revision === revision ? wanted : [];
+      return revision - since > MAX_STEP_REVISIONS
+        ? null
+        : await readLog(workspace.id, since, revision, 'operations');
     } catch {
-      return [];
+      return null;
     }
   }
 
   function adoptWorkspaceSnapshot(
     snapshot: Awaited<ReturnType<typeof getWorkspace>>,
-    status = 'synced',
-    sameDocument = true,
-    changes: ChangesResult['changes'] = [],
+    status: string,
+    sameDocument: boolean,
+    changes: ChangesResult['changes'] | null,
   ): void {
     const workspace = activeWorkspace;
     if (
@@ -1588,7 +1610,7 @@ export function mountWorkspacePanel(
     workspace.paused = false;
     workspace.status = status;
     workspace.error = null;
-    const steps = assistantSteps(host.getDoc(), changes);
+    const steps = changes && assistantSteps(host.getDoc(), changes);
     host.loadDoc(snapshot.document, false, sameDocument);
     host.recordSteps(steps);
     host.cloudStatus(true);
@@ -1813,7 +1835,7 @@ export function mountWorkspacePanel(
         cacheActiveWorkspace();
         if (workspaceHasLocalChanges(activeWorkspace)) scheduleWorkspaceSync();
         else host.cloudStatus(true);
-      } else adoptWorkspaceSnapshot(snapshot, 'synced', false);
+      } else adoptWorkspaceSnapshot(snapshot, 'synced', false, []);
       updateWorkspaceChip();
       connectWorkspaceSocket();
       void refreshWorkspaceState(false);
@@ -2091,7 +2113,9 @@ export function mountWorkspacePanel(
         await syncWorkspace();
         if (activeWorkspace !== recovering) return;
       } else if (matchesCanvas(saved.syncedFingerprint)) {
-        adoptWorkspaceSnapshot(snapshot);
+        // Nothing was edited since this browser's last sync, so there is no
+        // undo history that turns would have to go into.
+        adoptWorkspaceSnapshot(snapshot, 'synced', true, []);
       } else {
         activeWorkspace.paused = true;
         activeWorkspace.status = 'local recovery paused';
@@ -2217,6 +2241,7 @@ export function mountWorkspacePanel(
     ) => {
       if (!isCurrent()) return;
       const snapshot = await getWorkspace(workspace.id);
+      const changes = await changesWithTurns(workspace, snapshot.revision);
       if (!isCurrent()) return;
       if (
         unchanged() &&
@@ -2224,7 +2249,7 @@ export function mountWorkspacePanel(
         !workspace.syncing &&
         !workspace.paused
       ) {
-        adoptWorkspaceSnapshot(snapshot, status);
+        adoptWorkspaceSnapshot(snapshot, status, true, changes);
         await refreshWorkspaceState(false);
       } else await refreshWorkspaceState(true);
     };
@@ -2241,9 +2266,10 @@ export function mountWorkspacePanel(
         host.getDoc(),
       );
       void getWorkspace(workspace.id)
-        .then((snapshot) => {
+        .then(async (snapshot) => {
+          const changes = await changesWithTurns(workspace, snapshot.revision);
           if (!unchanged()) return;
-          adoptWorkspaceSnapshot(snapshot, 'reloaded · synced');
+          adoptWorkspaceSnapshot(snapshot, 'reloaded · synced', true, changes);
           void refreshWorkspaceState(false);
         })
         .catch(actionFailure);

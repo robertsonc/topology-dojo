@@ -1897,7 +1897,8 @@ const workspacePanelHandle = mountWorkspacePanel({
   loadDoc: (next, sync, sameDocument) =>
     loadDoc(next, sync, 'local', sameDocument),
   recordSteps: (steps) => {
-    for (const step of steps) editor.pushDocumentStep(step);
+    if (steps) for (const step of steps) editor.pushDocumentStep(step);
+    else editor.resetHistory();
     refreshChrome();
   },
   getCurrentPageId: () => editor.page.id,
@@ -7102,6 +7103,7 @@ async function openAssistantDrawer(): Promise<void> {
     sharedCopy: () => !localSlot(),
     emptyDocument: () =>
       doc.pages.every((page) => !page.nodes.length && !page.zones?.length),
+    pageId: () => editor.page.id,
     selection: () => {
       const zone = editor.getSelectedZone();
       return {

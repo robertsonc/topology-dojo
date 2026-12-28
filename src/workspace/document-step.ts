@@ -64,20 +64,20 @@ function withoutPages(
  * they go into the "before" of the turns after them. `ownOperationId` is this
  * browser's own commit, which the canvas already shows.
  *
- * Empty when the revisions do not apply to the canvas one by one; the turn can
+ * Null when the revisions do not apply to the canvas one by one; a turn can
  * then still be taken back from its checkpoint.
  */
 export function assistantSteps(
   live: TopologyDocument,
   changes: ChangesResult['changes'],
   ownOperationId?: string,
-): DocumentStep[] {
+): DocumentStep[] | null {
   const steps: DocumentStep[] = [];
   let document = live;
   try {
     for (const change of changes) {
       if (change.operationId === ownOperationId) continue;
-      if (!change.operations) return [];
+      if (!change.operations) return null;
       const next = applyOperations(document, change.operations);
       if (change.source === 'in-ui-agent')
         steps.push({
@@ -89,7 +89,7 @@ export function assistantSteps(
       document = next;
     }
   } catch {
-    return [];
+    return null;
   }
   return steps;
 }

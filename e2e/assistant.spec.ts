@@ -37,6 +37,8 @@ class Server {
   turn: Turn = () => [];
   refuse: AgentRefusal | null = null;
   conflict = false;
+  /** Set to hold the canvas's saves until it resolves. */
+  saving: Promise<void> | null = null;
   /** Set to hold a turn until it resolves. */
   gate: Promise<void> | null = null;
   /** Drop the connection instead of answering; the turn still runs. */
@@ -175,6 +177,7 @@ class Server {
     }
     if (path.endsWith('/operations')) {
       const commit = body() as unknown as CommitRequest;
+      await this.saving;
       const rebased = commit.baseRevision !== this.revision;
       const revision = this.commit(commit.operations, 'ui', commit.operationId);
       return json({ ok: true, revision, rebased, summary: {} });
@@ -182,10 +185,25 @@ class Server {
     if (path.endsWith('/manifest'))
       return json({ id: 'ws_e2e', revision: this.revision, pages: [] });
     if (path.endsWith('/changes')) {
+      // As the coordinator does: a page at a time, short with operations.
       const since = Number(url.searchParams.get('since') ?? 0);
+      const detailed = url.searchParams.get('detail') === 'operations';
+      const limit = Math.min(
+        detailed ? 10 : 50,
+        Number(url.searchParams.get('limit') ?? 20),
+      );
+      const changes = this.log
+        .filter((change) => change.revision > since)
+        .slice(0, limit);
+      const last = changes.at(-1)?.revision ?? since;
       return json({
         revision: this.revision,
-        changes: this.log.filter((change) => change.revision > since),
+        historyFloor: 0,
+        checkpointRequired: false,
+        changes: detailed
+          ? changes
+          : changes.map(({ operations: _operations, ...summary }) => summary),
+        nextRevision: last < this.revision ? last : null,
       });
     }
     if (path.endsWith('/proposals') || path.endsWith('/checkpoints'))
@@ -431,6 +449,93 @@ test('the assistant is told everything that is selected', async ({ page }) => {
     selection: { nodes: ids(shown.nodes), links: ids(shown.links) },
   });
 });
+
+test('what was selected and shown when a message is sent goes with it', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  await clickNode(page, 'ec');
+  // The save this edit starts meets someone else's change, which reloads the
+  // canvas while the message waits for it.
+  let saved = () => {};
+  server.saving = new Promise((resolve) => (saved = resolve));
+  await page.keyboard.press('ArrowRight');
+  server.commit(rename('Theirs', [0])(server.document), 'ui', 'op_theirs');
+  await ask(page, 'Make this red');
+  await expect(drawer(page).getByText('Saving your last edits…')).toBeVisible();
+  const shown = server.document.pages[1]!.id;
+  await page.locator('[data-page="0"] .frame-sel').click();
+  await expect(page.locator('#frames-ind')).toHaveText('1/2');
+  saved();
+  await expect.poll(() => server.asked.length).toBe(1);
+  expect(server.asked[0]).toMatchObject({
+    pageId: shown,
+    selection: { nodes: ['ec'] },
+  });
+});
+
+/** Others make `count` changes, then the assistant renames the firewalls. */
+const renameAfter =
+  (server: Server, count: number): Turn =>
+  () => {
+    for (let index = 1; index <= count; index++)
+      server.commit(
+        [
+          {
+            type: 'element.patch',
+            pageId: server.document.pages[1]!.id,
+            kind: 'nodes',
+            elementId: 'user',
+            patch: { set: { label: `User ${index}` } },
+          },
+        ],
+        'ui',
+        `op_other_${index}`,
+      );
+    return rename('Edge guard')(server.document);
+  };
+
+for (const [others, still] of [
+  [24, 'undoes only the turn'],
+  [60, 'leaves everything as it is'],
+] as const)
+  test(`${others} revisions behind, Ctrl+Z ${still}`, async ({ page }) => {
+    const server = await serve(page);
+    await openOnCloudDiagram(page);
+    const before = label(server, 1)!;
+    const at = (id: string) =>
+      server.document.pages[1]!.nodes.find((node) => node.id === id)!;
+    const start = at('ec').x;
+    await clickNode(page, 'ec');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => at('ec').x).toBeGreaterThan(start);
+    const moved = at('ec').x;
+
+    server.turn = renameAfter(server, others);
+    await ask(page, 'Rename the firewalls');
+    await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+    await page.locator('#page-canvas').focus();
+    await page.keyboard.press('Control+z');
+    if (others === 24) {
+      await expect.poll(() => at('fw').label).toBe(before);
+      await expect(drawn(page, before).first()).toBeVisible();
+    } else {
+      // Too far to follow step by step, so the older steps are gone too: they
+      // would bring back a page from before all of it.
+      await page.waitForTimeout(800);
+      expect(at('fw').label).toBe('Edge guard');
+      await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+      // The drawer still can, from the version kept before the turn.
+      await drawer(page)
+        .getByRole('button', { name: 'Undo', exact: true })
+        .click();
+      await expect.poll(() => at('fw').label).toBe(before);
+      await expect(drawn(page, before).first()).toBeVisible();
+    }
+    expect(at('user').label).toBe(`User ${others}`);
+    expect(at('ec').x).toBe(moved);
+  });
 
 test('Escape closes the drawer and leaves the turn running; Stop ends it', async ({
   page,

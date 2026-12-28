@@ -26,10 +26,11 @@ const FIXTURE = String.raw`
 import { defaultHandler } from './worker/default-handler.ts';
 import { TopologyChat as RealChat } from './worker/chat.ts';
 import { TopologyDocument as RealDocument } from './worker/document.ts';
-export { TopologyRegistry } from './worker/registry.ts';
+import { TopologyRegistry as RealRegistry } from './worker/registry.ts';
 export { AnalyticsLog } from './worker/analytics.ts';
 
 const calls = [];
+const admissions = [];
 let release = () => {};
 
 const op = (type, rest) => ({ type, ...rest });
@@ -109,6 +110,7 @@ export class TopologyDocument extends RealDocument {
   }
   async applyChatTurn(...args) { return this.lose('applyChatTurn', await super.applyChatTurn(...args)); }
   async propose(...args) { return this.lose('propose', await super.propose(...args)); }
+  async getSnapshot(...args) { return this.lose('getSnapshot', await super.getSnapshot(...args)); }
   async closeOperation(...args) {
     if (this.lost.closeOperation) return this.lose('closeOperation');
     return super.closeOperation(...args);
@@ -121,6 +123,20 @@ export class TopologyDocument extends RealDocument {
       await this.applyUserOperations(ownerId, { kind: 'user', id: ownerId }, { operationId: crypto.randomUUID(), baseRevision, operations: [label('p1', 'a', text)] });
     }
     return kept;
+  }
+}
+
+// Someone else's change can land just before a turn gets the lock.
+export class TopologyRegistry extends RealRegistry {
+  async beginAssistantTurn(...args) {
+    const plan = admissions.shift();
+    if (plan) {
+      const ns = this.env.TOPOLOGY_DOCUMENT;
+      const stub = ns.get(ns.idFromName(plan.name));
+      if (plan.breaks) await stub.arrange({ lost: { getSnapshot: 1 } });
+      else await stub.applyUserOperations(plan.uid, { kind: 'user', id: plan.uid }, { operationId: crypto.randomUUID(), baseRevision: 0, operations: [label('p1', 'a', 'Theirs')] });
+    }
+    return super.beginAssistantTurn(...args);
   }
 }
 
@@ -146,6 +162,10 @@ export default {
       const { name, record } = await request.json();
       const ns = env.CHAT_AGENT;
       await ns.get(ns.idFromName(name)).abandon(record);
+      return new Response('ok');
+    }
+    if (url.pathname === '/__admission') {
+      admissions.push(await request.json());
       return new Response('ok');
     }
     if (url.pathname === '/__arrange') {
@@ -286,6 +306,18 @@ class Person {
       body: JSON.stringify({
         name: `document:${this.uid}:${this.workspaceId}`,
         plan,
+      }),
+    });
+  }
+
+  /** What happens right before this person's next turn gets the lock. */
+  async beforeAdmission(plan: { breaks?: boolean } = {}): Promise<void> {
+    await handle.fetch('/__admission', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: `document:${this.uid}:${this.workspaceId}`,
+        uid: this.uid,
+        ...plan,
       }),
     });
   }
@@ -461,6 +493,25 @@ describe('who may use it', () => {
 });
 
 describe('a turn', () => {
+  it('starts from the diagram as it is once the turn before it is over', async () => {
+    const me = await Person.create('220');
+    await me.beforeAdmission();
+    const { record } = await me.turn('#label');
+    // On the older diagram this would have been a conflict, so a proposal.
+    expect(record).toMatchObject({ status: 'done', change: { revision: 2 } });
+    expect(record.proposal).toBeUndefined();
+    expect(await me.label('a')).toBe('Assistant');
+  });
+
+  it('that cannot read the diagram does not block the next one', async () => {
+    const me = await Person.create('221');
+    await me.beforeAdmission({ breaks: true });
+    const res = await me.chat('#label');
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as AgentRefusal).error).toBe('failed');
+    expect((await me.turn('#label')).record.status).toBe('done');
+  });
+
   it('changes two pages as one revision and reports each step', async () => {
     const me = await Person.create('200');
     await modelCalls();

@@ -255,9 +255,8 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     const service = new WorkspaceService(this.env, input.user, {
       migrateLegacyOnAccess: false,
     });
-    let snapshot: WorkspaceSnapshot;
     try {
-      snapshot = await service.snapshot(input.workspaceId);
+      await service.manifest(input.workspaceId);
     } catch (error) {
       console.error('assistant could not open the workspace', error);
       return refused(
@@ -281,6 +280,14 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
             retryAfterMs: admission.limit.retryAfterMs,
           });
 
+    // Read only now: until the lock was free, another turn could change it.
+    let snapshot: WorkspaceSnapshot;
+    try {
+      snapshot = await service.snapshot(input.workspaceId);
+    } catch (error) {
+      await registry.endAssistantTurn(input.turnId);
+      throw error;
+    }
     const earlier = await this.turns();
     const turn = new RunningTurn({
       id: input.turnId,

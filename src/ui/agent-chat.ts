@@ -59,7 +59,9 @@ export interface AgentChatHost {
   /** The canvas shows a shared copy, not the person's own document. */
   sharedCopy(): boolean;
   emptyDocument(): boolean;
-  /** What is selected on the page being shown. */
+  /** The page being shown. */
+  pageId(): string;
+  /** What is selected on it. */
   selection(): TurnSelection;
   undoState(turnId: string): TurnUndoState;
   /** Take a turn back on the canvas. False: later edits overlap it. */
@@ -519,7 +521,11 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
   async function ask(text: string): Promise<void> {
     const request = text.trim();
     if (!request || running || !workspaceId) return;
-    const tooMuch = selectionProblem(host.selection());
+    // As they are now: saving can reload the canvas, which selects nothing,
+    // and another page can be opened meanwhile.
+    const pageId = host.pageId();
+    const selection = host.selection();
+    const tooMuch = selectionProblem(selection);
     if (tooMuch) {
       showProblem(tooMuch);
       return;
@@ -578,8 +584,8 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
           workspaceId: target.workspaceId,
           turnId,
           message: request,
-          pageId: target.pageId,
-          selection: host.selection(),
+          pageId,
+          selection,
         },
         (event) => {
           if (mine !== generation) return;

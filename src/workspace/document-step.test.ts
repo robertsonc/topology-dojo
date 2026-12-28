@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankPage, type TopologyDocument } from '../pages/model.js';
-import { assistantSteps, takeDocumentStep } from './document-step.js';
+import * as documentSteps from './document-step.js';
 import type { ChangesResult, WorkspaceOperation } from './model.js';
 import { applyOperations, summarizeOperations } from './operations.js';
 
@@ -55,6 +55,11 @@ function change(
 
 const labels = (document: TopologyDocument) =>
   document.pages.flatMap((p) => p.nodes.map((n) => n.label ?? n.id));
+
+const { takeDocumentStep } = documentSteps;
+const assistantSteps = (
+  ...args: Parameters<typeof documentSteps.assistantSteps>
+) => documentSteps.assistantSteps(...args)!;
 
 describe('assistant turns as undo steps', () => {
   it('goes back and forth over both pages of a turn', () => {
@@ -152,13 +157,13 @@ describe('assistant turns as undo steps', () => {
     ]);
   });
 
-  it('gives up quietly when the revisions do not fit the canvas', () => {
+  it('says so when the revisions do not fit the canvas', () => {
     expect(
       assistantSteps(diagram(), [
         change(1, 'in-ui-agent', [label('p1', 'gone', 'x')]),
       ]),
-    ).toEqual([]);
+    ).toBeNull();
     const { operations: _left, ...summary } = change(1, 'in-ui-agent', []);
-    expect(assistantSteps(diagram(), [summary])).toEqual([]);
+    expect(assistantSteps(diagram(), [summary])).toBeNull();
   });
 });
