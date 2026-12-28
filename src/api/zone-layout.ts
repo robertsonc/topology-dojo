@@ -10,7 +10,9 @@
  * - A zone with a map backdrop keeps its members where they stand on the map:
  *   only the zone as a whole moves.
  * - Zones that share nodes stand side by side, or on the four sides of what
- *   they share, so each still holds only its own.
+ *   they share, so each still holds only its own. A map stays in one piece:
+ *   what shares a node with it goes to the side where that node is, and only
+ *   a node in the thick of the map leaves its zone reaching over others.
  * - A zone with a locked member stays with that member; the rest go round it.
  *
  * Where it does not all fit, the page has to grow (`layoutPage` does that):
@@ -168,6 +170,18 @@ export function layoutZones(
     );
   };
 
+  /** The same for members of a zone: its box gives each a least room. */
+  const memberBox = (items: readonly Item[]): BoundsRect =>
+    union([
+      itemsBox(items),
+      ...items.map((i) => ({
+        x: i.x - ZONE_MEMBER_PAD_X,
+        y: i.y - ZONE_MEMBER_PAD_Y,
+        w: ZONE_MEMBER_PAD_X * 2,
+        h: ZONE_MEMBER_PAD_Y * 2,
+      })),
+    ]);
+
   /** A zone's box with the boxes of the zones inside it. */
   const treeBox = (z: ZoneConfig): BoundsRect =>
     union([
@@ -205,17 +219,7 @@ export function layoutZones(
     if (fixed) opts.separate(nodes);
     else if (nodes.length > 1) opts.arrange(nodes);
     carryAnchors(items);
-    return block(items, () =>
-      union([
-        itemsBox(items),
-        ...(inZones ? items : []).map((i) => ({
-          x: i.x - ZONE_MEMBER_PAD_X,
-          y: i.y - ZONE_MEMBER_PAD_Y,
-          w: ZONE_MEMBER_PAD_X * 2,
-          h: ZONE_MEMBER_PAD_Y * 2,
-        })),
-      ]),
-    );
+    return block(items, () => (inZones ? memberBox : itemsBox)(items));
   };
 
   /** Loose items at one level: each its own block when blocks are ranked. */
@@ -275,6 +279,59 @@ export function layoutZones(
   };
 
   /**
+   * Where the part of a zone that is off a map goes: the side of the map, and
+   * how far off its middle, level with the nodes the zone has on it.
+   */
+  const sideOfMap = (
+    z: ZoneConfig,
+    map: Part,
+    arm: readonly Part[],
+    blocks: ReadonlyMap<Part, Block>,
+    free: ReadonlySet<Side>,
+  ): { side: Side; level: number } => {
+    const mine = membersOf.get(z.id)!;
+    const pad = zonePadding(z);
+    const on = map.items.filter((i) => mine.has(i.id));
+    const others = map.items
+      .filter((i) => !mine.has(i.id))
+      .map((i) => itemsBox([i]));
+    const shared = memberBox(on.length ? on : map.items);
+    const cx = shared.x + shared.w / 2;
+    const cy = shared.y + shared.h / 2;
+    const half = (side: 'l' | 'r' | 't' | 'b'): number =>
+      Math.max(...arm.map((p) => blocks.get(p)![side]));
+    const x0 = Math.min(shared.x, cx - half('l')) - pad.paddingLeft;
+    const x1 = Math.max(shared.x + shared.w, cx + half('r')) + pad.paddingRight;
+    const y0 = Math.min(shared.y, cy - half('t')) - pad.paddingTop;
+    const y1 =
+      Math.max(shared.y + shared.h, cy + half('b')) + pad.paddingBottom;
+    const m = blocks.get(map)!;
+    const sides = {
+      left: { level: cy, way: shared.x + m.l },
+      right: { level: cy, way: m.r - shared.x - shared.w },
+      down: { level: cx, way: m.b - shared.y - shared.h },
+      up: { level: cx, way: shared.y + m.t },
+    };
+    const over = (side: Side, o: BoundsRect): boolean => {
+      const inX = o.x < x1 && o.x + o.w > x0;
+      const inY = o.y < y1 && o.y + o.h > y0;
+      if (side === 'left') return inY && o.x < shared.x + shared.w;
+      if (side === 'right') return inY && o.x + o.w > shared.x;
+      if (side === 'up') return inX && o.y < shared.y + shared.h;
+      return inX && o.y + o.h > shared.y;
+    };
+    return (free.size ? [...free] : (['right'] as const))
+      .map((side) => ({
+        side,
+        ...sides[side],
+        cost: others.filter((o) => over(side, o)).length,
+      }))
+      .reduce((a, b) =>
+        b.cost < a.cost || (b.cost === a.cost && b.way < a.way) ? b : a,
+      );
+  };
+
+  /**
    * Zones that share nodes: every set of nodes held by the same zones is one
    * part, and the parts stand in a row in which each zone's are next to each
    * other. Where three or four zones share a node no row does that (a firewall
@@ -324,7 +381,7 @@ export function layoutZones(
     const line = (
       from: Part,
       rest: readonly Part[],
-      side: 'left' | 'right' | 'up' | 'down',
+      side: Side,
       edge: number,
     ): void => {
       const across = side === 'left' || side === 'right';
@@ -336,16 +393,23 @@ export function layoutZones(
         const [near, far] = across ? [b.l, b.r] : [b.t, b.b];
         const back = side === 'left' || side === 'up';
         const c = back ? -(at + far) : at + near;
-        put(b, across ? c : 0, across ? 0 : c);
+        const level = levels.get(p) ?? 0;
+        put(b, across ? c : level, across ? level : c);
         at += near + far;
         last = p;
       }
     };
 
-    const hub = row.reduce((h, p) =>
-      topsOf(p).length > topsOf(h).length ? p : h,
-    );
-    if (!misplaced(row) || group.length > 4 || topsOf(hub).length < 3) {
+    /** How far off the middle of the hub a part beside it stands. */
+    const levels = new Map<Part, number>();
+    const map = row.find((p) => p.fixed);
+    const hub =
+      map ??
+      row.reduce((h, p) => (topsOf(p).length > topsOf(h).length ? p : h));
+    if (
+      !map &&
+      (!misplaced(row) || group.length > 4 || topsOf(hub).length < 3)
+    ) {
       const first = blocks.get(row[0]!)!;
       put(first, 0, 0);
       line(row[0]!, row.slice(1), 'right', first.r);
@@ -353,25 +417,52 @@ export function layoutZones(
     }
     // One side of the hub for each zone, the largest ones left and right.
     const arms = group
-      .map((z) =>
-        inOrder(
+      .map((z) => ({
+        z,
+        parts: inOrder(
           [hub, ...row.filter((p) => p !== hub && group[topsOf(p)[0]!] === z)],
           1,
         ).slice(1),
-      )
+      }))
+      .filter((arm) => arm.parts.length)
       .sort(
         (a, b) =>
-          b.reduce((s, p) => s + p.items.length, 0) -
-          a.reduce((s, p) => s + p.items.length, 0),
+          b.parts.reduce((s, p) => s + p.items.length, 0) -
+          a.parts.reduce((s, p) => s + p.items.length, 0),
       );
-    const [left = [], right = [], down = [], up = []] = arms;
+    put(blocks.get(hub)!, 0, 0);
+    const beside: Record<Side, Part[]> = {
+      left: [],
+      right: [],
+      down: [],
+      up: [],
+    };
+    const free = new Set<Side>(['left', 'right', 'down', 'up']);
+    for (const { z, parts: arm } of arms) {
+      let side: Side = [...free][0] ?? 'right';
+      if (map) {
+        // The nodes a zone shares with a map stand anywhere on it: go to the
+        // side where its box reaches over the fewest of the others.
+        const best = sideOfMap(z, map, arm, blocks, free);
+        side = best.side;
+        for (const p of arm) levels.set(p, best.level);
+      }
+      free.delete(side);
+      beside[side].push(...arm);
+    }
+    const { left, right, down, up } = beside;
     // Every zone's box goes round the hub, so what stands beside it has to be
     // clear of the widest thing above or below, and the other way round.
     const reach = (ps: readonly Part[], side: 'l' | 'r' | 't' | 'b'): number =>
-      Math.max(...ps.map((p) => blocks.get(p)![side]));
+      Math.max(
+        ...ps.map((p) => {
+          const off = levels.get(p) ?? 0;
+          const b = blocks.get(p)!;
+          return b[side] + (side === 'l' || side === 't' ? -off : off);
+        }),
+      );
     const column = [hub, ...down, ...up];
     const beam = [hub, ...left, ...right];
-    put(blocks.get(hub)!, 0, 0);
     line(hub, left, 'left', reach(column, 'l'));
     line(hub, right, 'right', reach(column, 'r'));
     line(hub, down, 'down', reach(beam, 'b'));
@@ -429,6 +520,8 @@ export function layoutZones(
 
   return new Set([...zoned].filter((id) => !nodeById.has(id)));
 }
+
+type Side = 'left' | 'right' | 'up' | 'down';
 
 /** Nodes (and anchors) that belong to exactly the same zones, or all that
  * stand on a map (`fixed`), which keep their places. */

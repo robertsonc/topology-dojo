@@ -30,10 +30,11 @@ test('a problem names its elements, rings them on click, and can be hidden', asy
   const inspector = await page.locator('#inspector').boundingBox();
   expect(dock!.width).toBeLessThanOrEqual(inspector!.width + 2);
 
-  // A problem about one element says which, by its label.
+  // A problem about one element says which, by its label; the two that share
+  // theirs are told apart by a number.
   await expect(
     page.locator('#problems .prob', { hasText: 'unconnected node' }).first(),
-  ).toContainText('node “EC”');
+  ).toContainText('node “EC #1”');
 
   // An overlap is about two nodes: both get a ring, and the row reads in
   // labels and a page name rather than generated ids.

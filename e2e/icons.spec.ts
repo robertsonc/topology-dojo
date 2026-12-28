@@ -342,7 +342,7 @@ test('icons in the rest of the inspector, the Arrange menu and the path bar', as
   const anchorChip = page.locator(
     'details.anno[data-acol="flowPaths"] .refchip[data-id="a1"]',
   );
-  await expect(anchorChip.locator('.reflbl')).toHaveText('a1');
+  await expect(anchorChip.locator('.reflbl')).toHaveText('Anchor 1');
   expect(await iconOf('.refchip[data-id="a1"] .reflbl')).toBe('#i-anchor');
   await expect(anchorChip.locator('.reflbl .icon')).toHaveAttribute(
     'width',

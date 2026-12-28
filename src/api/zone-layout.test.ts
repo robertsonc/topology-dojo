@@ -149,6 +149,48 @@ describe('auto-arrange with zones', () => {
     expect(zoneFaults(p)).toEqual([]);
   });
 
+  it('puts a zone that shares a node with a map on the side of that node', () => {
+    const cities = {
+      west: [200, 300],
+      mid: [500, 300],
+      east: [800, 300],
+      north: [500, 80],
+      south: [500, 520],
+    } as const;
+    for (const algorithm of ALGORITHMS)
+      for (const shared of ['west', 'east', 'north', 'south'] as const) {
+        const p = page({
+          nodes: [
+            ...Object.entries(cities).map(([id, [x, y]]) => ({
+              id,
+              type: 'server',
+              x,
+              y,
+              label: id,
+            })),
+            ...['c1', 'c2', 'c3'].map((id) => ({
+              id,
+              type: 'server',
+              x: 500,
+              y: 300,
+              label: id,
+            })),
+          ],
+          zones: [
+            { id: 'map', nodes: Object.keys(cities), backdrop: 'us' },
+            { id: 'cloud', nodes: [shared, 'c1', 'c2', 'c3'] },
+          ],
+        });
+        layoutPage(p, { algorithm });
+        expect(zoneFaults(p), `${algorithm} ${shared}`).toEqual([]);
+        const from = at(p, 'mid');
+        for (const [id, [x, y]] of Object.entries(cities)) {
+          expect(at(p, id).x - from.x, id).toBeCloseTo(x - 500, 0);
+          expect(at(p, id).y - from.y, id).toBeCloseTo(y - 300, 0);
+        }
+      }
+  });
+
   it('hierarchical puts zones in the order of the links between them', () => {
     const linked = (direction: 'TB' | 'LR'): Page => {
       const p = page({
