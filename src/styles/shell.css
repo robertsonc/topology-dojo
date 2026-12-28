@@ -249,19 +249,20 @@
 }
 
 /* ── The stage ────────────────────────────────────────────────────────
-   rail | library | canvas column | properties. Collapsing the library
+   rail | library | canvas column | properties | assistant. Collapsing the library
    removes its column; the rail stays. Nothing here scrolls but the page
    chips (and the panels' own lists). */
 .stage {
   /* The pages bar's height: the shell keeps it current (it takes two rows in
      a narrow column); the drawers of the compact layout end above the bar. */
   --pages-bar-h: 44px;
-  /* The open properties panel's width, 0 while it is closed, kept current by
-     the shell: below 1,024px the zoom control moves left by it. */
+  /* The width of the open panel at the right (properties or the assistant),
+     0 while both are closed, kept current by the shell: below 1,024px the
+     zoom control moves left by it. */
   --insp-drawer-w: 0px;
   position: relative;
   display: grid;
-  grid-template-columns: 44px auto minmax(0, 1fr) auto;
+  grid-template-columns: 44px auto minmax(0, 1fr) auto auto;
   /* One row, as tall as the stage: a tall panel scrolls inside itself
      instead of stretching the row past the window. */
   grid-template-rows: minmax(0, 1fr);
@@ -909,7 +910,8 @@
 
 /* ── Narrow windows ───────────────────────────────────────────────── */
 @media (max-width: 1360px) {
-  .wordmark {
+  .wordmark,
+  #tAssistant .btn-label {
     display: none;
   }
 }
@@ -962,7 +964,8 @@
    workspace chip's name, then the account's (as below 760px), then the logo, then the account chip's
    caret, then the mark of a plain save (a warning always shows), then the
    last export's words. The chips keep their icons, names and tooltips. On
-   the narrowest phones Export's caret, Tidy and Redo give way last (Arrange and Edit hold them). */
+   the narrowest phones Export's caret, Tidy, Redo and Assistant give way last
+   (Arrange, Edit and View hold them). */
 .topbar[data-squeeze~='workspace'] #workspaceLabel,
 .topbar[data-squeeze~='names'] .user-chip:not(.signed-out) .uc-name,
 .topbar[data-squeeze~='brand'] .brand,
@@ -970,7 +973,8 @@
 .topbar[data-squeeze~='quiet'] .saved:not([role='button']),
 .topbar[data-squeeze~='export-caret'] #fExportBtn .btn-caret,
 .topbar[data-squeeze~='tidy'] .split,
-.topbar[data-squeeze~='redo'] #tRedo {
+.topbar[data-squeeze~='redo'] #tRedo,
+.topbar[data-squeeze~='assistant'] #tAssistant {
   display: none;
 }
 /* The last export's report keeps its icon (in its colour), its tooltip and

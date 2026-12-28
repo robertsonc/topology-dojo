@@ -44,10 +44,11 @@ describe('shell budgets', () => {
     ]);
   });
 
-  it('the top bar holds its menus and 12 other controls', () => {
+  it('the top bar holds its menus and 13 other controls', () => {
     // Besides the menus: the folded Menu button, the title, Undo, Redo,
-    // Tidy and its menu, Present, Export, Share, the workspace and account
-    // chips, and the file input Open uses (never shown).
+    // Tidy and its menu, Present, Export, Share, the assistant (proposal
+    // 0017 asks for it here; shown only where the server has one), the
+    // workspace and account chips, and the file input Open uses (never shown).
     expect(
       controlIds(slice('<header class="bar topbar"', '</header>')),
     ).toEqual([
@@ -61,6 +62,7 @@ describe('shell budgets', () => {
       'tPresent',
       'fExportBtn',
       'fShare',
+      'tAssistant',
       'workspaceChip',
       'userChip',
       'fInput',

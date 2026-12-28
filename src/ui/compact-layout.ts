@@ -56,6 +56,19 @@ export function isCompactAbovePhone(width: number): boolean {
   return width > PHONE_LAYOUT_MAX_PX && isCompactLayoutWidth(width);
 }
 
+/** The narrowest window with room for the assistant's drawer beside the
+ * properties panel: with the library open too, about 520px of canvas. */
+export const ASSISTANT_BESIDE_MIN_PX = 1440;
+
+/**
+ * Whether the assistant's drawer and the properties panel take turns at the
+ * right edge, so that opening one closes the other. From
+ * `ASSISTANT_BESIDE_MIN_PX` up both dock there.
+ */
+export function assistantSharesEdge(width: number): boolean {
+  return width < ASSISTANT_BESIDE_MIN_PX;
+}
+
 /**
  * Collapse preference for the node library / properties panel.
  * `'1'` / `'0'` are explicit user choices (always honoured). `null` means

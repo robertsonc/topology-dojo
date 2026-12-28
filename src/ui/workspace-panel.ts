@@ -179,6 +179,8 @@ export interface WorkspacePanelHost {
 export interface WorkspacePanelState {
   /** Whether a workspace is active at all. */
   active: boolean;
+  /** Which one, or null. */
+  workspaceId: string | null;
   /** Canonical revision, or null with no active workspace. */
   revision: number | null;
   /** Pending agent proposals awaiting review. */
@@ -193,6 +195,15 @@ export interface WorkspacePanelState {
   error: string | null;
 }
 
+/** What an assistant turn starts from, or why it cannot start now. */
+export type TurnTarget =
+  | ConnectAgentTarget
+  | { problem: 'local' | 'shared' | 'offline' | 'conflict' | 'slow' };
+
+/** How long a turn waits for the canvas to be saved, and the canvas for a
+ * turn to reach it. */
+const TURN_WAIT_MS = 20_000;
+
 /** The call sites `main.ts` still needs into workspace behavior. */
 export interface WorkspacePanelHandle {
   save(): void;
@@ -200,6 +211,10 @@ export interface WorkspacePanelHandle {
   newCloud(): void;
   diagrams(): void;
   target(): ConnectAgentTarget | null;
+  /** Save the canvas, then say which revision it shows. */
+  prepareTurn(): Promise<TurnTarget>;
+  /** Bring the canvas to `revision` or later. False: it did not get there. */
+  reach(workspaceId: string, revision: number): Promise<boolean>;
   /** Confirms/tears down an active workspace before New/Open replace `doc`. */
   closeForDocumentReplacement(): boolean;
   /** The autosave hook — schedules a debounced sync of local edits. */
@@ -272,6 +287,7 @@ export function computeWorkspacePanelState(
 ): WorkspacePanelState {
   return {
     active: Boolean(workspace),
+    workspaceId: workspace?.id ?? null,
     revision: workspace?.revision ?? null,
     pendingProposals: workspace
       ? (workspace.manifest?.pendingProposals ??
@@ -1673,6 +1689,44 @@ export function mountWorkspacePanel(
     };
   }
 
+  const pause = (ms: number): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function prepareTurn(): Promise<TurnTarget> {
+    const until = Date.now() + TURN_WAIT_MS;
+    for (let tries = 0; ; tries++) {
+      const workspace = activeWorkspace;
+      if (!host.localSlot()) return { problem: 'shared' };
+      if (!workspace) return { problem: 'local' };
+      if (!isOnline()) return { problem: 'offline' };
+      if (workspace.paused) return { problem: 'conflict' };
+      const ready = target();
+      if (ready) return ready;
+      if (Date.now() > until) return { problem: 'slow' };
+      if (restoringLink || switching || workspace.syncing) await pause(150);
+      // A large change goes up as several commits, one per call.
+      else if (!(await syncWorkspace(tries === 0)))
+        await pause(workspace.error ? 1_000 : 150);
+    }
+  }
+
+  async function reach(
+    workspaceId: string,
+    revision: number,
+  ): Promise<boolean> {
+    const until = Date.now() + TURN_WAIT_MS;
+    while (activeWorkspace?.id === workspaceId) {
+      if (activeWorkspace.revision >= revision) return true;
+      if (activeWorkspace.paused || Date.now() > until) return false;
+      await refreshWorkspaceState(true);
+      if (activeWorkspace?.id === workspaceId) {
+        if (activeWorkspace.revision >= revision) return true;
+        await pause(400);
+      }
+    }
+    return false;
+  }
+
   function reportFailure(error: unknown) {
     alert(error instanceof Error ? error.message : String(error));
   }
@@ -2606,6 +2660,8 @@ export function mountWorkspacePanel(
 
   return {
     target,
+    prepareTurn,
+    reach,
     save,
     saveAs: () => void create('copy'),
     newCloud: () => void create('new'),

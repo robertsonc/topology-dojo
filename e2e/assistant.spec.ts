@@ -1,0 +1,493 @@
+/**
+ * The assistant's drawer (proposal 0017) in a browser, against a stand-in for
+ * the workspace and assistant APIs that applies real operations. The Worker's
+ * side is tested in src/testing/agent-api.test.ts.
+ */
+import { expect, test, type Page, type Route } from '@playwright/test';
+import type { TopologyDocument } from '../src/pages/model.js';
+import {
+  encodeTurnEvent,
+  emptyUsage,
+  type AgentRefusal,
+  type TurnRecord,
+} from '../src/agent/model.js';
+import type {
+  ChangesResult,
+  CommitRequest,
+  WorkspaceOperation,
+} from '../src/workspace/model.js';
+import {
+  applyOperations,
+  summarizeOperations,
+} from '../src/workspace/operations.js';
+import { bootEditor, clickNode, menuCommand } from './helpers.js';
+
+type Turn = (doc: TopologyDocument) => WorkspaceOperation[];
+
+class Server {
+  revision = 0;
+  document!: TopologyDocument;
+  readonly log: ChangesResult['changes'] = [];
+  /** The document at each revision. */
+  readonly states: TopologyDocument[] = [];
+  turns: TurnRecord[] = [];
+  readonly asked: Record<string, unknown>[] = [];
+  readonly calls: string[] = [];
+  /** What the next turns do. */
+  turn: Turn = () => [];
+  refuse: AgentRefusal | null = null;
+  conflict = false;
+  /** Set to hold a turn until it resolves. */
+  gate: Promise<void> | null = null;
+  /** Drop the connection instead of answering; the turn still runs. */
+  drop = false;
+  stopped = false;
+
+  constructor(private readonly me: Record<string, unknown>) {}
+
+  commit(
+    operations: WorkspaceOperation[],
+    source: string,
+    operationId: string,
+  ): number {
+    this.document = applyOperations(this.document, operations);
+    this.revision += 1;
+    this.states[this.revision] = this.document;
+    this.log.push({
+      revision: this.revision,
+      baseRevision: this.revision - 1,
+      operationId,
+      actor: { kind: 'human', id: 'e2e', name: 'e2e' },
+      source,
+      createdAt: '2026-01-01T00:00:00Z',
+      summary: summarizeOperations(operations),
+      operations,
+    } as unknown as ChangesResult['changes'][number]);
+    return this.revision;
+  }
+
+  private async chat(route: Route, body: Record<string, unknown>) {
+    this.asked.push(body);
+    if (this.refuse) return route.fulfill({ status: 429, json: this.refuse });
+    const turn: TurnRecord = {
+      id: String(body.turnId),
+      at: '2026-01-01T00:00:00Z',
+      request: String(body.message),
+      status: 'running',
+      reply: '',
+      activity: [{ label: 'Read the diagram', ok: true }],
+      usage: emptyUsage(),
+    };
+    this.turns.push(turn);
+    if (this.drop) await route.abort('connectionreset');
+    await this.gate;
+    const operations = this.turn(this.document);
+    if (this.stopped) {
+      turn.status = 'stopped';
+      turn.notice = { code: 'stopped', message: 'Stopped. Nothing changed.' };
+    } else {
+      turn.status = 'done';
+      turn.activity.push(
+        { label: 'Change refused', ok: false, detail: 'no such <b>node</b>' },
+        { label: `Staged ${operations.length} changes`, ok: true },
+      );
+      turn.reply = 'Done. <img src=x onerror=alert(1)>';
+      if (this.conflict)
+        turn.proposal = { id: 'pr_1', operations: operations.length };
+      else if (operations.length)
+        turn.change = {
+          revision: this.commit(operations, 'in-ui-agent', `chat_${turn.id}`),
+          operations: operations.length,
+          pages: this.document.pages
+            .filter((page) =>
+              summarizeOperations(operations).affectedPageIds.includes(page.id),
+            )
+            .map(({ id, name }) => ({ id, name })),
+          checkpointId: `cp_chat_${turn.id}`,
+        };
+    }
+    if (this.drop) return;
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body:
+        encodeTurnEvent({ type: 'start', turnId: turn.id, model: 'm' }) +
+        turn.activity
+          .map((activity) => encodeTurnEvent({ type: 'activity', activity }))
+          .join('') +
+        (turn.change
+          ? encodeTurnEvent({ type: 'committed', change: turn.change })
+          : '') +
+        encodeTurnEvent({ type: 'done', turn }),
+    });
+  }
+
+  private restore(body: Record<string, unknown>, route: Route) {
+    const turn = this.turns.find((kept) => kept.id === body.turnId)!;
+    const later = this.revision - turn.change!.revision;
+    if (later && !body.force)
+      return route.fulfill({
+        status: 409,
+        json: { error: 'later_changes', message: 'x', laterRevisions: later },
+      });
+    this.document = this.states[turn.change!.revision - 1]!;
+    this.revision += 1;
+    this.states[this.revision] = this.document;
+    return route.fulfill({ json: { revision: this.revision } });
+  }
+
+  async handle(route: Route): Promise<void> {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, json: body });
+    const body = (): Record<string, unknown> =>
+      request.postDataJSON() as Record<string, unknown>;
+    if (path.startsWith('/api/agent/')) this.calls.push(`${method} ${path}`);
+    const snapshot = () => ({
+      id: 'ws_e2e',
+      revision: this.revision,
+      document: this.document,
+      lease: null,
+    });
+    switch (path) {
+      case '/api/me':
+        return json(this.me);
+      case '/api/agent/chat':
+        return this.chat(route, body());
+      case '/api/agent/stop':
+        this.stopped = true;
+        return json({ stopped: true });
+      case '/api/agent/undo':
+        return this.restore(body(), route);
+      case '/api/agent/history':
+        if (method === 'DELETE') this.turns = [];
+        return json({ turns: this.turns, model: 'm' });
+      case '/api/workspaces':
+        if (method !== 'POST') return json([]);
+        this.document = body().document as TopologyDocument;
+        this.states[0] = this.document;
+        return json(snapshot());
+      case '/api/workspaces/ws_e2e':
+        return json(snapshot());
+    }
+    if (path.endsWith('/operations')) {
+      const commit = body() as unknown as CommitRequest;
+      const rebased = commit.baseRevision !== this.revision;
+      const revision = this.commit(commit.operations, 'ui', commit.operationId);
+      return json({ ok: true, revision, rebased, summary: {} });
+    }
+    if (path.endsWith('/manifest'))
+      return json({ id: 'ws_e2e', revision: this.revision, pages: [] });
+    if (path.endsWith('/changes')) {
+      const since = Number(url.searchParams.get('since') ?? 0);
+      return json({
+        revision: this.revision,
+        changes: this.log.filter((change) => change.revision > since),
+      });
+    }
+    if (path.endsWith('/proposals') || path.endsWith('/checkpoints'))
+      return json([]);
+    return json({ error: 'not found' }, 404);
+  }
+}
+
+async function serve(
+  page: Page,
+  me: Record<string, unknown> = { login: 'e2e', assistant: true },
+): Promise<Server> {
+  const server = new Server(me);
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    (route) => server.handle(route),
+  );
+  return server;
+}
+
+const drawer = (page: Page) => page.locator('#assistant');
+const input = (page: Page) => page.getByLabel('Message to the assistant');
+const label = (server: Server, index: number) =>
+  server.document.pages[index]!.nodes.find((node) => node.id === 'fw')?.label;
+const drawn = (page: Page, text: string) =>
+  page.locator('#page-canvas').getByText(text, { exact: true });
+
+/** Rename the firewall on each of `pages`. */
+const rename =
+  (to: string, pages = [0, 1]): Turn =>
+  (doc) =>
+    pages.map((index) => ({
+      type: 'element.patch' as const,
+      pageId: doc.pages[index]!.id,
+      kind: 'nodes' as const,
+      elementId: 'fw',
+      patch: { set: { label: to } },
+    }));
+
+/** Open the drawer on a cloud diagram of two pages, showing the second. */
+async function openOnCloudDiagram(page: Page): Promise<void> {
+  page.on('dialog', (dialog) => void dialog.accept());
+  await bootEditor(page);
+  await page.getByRole('button', { name: 'Duplicate page' }).click();
+  await expect(page.locator('#frames-ind')).toHaveText('2/2');
+  await page.locator('#tAssistant').click();
+  await expect(drawer(page)).toBeVisible();
+  await drawer(page).getByRole('button', { name: 'Save to cloud' }).click();
+  await expect(page.locator('#workspaceLabel')).toHaveText(/^Cloud · r\d/);
+  await expect(input(page)).toBeVisible();
+}
+
+async function ask(page: Page, text: string): Promise<void> {
+  await input(page).fill(text);
+  await input(page).press('Enter');
+}
+
+test('a turn over two pages keeps the view and is one Ctrl+Z', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const before = label(server, 0)!;
+  await page.locator('#ccZoomIn').click();
+  await page.locator('#ccZoomIn').click();
+  const zoom = await page.locator('#ccZoom').textContent();
+  const view = await page.locator('#page-canvas').getAttribute('viewBox');
+
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  await expect(
+    drawer(page).getByText(/^Applied as revision \d+: 2 changes on “/),
+  ).toBeVisible();
+  // What the model wrote is text, whatever it looks like.
+  await expect(drawer(page)).toContainText('<img src=x onerror=alert(1)>');
+  await expect(drawer(page).locator('.as-log img')).toHaveCount(0);
+  expect(server.asked[0]).toMatchObject({
+    workspaceId: 'ws_e2e',
+    message: 'Rename the firewalls',
+    pageId: server.document.pages[1]!.id,
+  });
+
+  // Same page, same place, and the keyboard is the canvas's again.
+  await expect(page.locator('#frames-ind')).toHaveText('2/2');
+  await expect(page.locator('#ccZoom')).toHaveText(zoom!);
+  expect(await page.locator('#page-canvas').getAttribute('viewBox')).toBe(view);
+  await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+
+  await page.keyboard.press('Control+z');
+  await expect
+    .poll(() => [label(server, 0), label(server, 1)])
+    .toEqual([before, before]);
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+  await expect(page.locator('#frames-ind')).toHaveText('2/2');
+  await page.keyboard.press('Control+y');
+  await expect
+    .poll(() => [label(server, 0), label(server, 1)])
+    .toEqual(['Edge guard', 'Edge guard']);
+  await expect(
+    drawer(page).getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeVisible();
+});
+
+test('the drawer undoes a turn under later edits, or offers the version before it', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const before = label(server, 0)!;
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  const undo = drawer(page).getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+
+  // An edit elsewhere on the page stays when the turn is taken back.
+  await clickNode(page, 'ec');
+  await page.keyboard.press('ArrowRight');
+  const x = () =>
+    server.document.pages[1]!.nodes.find((node) => node.id === 'ec')!.x;
+  const moved = await expect
+    .poll(() => server.log.filter((c) => c.source === 'ui').length)
+    .toBeGreaterThan(0)
+    .then(x);
+  await undo.click();
+  await expect
+    .poll(() => [label(server, 0), label(server, 1)])
+    .toEqual([before, before]);
+  expect(x()).toBe(moved);
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+
+  // An edit of the same thing cannot be told apart from the turn's.
+  server.turn = rename('Perimeter');
+  await ask(page, 'Rename them again');
+  await expect(undo).toBeVisible();
+  server.turn = rename('Third name', [1]);
+  await ask(page, 'And once more');
+  await expect(undo).toHaveCount(2);
+  await undo.first().click();
+  await expect(drawer(page).getByText(/Later edits overlap/)).toBeVisible();
+  await drawer(page)
+    .getByRole('button', { name: 'Restore the version before it' })
+    .click();
+  await expect
+    .poll(() => [label(server, 0), label(server, 1)])
+    .toEqual([before, before]);
+  await expect(drawn(page, 'Third name')).toHaveCount(0);
+});
+
+test('after a reload the conversation is back and still undoes', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const before = label(server, 0)!;
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  await expect(drawer(page).getByText(/^Applied as revision/)).toBeVisible();
+
+  await page.reload();
+  // It was open, so it is open again.
+  await expect(drawer(page).getByText('Rename the firewalls')).toBeVisible();
+  await drawer(page).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+  expect([label(server, 0), label(server, 1)]).toEqual([before, before]);
+  await expect(drawn(page, 'Edge guard')).toHaveCount(0);
+
+  await drawer(page)
+    .getByRole('button', { name: 'Clear this conversation' })
+    .click();
+  await expect(drawer(page).getByText('Rename the firewalls')).toHaveCount(0);
+  expect(server.turns).toEqual([]);
+});
+
+test('Escape closes the drawer and leaves the turn running; Stop ends it', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  let release = (): void => {};
+  server.gate = new Promise((resolve) => (release = resolve));
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  const stop = drawer(page).getByRole('button', { name: 'Stop' });
+  await expect(stop).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: 'Send' })).toBeHidden();
+
+  await input(page).press('Escape');
+  await expect(drawer(page)).toBeHidden();
+  await expect(page.locator('#tAssistant')).toBeFocused();
+  expect(server.calls).not.toContain('POST /api/agent/stop');
+
+  await page.locator('#tAssistant').click();
+  await stop.click();
+  await expect.poll(() => server.stopped).toBe(true);
+  release();
+  await expect(
+    drawer(page).getByText('Stopped. Nothing changed.'),
+  ).toBeVisible();
+  await expect(
+    drawer(page).getByRole('button', { name: 'Send' }),
+  ).toBeVisible();
+  expect(server.revision).toBe(0);
+});
+
+test('a lost connection does not lose the turn', async ({ page }) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  server.drop = true;
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  await expect(drawer(page).getByText(/^Applied as revision/)).toBeVisible();
+  await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+});
+
+test('a refused message comes back to be sent again', async ({ page }) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  server.refuse = {
+    error: 'quota',
+    message: 'You have used today’s 50 messages.',
+  };
+  await ask(page, 'Rename the firewalls');
+  await expect(drawer(page).getByRole('alert')).toHaveText(
+    'You have used today’s 50 messages.',
+  );
+  await expect(input(page)).toHaveValue('Rename the firewalls');
+  await expect(drawer(page).locator('.as-turn')).toHaveCount(0);
+});
+
+test('a turn that could not be applied leads to its proposal', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  server.conflict = true;
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  await expect(drawer(page)).toContainText('nothing was applied');
+  await expect(
+    drawer(page).getByRole('button', { name: 'Undo', exact: true }),
+  ).toHaveCount(0);
+  await drawer(page)
+    .getByRole('button', { name: 'Review the proposal' })
+    .click();
+  await expect(page.locator('.workspace-panel')).toBeVisible();
+});
+
+test('it is offered only where there is one, and guests are asked to sign in', async ({
+  page,
+}) => {
+  await serve(page, { login: 'e2e', assistant: false });
+  await bootEditor(page);
+  await expect(page.locator('#userChip')).toBeVisible();
+  await expect(page.locator('#tAssistant')).toBeHidden();
+
+  await page.unroute((url) => url.pathname.startsWith('/api/'));
+  const server = await serve(page, { login: null, assistant: true });
+  await page.reload();
+  await page.locator('#tAssistant').click();
+  const prompt = page.locator('#signInPrompt');
+  await expect(prompt).toContainText('Sign in to use the assistant.');
+  await expect(prompt.locator('#signInGo')).toHaveAttribute('href', /^\/login/);
+  await expect(drawer(page)).toBeHidden();
+  expect(server.calls).toEqual([]);
+});
+
+test('the drawer shares the right edge with the properties panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serve(page);
+  await bootEditor(page);
+  const properties = page.locator('#inspector-body');
+  const open = page.locator('#tAssistant');
+  await expect(properties).toBeVisible();
+  // The button is its icon here, so the workspace chip keeps its words.
+  await expect(page.locator('#workspaceLabel')).toBeVisible();
+  await open.click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(properties).toBeHidden();
+  // Closing it gives the panel back; opening the panel closes it.
+  await open.click();
+  await expect(properties).toBeVisible();
+  await open.click();
+  await menuCommand(page, 'view.toggleProperties');
+  await expect(properties).toBeVisible();
+  await expect(drawer(page)).toBeHidden();
+
+  // With room for both, both.
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await open.click();
+  await expect(drawer(page)).toBeVisible();
+  await expect(properties).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(properties).toBeHidden();
+  await expect(drawer(page)).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(properties).toBeVisible();
+
+  // On a phone it is a sheet over the whole stage.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(properties).toBeHidden();
+  const sheet = (await drawer(page).boundingBox())!;
+  expect([sheet.x, sheet.width]).toEqual([0, 390]);
+});

@@ -210,6 +210,7 @@ describe('computeChipAnnouncement (issue #212)', () => {
     over: Partial<WorkspacePanelState> = {},
   ): WorkspacePanelState => ({
     active: true,
+    workspaceId: 'ws_1',
     revision: 7,
     pendingProposals: 0,
     conflict: false,
@@ -1329,6 +1330,7 @@ describe('computeWorkspacePanelState (issue #212 groundwork)', () => {
   it('reports the inactive baseline with no workspace', () => {
     expect(computeWorkspacePanelState(null, true)).toEqual({
       active: false,
+      workspaceId: null,
       revision: null,
       pendingProposals: 0,
       conflict: false,
