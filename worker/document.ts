@@ -8,6 +8,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { profilesEnabled, type WorkerEnv } from './env.js';
+import { assistantActor } from './workspaces.js';
 import type {
   Page,
   TopologyDocument as TopologyDocumentModel,
@@ -41,6 +42,7 @@ import type {
   ElementPageResult,
   ProposalResult,
   ProposalSummary,
+  OperationOutcome,
   WorkspaceActor,
   WorkspaceChange,
   WorkspaceLease,
@@ -609,6 +611,54 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     );
   }
 
+  /**
+   * Settle an operation whose answer was lost: say whether it was committed
+   * and, if it was not, make sure a late copy of it never is. `since` is when
+   * the operation was made; nothing older in the log can be it.
+   */
+  async closeOperation(
+    ownerId: string,
+    operationId: string,
+    since: string,
+  ): Promise<OperationOutcome> {
+    return this.ctx.storage.transaction(async (tx) => {
+      const meta = await this.requiredMeta(tx, ownerId);
+      const answer = await tx.get<CommitResult>(REQUEST_PREFIX + operationId);
+      if (answer)
+        return answer.ok
+          ? {
+              state: 'committed',
+              revision: answer.revision,
+              summary: answer.summary,
+            }
+          : { state: 'refused' };
+      let older = meta.historyFloor === 0;
+      for (let at = meta.revision; at > meta.historyFloor; at--) {
+        const change = await tx.get<WorkspaceChange>(this.changeKey(at));
+        if (!change) continue;
+        if (change.operationId === operationId)
+          return {
+            state: 'committed',
+            revision: change.revision,
+            summary: change.summary,
+          };
+        if (change.createdAt < since) {
+          older = true;
+          break;
+        }
+      }
+      if (!older) return { state: 'unknown' };
+      const closed: CommitResult = {
+        ok: false,
+        code: 'conflict',
+        revision: meta.revision,
+        message: 'this operation was given up before it arrived',
+      };
+      await this.rememberRequest(tx, meta, operationId, closed);
+      return { state: 'refused' };
+    });
+  }
+
   async propose(
     ownerId: string,
     actor: WorkspaceActor,
@@ -849,7 +899,9 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
           await tx.put(PROPOSAL_PREFIX + id, proposal);
         }
         if (result.ok) {
-          acceptedForWindow = { ops: opsToApply, revision: result.revision };
+          // The learner is about the owner's own agents, not the assistant.
+          if (proposal.createdBy.id !== assistantActor(ownerId).id)
+            acceptedForWindow = { ops: opsToApply, revision: result.revision };
           proposal.updatedAt = nowIso();
           delete proposal.conflictingTargets;
           delete proposal.conflicts;
@@ -1058,12 +1110,14 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
 
   /** Restore a checkpoint forward-only: the checkpoint document is diffed against
    * the current state and applied as one new attributed revision. History is
-   * never rewritten. Idempotent per operationId. */
+   * never rewritten. Idempotent per operationId. With `expectedRevision` it is
+   * refused once the workspace has moved on from there. */
   async restoreCheckpoint(
     ownerId: string,
     actor: WorkspaceActor,
     id: string,
     operationId: string,
+    expectedRevision?: number,
   ): Promise<CommitResult> {
     if (actor.kind !== 'user')
       throw new Error('only a browser user can restore checkpoints');
@@ -1073,6 +1127,13 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
         REQUEST_PREFIX + operationId,
       );
       if (duplicate) return duplicate;
+      if (expectedRevision !== undefined && expectedRevision !== meta.revision)
+        return {
+          ok: false,
+          code: 'conflict',
+          revision: meta.revision,
+          message: `the workspace is at revision ${meta.revision}, not ${expectedRevision}`,
+        } satisfies CommitResult;
       const target = await this.loadCheckpointDocument(tx, id);
       this.assertDocumentSizes(target);
       const current = await this.loadDocument(tx, meta);

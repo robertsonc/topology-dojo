@@ -25,23 +25,39 @@ export type StepDirection = 'undo' | 'redo';
 /**
  * The document with `step` taken back (or done again), keeping everything
  * else in `live`. Null when a later change overlaps it or would be left
- * broken, such as a link to a node the step had added.
+ * broken, such as a link to a node the step had added. A page deleted since
+ * has nothing left to take back, so it does not stand in the way of the rest.
  */
 export function takeDocumentStep(
   step: DocumentStep,
   live: TopologyDocument,
   direction: StepDirection,
 ): TopologyDocument | null {
-  const [from, to] =
+  const [source, target] =
     direction === 'undo'
       ? [step.after, step.before]
       : [step.before, step.after];
+  const kept = new Set(live.pages.map((page) => page.id));
+  const deleted = new Set(
+    source.pages.map((page) => page.id).filter((id) => !kept.has(id)),
+  );
+  const from = withoutPages(source, deleted);
+  const to = withoutPages(target, deleted);
   const next = reconcileCanvas(from, live, to);
   if (!next || next === to) return next;
   const known = new Set([...documentErrors(live), ...documentErrors(to)]);
   return [...documentErrors(next)].every((error) => known.has(error))
     ? next
     : null;
+}
+
+function withoutPages(
+  document: TopologyDocument,
+  ids: ReadonlySet<string>,
+): TopologyDocument {
+  return ids.size
+    ? { ...document, pages: document.pages.filter((p) => !ids.has(p.id)) }
+    : document;
 }
 
 /**

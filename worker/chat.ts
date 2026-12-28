@@ -49,6 +49,7 @@ import { currentRegistryName } from '../src/mcp/registry-address.js';
 import type {
   CommitRequest,
   WorkspaceSnapshot,
+  OperationOutcome,
 } from '../src/workspace/model.js';
 import { indexSession, loadTrail, recordTrailEvent } from './agent-activity.js';
 import { workerCatalogLoader } from './catalog.js';
@@ -62,6 +63,11 @@ const DAY_MS = 86_400_000;
 /** The owner's lock outlives the turn's own time limit by the commit's. */
 const LOCK_MS = TURN_LIMITS.milliseconds + 30_000;
 const KEEP_ALIVE_MS = 15_000;
+const RETRY_MS = 500;
+/** How far two objects' clocks may be apart. */
+const CLOCK_SLACK_MS = 60_000;
+/** Stops remembered for turns that have not arrived yet. */
+const MAX_EARLY_STOPS = 20;
 
 export interface StartTurnInput {
   user: WorkspaceUser;
@@ -93,6 +99,10 @@ class TurnEnded extends Error {
     super(code);
   }
 }
+
+/** The commit was sent and no answer came: the turn stays "running" until
+ * `recover` has asked the coordinator what became of it. */
+class OutcomeUnknown extends Error {}
 
 const ENDED_MESSAGES = {
   stopped: 'Stopped. Nothing was changed.',
@@ -215,12 +225,24 @@ function turnKey(record: Pick<TurnRecord, 'at' | 'id'>): string {
   return `${TURN_PREFIX}${record.at}:${record.id}`;
 }
 
+/** Try something idempotent a second time when its answer does not come. */
+async function twice<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    return run();
+  }
+}
+
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
 export class TopologyChat extends DurableObject<WorkerEnv> {
   private running: RunningTurn | undefined;
+  /** Turns stopped before they had started: the two requests can cross. */
+  private readonly earlyStops = new Set<string>();
 
   /** Begin a turn (or join it, when this one is already known). */
   async startTurn(input: StartTurnInput): Promise<Response | Refused> {
@@ -243,6 +265,8 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
         'This diagram is not in your cloud workspaces.',
       );
     }
+    // A turn lost to a restart still holds the lock.
+    await this.recoverLost(input.user, input.workspaceId);
     const registry = this.registry(input.user);
     const admission = await registry.beginAssistantTurn(input.turnId, LOCK_MS);
     if (!admission.ok)
@@ -267,7 +291,13 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       usage: emptyUsage(),
     });
     this.running = turn;
+    if (this.earlyStops.delete(input.turnId)) turn.end('stopped');
     await this.ctx.storage.put(turnKey(turn.record), turn.record);
+    // Set here, not only when a turn ends: this one may never.
+    if ((await this.ctx.storage.getAlarm()) === null)
+      await this.ctx.storage.setAlarm(
+        Date.now() + TURN_RETENTION_DAYS * DAY_MS,
+      );
     turn.emit({
       type: 'start',
       turnId: input.turnId,
@@ -281,19 +311,25 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     return eventStream(turn.stream());
   }
 
-  /** Stop the running turn. False when it is over or already being applied. */
+  /** Stop a turn. False when it is over or already being applied. */
   async stopTurn(turnId: string): Promise<boolean> {
-    return this.running?.record.id === turnId && this.running.end('stopped');
+    const known = await this.turn(turnId);
+    if (this.running?.record.id === turnId) return this.running.end('stopped');
+    if (known) return false;
+    this.earlyStops.add(turnId);
+    if (this.earlyStops.size > MAX_EARLY_STOPS)
+      for (const oldest of this.earlyStops) {
+        this.earlyStops.delete(oldest);
+        break;
+      }
+    return true;
   }
 
   async history(
     user: WorkspaceUser,
     workspaceId: string,
   ): Promise<ChatHistory> {
-    const turns = await this.turns();
-    for (const turn of turns)
-      if (turn.status === 'running' && turn.id !== this.running?.record.id)
-        await this.recover(turn, user, workspaceId);
+    const turns = await this.recoverLost(user, workspaceId);
     return {
       model: ASSISTANT_MODEL_LABEL,
       turns: turns.map((turn) =>
@@ -339,7 +375,9 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       const reason: unknown = turn.controller.signal.aborted
         ? turn.controller.signal.reason
         : error;
-      if (reason instanceof TurnEnded) {
+      if (reason instanceof OutcomeUnknown) {
+        console.error('assistant turn has no known outcome', reason.message);
+      } else if (reason instanceof TurnEnded) {
         record.status = reason.code === 'stopped' ? 'stopped' : 'failed';
         record.notice = {
           code: reason.code,
@@ -376,6 +414,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
   ): Promise<void> {
     const { record } = turn;
     const { signal } = turn.controller;
+    signal.throwIfAborted();
     const work = new TurnWorkspace(
       input.workspaceId,
       snapshot.revision,
@@ -455,41 +494,25 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       baseRevision: work.baseRevision,
       operations,
     };
-    let refusal: string;
-    try {
-      const result = await service.applyChatTurn(input.workspaceId, request, {
-        id: checkpointId(record.id),
-        name: `Before “${clip(record.request, 60)}”`,
-      });
-      if (result.ok) {
-        record.change = {
-          revision: result.revision,
-          operations: result.summary.count,
-          pages: result.summary.affectedPageIds.map((id) => ({
-            id,
-            name:
-              work.document.pages.find((p) => p.id === id)?.name ??
-              work.base.pages.find((p) => p.id === id)?.name ??
-              id,
-          })),
-          checkpointId: checkpointId(record.id),
-        };
-        turn.emit({ type: 'committed', change: record.change });
-        return;
-      }
-      refusal = result.message;
-    } catch (error) {
-      refusal = errorText(error);
+    const committed = await this.commitOnce(service, input, record, request);
+    if (committed) {
+      record.change = turnChange(record, committed, [
+        ...work.document.pages,
+        ...work.base.pages,
+      ]);
+      turn.emit({ type: 'committed', change: record.change });
+      return;
     }
-    console.error('assistant turn was not committed', refusal);
     try {
       // The coordinator remembers its answer per operation id, so the
       // proposal needs one of its own.
-      const saved = await service.proposeChatTurn(
-        input.workspaceId,
-        { ...request, operationId: `${commitId(record.id)}_proposal` },
-        clip(record.request, 100),
-        record.reply,
+      const saved = await twice(() =>
+        service.proposeChatTurn(
+          input.workspaceId,
+          { ...request, operationId: `${commitId(record.id)}_proposal` },
+          clip(record.request, 100),
+          record.reply,
+        ),
       );
       if (!saved.ok) throw new Error(saved.message);
       record.proposal = {
@@ -509,6 +532,53 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
           'The changes could not be applied to the current diagram. Nothing was changed.',
       };
     }
+  }
+
+  /**
+   * Commit the turn's changes. Null when the coordinator turned them down. An
+   * error is not an answer: the commit may have gone through before it, so it
+   * is sent again under its id, and then asked about.
+   */
+  private async commitOnce(
+    service: WorkspaceService,
+    { workspaceId }: StartTurnInput,
+    record: TurnRecord,
+    request: CommitRequest,
+  ): Promise<Committed | null> {
+    try {
+      const result = await twice(() =>
+        service.applyChatTurn(workspaceId, request, {
+          id: checkpointId(record.id),
+          name: `Before “${clip(record.request, 60)}”`,
+        }),
+      );
+      if (result.ok) return result;
+      console.error('assistant turn was not committed', result.message);
+      return null;
+    } catch (error) {
+      console.error('assistant turn commit failed', errorText(error));
+    }
+    let outcome: OperationOutcome;
+    try {
+      outcome = await this.commitOutcome(service, workspaceId, record);
+    } catch (error) {
+      throw new OutcomeUnknown(errorText(error));
+    }
+    if (outcome.state === 'unknown')
+      throw new OutcomeUnknown('the change log is too short to tell');
+    return outcome.state === 'committed' ? outcome : null;
+  }
+
+  private commitOutcome(
+    service: WorkspaceService,
+    workspaceId: string,
+    record: TurnRecord,
+  ): Promise<OperationOutcome> {
+    return service.closeChatTurn(
+      workspaceId,
+      commitId(record.id),
+      new Date(Date.parse(record.at) - CLOCK_SLACK_MS).toISOString(),
+    );
   }
 
   private async callModel(
@@ -556,9 +626,22 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     if (!result.allowed) throw new Error(formatRateLimitError(result));
   }
 
+  /** The conversation, with what a restart left unfinished brought to an end. */
+  private async recoverLost(
+    user: WorkspaceUser,
+    workspaceId: string,
+  ): Promise<TurnRecord[]> {
+    const turns = await this.turns();
+    for (const turn of turns)
+      if (turn.status === 'running' && turn.id !== this.running?.record.id)
+        await this.recover(turn, user, workspaceId);
+    return turns;
+  }
+
   /**
    * A record says "running" but this object is not running it: the object was
-   * restarted mid-turn. The change log knows whether the commit got through.
+   * restarted mid-turn, or the commit's answer was lost. The coordinator knows
+   * whether the commit got through.
    */
   private async recover(
     record: TurnRecord,
@@ -569,31 +652,26 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       const service = new WorkspaceService(this.env, user, {
         migrateLegacyOnAccess: false,
       });
-      const { changes } = await service.changes(workspaceId, 0, 200);
-      const committed = changes.find(
-        (change) => change.operationId === commitId(record.id),
-      );
-      if (committed) {
-        const pages = (await service.manifest(workspaceId)).pages;
+      const outcome = await this.commitOutcome(service, workspaceId, record);
+      if (outcome.state === 'committed') {
+        const { pages } = await service.manifest(workspaceId);
+        record.change = turnChange(record, outcome, pages);
         record.status = 'done';
-        record.change = {
-          revision: committed.revision,
-          operations: committed.summary.count,
-          pages: committed.summary.affectedPageIds.map((id) => ({
-            id,
-            name: pages.find((page) => page.id === id)?.name ?? id,
-          })),
-          checkpointId: checkpointId(record.id),
-        };
-        record.reply = 'The changes were applied.';
+        record.reply ||= 'The changes were applied.';
       } else {
         record.status = 'failed';
+        record.reply = '';
         record.notice = {
           code: 'interrupted',
-          message: 'This was interrupted. Nothing was changed. Try again.',
+          message:
+            outcome.state === 'refused'
+              ? 'This was interrupted. Nothing was changed. Try again.'
+              : 'This was interrupted. Its changes may have been applied: look for them in the timeline before you try again.',
         };
       }
       await this.ctx.storage.put(turnKey(record), record);
+      // The lost turn could not do this itself.
+      await this.registry(user).endAssistantTurn(record.id);
     } catch (error) {
       // Leave it for the next read rather than say something untrue.
       console.error('assistant turn could not be recovered', errorText(error));
@@ -654,6 +732,27 @@ function checkpointId(turnId: string): string {
   return `cp_chat_${turnId}`;
 }
 
+type Committed = Pick<
+  Extract<OperationOutcome, { state: 'committed' }>,
+  'revision' | 'summary'
+>;
+
+function turnChange(
+  { id: turnId }: TurnRecord,
+  { revision, summary }: Committed,
+  pages: readonly { id: string; name: string }[],
+): NonNullable<TurnRecord['change']> {
+  return {
+    revision,
+    operations: summary.count,
+    pages: summary.affectedPageIds.map((id) => ({
+      id,
+      name: pages.find((page) => page.id === id)?.name ?? id,
+    })),
+    checkpointId: checkpointId(turnId),
+  };
+}
+
 function clip(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
@@ -684,7 +783,9 @@ function logTurn(record: TurnRecord, durationMs: number): void {
         ? 'committed'
         : record.proposal
           ? 'proposed'
-          : 'unchanged',
+          : record.status === 'running'
+            ? 'unknown'
+            : 'unchanged',
       operations: record.change?.operations ?? record.proposal?.operations ?? 0,
       durationMs,
       ...record.usage,

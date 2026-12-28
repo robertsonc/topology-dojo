@@ -411,13 +411,33 @@ describe('a step over several pages', () => {
     expect(h.editor.undoDocumentStep('t1')).toBe(false); // already undone
   });
 
-  it('stays when the document cannot be put back', () => {
+  it('does not stand in the way when it cannot be undone', () => {
     const h = setup();
+    h.editor.focusNode('b');
+    h.editor.nudge(20, 0);
     h.turn();
     h.editor.documentSteps!.take = () => false;
     h.editor.undo();
-    expect(h.editor.documentStep('t1')?.state).toBe('undo');
+    expect(h.editor.documentStep('t1')).toBeNull();
     expect(h.editor.canRedo()).toBe(false);
+    expect(h.editor.page.nodes[1]!.x).toBe(620);
+    // The person's own edit before it is still theirs to undo.
+    h.editor.undo();
+    expect(h.editor.page.nodes[1]!.x).toBe(600);
+    h.open('p2');
+    expect(h.editor.canUndo()).toBe(false);
+  });
+
+  it('does not wait for a page that was deleted', () => {
+    const h = setup();
+    h.turn();
+    h.editor.dropPageHistory('p2');
+    expect(h.editor.documentStep('t1')?.next).toBe(true);
+    h.editor.undo();
+    expect(h.blocked).toEqual([]);
+    expect(h.label('p1')).toBe('A');
+    h.editor.redo();
+    expect(h.label('p1')).toBe('Assistant');
   });
 
   it('is on the history of the page being shown, even if unchanged', () => {

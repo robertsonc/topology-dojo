@@ -60,6 +60,9 @@ export interface AgentChatHost {
   undoState(turnId: string): TurnUndoState;
   /** Take a turn back on the canvas. False: later edits overlap it. */
   undo(turnId: string): boolean;
+  /** A turn was taken back through its checkpoint, which the undo history
+   * does not know about. */
+  restored(turnId: string): void;
   /** The drawer opened or closed; `byPerson`: to be remembered. */
   toggled(open: boolean): void;
   /** Hand the keyboard back to the canvas. */
@@ -333,9 +336,6 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
   let loaded = false;
   /** Rises whenever what is awaited no longer matters (another diagram). */
   let generation = 0;
-  /** Turns taken back by restoring a checkpoint, which undo history does not
-   * know about. */
-  const restored = new Set<string>();
 
   const isOpen = (): boolean => !root.classList.contains('collapsed');
 
@@ -345,8 +345,7 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
     [...views.values()].map((view) => view.turn).filter((turn) => turn.change);
 
   const actions = {
-    undoState: (turn: TurnRecord): TurnUndoState =>
-      restored.has(turn.id) ? 'undone' : host.undoState(turn.id),
+    undoState: (turn: TurnRecord): TurnUndoState => host.undoState(turn.id),
     // Oldest first: the server keeps the state before the last few changes.
     canRestore: (turn: TurnRecord): boolean =>
       changedTurns().slice(-KEPT_CHECKPOINTS).includes(turn),
@@ -683,12 +682,13 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
       showProblem(prepareProblem(target.problem));
       return;
     }
-    const attempt = async (force: boolean): Promise<number | null> => {
+    // `accepted`: how many later changes the person agreed to lose. More of
+    // them can arrive while they read the question, and it is then asked again.
+    const attempt = async (accepted: number): Promise<number | null> => {
       try {
-        return await restoreBeforeTurn(target.workspaceId, turnId, force);
+        return await restoreBeforeTurn(target.workspaceId, turnId, accepted);
       } catch (error) {
         if (
-          !force &&
           error instanceof AgentRefusedError &&
           error.refusal.error === 'later_changes'
         ) {
@@ -696,16 +696,16 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
           return confirm(
             `The diagram was changed ${later === 1 ? 'once' : `${later} times`} after this message. Restoring the version before it takes those changes back too. Continue?`,
           )
-            ? attempt(true)
+            ? attempt(later)
             : null;
         }
         throw error;
       }
     };
     try {
-      const revision = await attempt(false);
+      const revision = await attempt(0);
       if (revision === null || mine !== generation) return;
-      restored.add(turnId);
+      host.restored(turnId);
       await host.workspace.reach(target.workspaceId, revision);
     } catch (error) {
       if (mine === generation)
@@ -746,7 +746,6 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
     running = null;
     loaded = false;
     views.clear();
-    restored.clear();
     log.replaceChildren();
     showProblem('');
     refresh();

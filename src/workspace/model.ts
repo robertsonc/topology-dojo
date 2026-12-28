@@ -342,6 +342,14 @@ export type CommitResult =
       missingDependencies?: string[];
     };
 
+/** What became of an operation whose answer was lost (`closeOperation`). */
+export type OperationOutcome =
+  | { state: 'committed'; revision: number; summary: OperationSummary }
+  /** Not committed, and from now on it cannot be. */
+  | { state: 'refused' }
+  /** The log no longer reaches back far enough to tell. */
+  | { state: 'unknown' };
+
 export interface ChangesResult {
   revision: number;
   historyFloor: number;

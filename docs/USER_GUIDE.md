@@ -1964,6 +1964,9 @@ in, and the diagram has to be saved to the cloud; the drawer offers to save it.
   overlap. Where they do, the drawer offers **Restore the version before it**,
   which takes the later changes back too, after asking. The versions before
   the last three changed replies are kept.
+- **If Ctrl/Cmd+Z cannot take a reply back,** because later changes overlap it,
+  the editor says so. Pressing it again goes to your step before the reply,
+  which takes both back on the page you are on.
 - **If you changed the same thing** while it worked, nothing is applied. Its
   changes are saved as a proposal for you to review.
 

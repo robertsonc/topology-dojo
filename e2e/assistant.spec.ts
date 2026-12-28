@@ -125,7 +125,7 @@ class Server {
   private restore(body: Record<string, unknown>, route: Route) {
     const turn = this.turns.find((kept) => kept.id === body.turnId)!;
     const later = this.revision - turn.change!.revision;
-    if (later && !body.force)
+    if (later > Number(body.laterRevisions ?? 0))
       return route.fulfill({
         status: 409,
         json: { error: 'later_changes', message: 'x', laterRevisions: later },
@@ -357,6 +357,64 @@ test('after a reload the conversation is back and still undoes', async ({
     .click();
   await expect(drawer(page).getByText('Rename the firewalls')).toHaveCount(0);
   expect(server.turns).toEqual([]);
+});
+
+test('a turn taken back is not offered for undo again', async ({ page }) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  const undo = drawer(page).getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+
+  // The next edit clears the redo history, and a reload all of it. Undoing
+  // the turn a second time would take that edit instead.
+  await clickNode(page, 'ec');
+  await page.keyboard.press('ArrowRight');
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+  await expect(undo).toHaveCount(0);
+  await expect(page.locator('#workspaceLabel')).toHaveText(
+    `Cloud · r${server.revision}`,
+  );
+  await page.reload();
+  await expect(drawer(page).getByText('Rename the firewalls')).toBeVisible();
+  await expect(drawer(page).getByText('Undone.')).toBeVisible();
+  await expect(undo).toHaveCount(0);
+});
+
+test('a page deleted after a turn does not block Ctrl+Z', async ({ page }) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const before = label(server, 1)!;
+  const ec = () =>
+    page.evaluate(
+      () =>
+        (
+          JSON.parse(localStorage.getItem('topology-dojo:doc')!) as {
+            pages: { nodes: { id: string; x: number; label?: string }[] }[];
+          }
+        ).pages.at(-1)!.nodes,
+    );
+  const at = async (id: string) => (await ec()).find((n) => n.id === id)!;
+  const start = (await at('ec')).x;
+  await clickNode(page, 'ec');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await at('ec')).x).toBeGreaterThan(start);
+
+  server.turn = rename('Edge guard');
+  await ask(page, 'Rename the firewalls');
+  await expect(drawn(page, 'Edge guard').first()).toBeVisible();
+  await page.locator('[data-del="0"]').click();
+  await expect(page.locator('#frames-ind')).toHaveText('1/1');
+
+  await page.locator('#page-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await at('fw')).label).toBe(before);
+  expect((await at('ec')).x).toBeGreaterThan(start);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await at('ec')).x).toBe(start);
 });
 
 test('Escape closes the drawer and leaves the turn running; Stop ends it', async ({

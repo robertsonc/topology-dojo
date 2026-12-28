@@ -13,6 +13,7 @@ import type {
   ElementKind,
   ElementPageResult,
   ForkResult,
+  OperationOutcome,
   ProposalResult,
   ProposalSummary,
   WorkspaceActor,
@@ -103,6 +104,11 @@ interface DocumentRpc {
     request: CommitRequest,
     checkpoint: { id: string; name: string },
   ): Promise<CommitResult>;
+  closeOperation(
+    ownerId: string,
+    operationId: string,
+    since: string,
+  ): Promise<OperationOutcome>;
   propose(
     ownerId: string,
     actor: WorkspaceActor,
@@ -151,6 +157,7 @@ interface DocumentRpc {
     actor: WorkspaceActor,
     id: string,
     operationId: string,
+    expectedRevision?: number,
   ): Promise<CommitResult>;
   getCheckpointDocument(ownerId: string, id: string): Promise<TopologyDocument>;
   /** WebSocket upgrade passthrough (Packet S1). `DurableObjectStub` already
@@ -322,6 +329,17 @@ export class WorkspaceService {
     return result;
   }
 
+  /** What became of an assistant turn's commit whose answer was lost; see
+   * `TopologyDocument.closeOperation`. */
+  async closeChatTurn(
+    id: string,
+    operationId: string,
+    since: string,
+  ): Promise<OperationOutcome> {
+    const document = await this.ensure(id);
+    return document.closeOperation(this.user.uid, operationId, since);
+  }
+
   /** Save an assistant turn that could not be committed, for review. */
   async proposeChatTurn(
     id: string,
@@ -448,6 +466,7 @@ export class WorkspaceService {
     id: string,
     checkpointId: string,
     operationId: string,
+    expectedRevision?: number,
   ): Promise<CommitResult> {
     const document = await this.ensure(id);
     const result = await document.restoreCheckpoint(
@@ -455,6 +474,7 @@ export class WorkspaceService {
       this.actor('user'),
       checkpointId,
       operationId,
+      expectedRevision,
     );
     if (result.ok) await this.tryRefreshDirectory(id, document);
     return result;

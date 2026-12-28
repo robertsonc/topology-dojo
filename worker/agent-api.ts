@@ -109,6 +109,14 @@ function selectionField(value: unknown): string[] | undefined {
   return value as string[];
 }
 
+/** How many later revisions the person has agreed to take back as well. */
+function acceptedRevisions(value: unknown): number {
+  if (value === undefined) return 0;
+  if (!Number.isSafeInteger(value) || (value as number) < 0)
+    throw new BadRequest('laterRevisions must be a count');
+  return value as number;
+}
+
 /** Whether a state-changing request was sent by one of our own pages. */
 function sameOrigin(request: Request): boolean {
   return request.headers.get('origin') === new URL(request.url).origin;
@@ -144,17 +152,18 @@ async function undoTurn(
     migrateLegacyOnAccess: false,
   });
   const { revision } = await service.manifest(workspaceId);
-  const later = revision - turn.change.revision;
-  if (later > 0 && body.force !== true)
-    return refuse(
+  const { checkpointId, revision: made } = turn.change;
+  const laterChanges = (now: number) =>
+    refuse(
       refused(
         409,
         'later_changes',
         'The diagram was changed after this message. Restoring takes those changes back too.',
-        { laterRevisions: later },
+        { laterRevisions: now - made },
       ),
     );
-  const { checkpointId } = turn.change;
+  if (revision - made > acceptedRevisions(body.laterRevisions))
+    return laterChanges(revision);
   const kept = await service.listCheckpoints(workspaceId);
   if (!kept.some((checkpoint) => checkpoint.id === checkpointId))
     return refuse(
@@ -170,9 +179,12 @@ async function undoTurn(
     // The same restore twice is one revision; after further changes it is a
     // new one.
     `undo_${turnId}_${revision}`,
+    revision,
   );
-  return result.ok
-    ? json({ revision: result.revision })
+  if (result.ok) return json({ revision: result.revision });
+  // Someone else's edit arrived since the revision was read.
+  return result.code === 'conflict'
+    ? laterChanges(result.revision)
     : refuse(refused(409, 'failed', result.message));
 }
 

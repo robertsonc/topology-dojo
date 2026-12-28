@@ -100,6 +100,7 @@ import { openNodeDesigner } from './nodes/designer.js';
 import { sanitizeCustomNode } from './nodes/sanitize.js';
 import type { CustomNodeSpec } from './nodes/spec.js';
 import { openConnectAgent } from './ui/connect-agent.js';
+import { undoneTurns } from './ui/undone-turns.js';
 import { mountWorkspacePanel } from './ui/workspace-panel.js';
 import type { AgentChatHandle } from './ui/agent-chat.js';
 import {
@@ -1837,18 +1838,32 @@ function showDocumentStep(
   const next = takeDocumentStep(step, doc, direction);
   if (!next) {
     showCanvasNote(
-      `The assistant’s changes cannot be ${direction === 'undo' ? 'undone' : 'redone'}: later changes overlap them.`,
+      direction === 'undo'
+        ? 'The assistant’s changes cannot be undone: later changes overlap them. Undo again for the step before them, which takes both back on this page.'
+        : 'The assistant’s changes cannot be redone: later changes overlap them.',
     );
     return false;
   }
   loadDoc(next, false, activeSlot, true);
   markDirty();
+  noteTurnStep(step.id, direction);
   const elsewhere = step.pageIds.filter((id) => id !== editor.page.id);
   if (elsewhere.length)
     showCanvasNote(
       `${direction === 'undo' ? 'Undid' : 'Redid'} the assistant’s changes, also on ${pageNames(step, elsewhere)}.`,
     );
   return true;
+}
+/** A turn's revision, as the coordinator names it (worker/chat.ts). */
+const TURN_STEP = 'chat_';
+/** The step that takes a turn back from under later edits. */
+const REVERSE_STEP = 'undo_';
+const undone = undoneTurns(() => localStorage);
+function noteTurnStep(stepId: string, direction: StepDirection): void {
+  if (stepId.startsWith(TURN_STEP))
+    undone.set(stepId.slice(TURN_STEP.length), direction === 'undo');
+  else if (stepId.startsWith(REVERSE_STEP))
+    undone.set(stepId.slice(REVERSE_STEP.length), direction === 'redo');
 }
 editor.documentSteps = {
   take: showDocumentStep,
@@ -7043,13 +7058,8 @@ function wireSignInChip(): void {
 app
   .querySelector('#tAssistant')!
   .addEventListener('click', () => commands.run('view.toggleAssistant'));
-/** A turn's revision, as the coordinator names it (worker/chat.ts). */
-const turnStepId = (turnId: string): string => `chat_${turnId}`;
-/** The step that takes a turn back from under later edits. */
-const reverseStepId = (turnId: string): string => `undo_${turnId}`;
-
 function undoAssistantTurn(turnId: string): boolean {
-  const id = turnStepId(turnId);
+  const id = TURN_STEP + turnId;
   const found = editor.documentStep(id);
   if (found?.state !== 'undo') return false;
   if (found.next) return editor.undoDocumentStep(id);
@@ -7060,11 +7070,12 @@ function undoAssistantTurn(turnId: string): boolean {
   const before = structuredClone(doc);
   loadDoc(next, false, activeSlot, true);
   editor.pushDocumentStep({
-    id: reverseStepId(turnId),
+    id: REVERSE_STEP + turnId,
     before,
     after: structuredClone(doc),
     pageIds: found.step.pageIds,
   });
+  undone.set(turnId, true);
   markDirty();
   refreshChrome();
   return true;
@@ -7090,13 +7101,12 @@ async function openAssistantDrawer(): Promise<void> {
       return link ? [link.id] : [...editor.selectedNodeIds()];
     },
     undoState: (turnId) => {
-      if (editor.documentStep(reverseStepId(turnId))?.state === 'undo')
-        return 'undone';
-      const step = editor.documentStep(turnStepId(turnId));
-      if (!step) return 'unknown';
-      return step.state === 'undo' ? 'undo' : 'undone';
+      if (undone.has(turnId)) return 'undone';
+      const step = editor.documentStep(TURN_STEP + turnId);
+      return step?.state === 'undo' ? 'undo' : 'unknown';
     },
     undo: undoAssistantTurn,
+    restored: (turnId) => undone.set(turnId, true),
     toggled: (open) => {
       if (open) {
         if (

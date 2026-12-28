@@ -63,6 +63,9 @@ the tab does not end it, and the drawer reads the result from the history.
    different fields. The spec's wording ("a concurrent user edit yields a
    proposal") would turn away work that fits, so only an overlapping edit
    turns the turn into a proposal. Neither case overwrites the edit.
+   A commit whose answer is lost is sent again under its id and then asked
+   about (`closeOperation`), never proposed on top. Until the coordinator has
+   answered, the turn counts as running rather than as failed.
 6. **The assistant's checkpoints are its own.** The spec makes a checkpoint
    for every turn, but a workspace holds 12 named checkpoints, so the
    thirteenth turn would have failed. The coordinator keeps the state before
@@ -74,9 +77,13 @@ the tab does not end it, and the drawer reads the result from the history.
 8. **One undo step over several pages.** The editor's history is per page. A
    turn goes on the history of each page it changed, and of the page on show,
    as one shared step. Undoing it is a three-way merge
-   (`src/workspace/document-step.ts`): edits elsewhere are kept, and an
-   overlapping one makes it refuse with the reason. The drawer then offers the
-   version before the turn, which it also uses after a reload.
+   (`src/workspace/document-step.ts`): edits elsewhere are kept, a page deleted
+   since is skipped, and an overlapping edit makes it refuse with the reason. A
+   refused step leaves the history, so the person's own earlier steps stay in
+   reach. The drawer then offers the version before the turn, which it also uses
+   after a reload. It asks how many later changes may go with it, and the
+   coordinator refuses if another arrives meanwhile. The browser remembers which
+   turns it took back, so none is offered for undo twice.
 9. **Where the drawer sits.** Beside the properties panel from 1,440px, where
    about 520px of canvas is left with the library open. Below that the two
    take turns. On a phone it is a sheet over the stage.
@@ -144,8 +151,10 @@ These need the real model and the gateway, so no automated test covers them.
    is reached. Expect a plain “used up” message and no change. Cloudflare's
    documentation does not say how the error looks through the binding, or
    whether calls with logging off count toward the limit.
-8. Stop a turn, close the tab during another, and edit the same node during a
-   third.
+8. Stop a turn, close the tab during another that takes over a minute, and edit
+   the same node during a third. The second must still finish: whether the
+   platform keeps the chat object alive that long without a connection was only
+   tested locally, with a short turn.
 
 ## Not in this phase
 

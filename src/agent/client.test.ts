@@ -124,23 +124,21 @@ describe('sendTurn', () => {
 });
 
 describe('restoreBeforeTurn', () => {
-  it('forces only when told to, and explains an answer that is not ours', async () => {
+  it('says how many later changes may go, and explains an answer that is not ours', async () => {
     const bodies: unknown[] = [];
     vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)));
       return Promise.resolve(Response.json({ revision: 7 }));
     });
-    expect(await restoreBeforeTurn('ws_1', 'turn-0001', false)).toBe(7);
-    await restoreBeforeTurn('ws_1', 'turn-0001', true);
+    expect(await restoreBeforeTurn('ws_1', 'turn-0001', 0)).toBe(7);
+    await restoreBeforeTurn('ws_1', 'turn-0001', 3);
     expect(bodies).toEqual([
-      { workspaceId: 'ws_1', turnId: 'turn-0001' },
-      { workspaceId: 'ws_1', turnId: 'turn-0001', force: true },
+      { workspaceId: 'ws_1', turnId: 'turn-0001', laterRevisions: 0 },
+      { workspaceId: 'ws_1', turnId: 'turn-0001', laterRevisions: 3 },
     ]);
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response('<html>', { status: 502 })),
     );
-    await expect(restoreBeforeTurn('ws_1', 't', false)).rejects.toThrow(
-      'HTTP 502',
-    );
+    await expect(restoreBeforeTurn('ws_1', 't', 0)).rejects.toThrow('HTTP 502');
   });
 });

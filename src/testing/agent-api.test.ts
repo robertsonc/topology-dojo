@@ -25,7 +25,7 @@ const ORIGIN = 'http://worker.test';
 const FIXTURE = String.raw`
 import { defaultHandler } from './worker/default-handler.ts';
 import { TopologyChat as RealChat } from './worker/chat.ts';
-export { TopologyDocument } from './worker/document.ts';
+import { TopologyDocument as RealDocument } from './worker/document.ts';
 export { TopologyRegistry } from './worker/registry.ts';
 export { AnalyticsLog } from './worker/analytics.ts';
 
@@ -78,6 +78,37 @@ const AI = {
   },
 };
 
+// A coordinator whose next answers can get lost after it has done the work,
+// and which someone else can edit in the middle of a request.
+export class TopologyDocument extends RealDocument {
+  lost = {};
+  between;
+  async arrange({ lost = {}, between }) {
+    this.lost = lost;
+    this.between = between;
+  }
+  lose(method, result) {
+    if (!this.lost[method]) return result;
+    this.lost[method]--;
+    throw new Error('Network connection lost.');
+  }
+  async applyChatTurn(...args) { return this.lose('applyChatTurn', await super.applyChatTurn(...args)); }
+  async propose(...args) { return this.lose('propose', await super.propose(...args)); }
+  async closeOperation(...args) {
+    if (this.lost.closeOperation) return this.lose('closeOperation');
+    return super.closeOperation(...args);
+  }
+  async listCheckpoints(ownerId) {
+    const kept = await super.listCheckpoints(ownerId);
+    if (this.between) {
+      const { baseRevision, label: text } = this.between;
+      this.between = undefined;
+      await this.applyUserOperations(ownerId, { kind: 'user', id: ownerId }, { operationId: crypto.randomUUID(), baseRevision, operations: [label('p1', 'a', text)] });
+    }
+    return kept;
+  }
+}
+
 export class TopologyChat extends RealChat {
   constructor(ctx, env) {
     super(ctx, { ...env, AI });
@@ -87,6 +118,8 @@ export class TopologyChat extends RealChat {
   async abandon(record) {
     await this.ctx.storage.put('turn:' + record.at + ':' + record.id, record);
   }
+  async retentionAlarm() { return this.ctx.storage.getAlarm(); }
+  async crash() { this.ctx.abort('restart'); }
 }
 
 export default {
@@ -99,6 +132,21 @@ export default {
       const ns = env.CHAT_AGENT;
       await ns.get(ns.idFromName(name)).abandon(record);
       return new Response('ok');
+    }
+    if (url.pathname === '/__arrange') {
+      const { name, plan } = await request.json();
+      const ns = env.TOPOLOGY_DOCUMENT;
+      await ns.get(ns.idFromName(name)).arrange(plan);
+      return new Response('ok');
+    }
+    if (url.pathname === '/__chat') {
+      const ns = env.CHAT_AGENT;
+      const chat = ns.get(ns.idFromName(url.searchParams.get('name')));
+      if (url.searchParams.has('crash')) {
+        await chat.crash().catch(() => {});
+        return new Response('ok');
+      }
+      return Response.json(await chat.retentionAlarm());
     }
     return defaultHandler.fetch(request, {
       ...env,
@@ -205,6 +253,30 @@ class Person {
     );
     expect(res.ok, `${path}: ${await res.clone().text()}`).toBe(true);
     return (await res.json()) as T;
+  }
+
+  get chatName(): string {
+    return `chat:${this.uid}:${this.workspaceId}`;
+  }
+
+  /** What is to go wrong in this workspace's coordinator. */
+  async arrange(plan: {
+    lost?: Partial<
+      Record<'applyChatTurn' | 'propose' | 'closeOperation', number>
+    >;
+    between?: { baseRevision: number; label: string };
+  }): Promise<void> {
+    await handle.fetch('/__arrange', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: `document:${this.uid}:${this.workspaceId}`,
+        plan,
+      }),
+    });
+  }
+
+  async revision(): Promise<number> {
+    return (await this.workspace<{ revision: number }>()).revision;
   }
 
   async label(id: string): Promise<string | undefined> {
@@ -568,6 +640,117 @@ describe('while one runs', () => {
     expect(await me.label('a')).toBe('Assistant');
   });
 
+  it('it can be stopped before it has started', async () => {
+    const me = await Person.create('303');
+    // The Stop overtakes the message it is about, or arrives along with it.
+    const early = crypto.randomUUID();
+    expect(await (await me.post('stop', { turnId: early })).json()).toEqual({
+      stopped: true,
+    });
+    const { record } = await me.turn('#label', early);
+    expect(record).toMatchObject({
+      status: 'stopped',
+      notice: { code: 'stopped' },
+    });
+    const turnId = crypto.randomUUID();
+    const [sent, stop] = await Promise.all([
+      me.chat('#hang', turnId),
+      me.post('stop', { turnId }),
+    ]);
+    expect(await stop.json()).toEqual({ stopped: true });
+    expect((await readEvents(sent)).at(-1)).toMatchObject({
+      turn: { status: 'stopped' },
+    });
+    expect(await me.revision()).toBe(0);
+    // It was about those messages, not the next one.
+    expect((await me.turn('#label')).record.status).toBe('done');
+  });
+
+  it('a commit whose answer is lost is still one change', async () => {
+    const me = await Person.create('304');
+    const proposals = () => me.workspace<unknown[]>('/proposals');
+    // Asking again under the same id gets the answer.
+    await me.arrange({ lost: { applyChatTurn: 1 } });
+    const { record } = await me.turn('#label');
+    expect(record).toMatchObject({ status: 'done', change: { revision: 1 } });
+    // Lost twice: the coordinator is asked what became of it.
+    await me.arrange({ lost: { applyChatTurn: 2 } });
+    const { record: second } = await me.turn('#fabric');
+    expect(second.change).toEqual({
+      revision: 2,
+      operations: 3,
+      pages: [
+        { id: 'p1', name: 'Core' },
+        { id: 'p2', name: 'WAN' },
+      ],
+      checkpointId: `cp_chat_${second.id}`,
+    });
+    expect(await proposals()).toEqual([]);
+    expect(await me.revision()).toBe(2);
+  });
+
+  it('nothing is claimed about a commit until it is known', async () => {
+    const me = await Person.create('305');
+    await me.arrange({ lost: { applyChatTurn: 2, closeOperation: 2 } });
+    const { record } = await me.turn('#label');
+    expect(record.status).toBe('running');
+    expect(record.notice).toBeUndefined();
+    // Still out of reach, and then not.
+    expect((await me.history()).turns[0]!.status).toBe('running');
+    expect((await me.history()).turns[0]).toMatchObject({
+      status: 'done',
+      reply: 'Renamed.',
+      change: { revision: 1 },
+    });
+    expect(await me.workspace<unknown[]>('/proposals')).toEqual([]);
+  });
+
+  it('a proposal whose answer is lost is saved once', async () => {
+    const me = await Person.create('306');
+    const res = await me.chat('#late');
+    await me.edit(0, 'Mine');
+    await me.arrange({ lost: { propose: 1 } });
+    await handle.fetch('/__release');
+    const events = await readEvents(res);
+    const { turn } = events.at(-1) as { turn: TurnRecord };
+    expect(await me.workspace('/proposals')).toEqual([
+      expect.objectContaining({ id: turn.proposal!.id }),
+    ]);
+  });
+
+  it('a restart lets go of the turn, and is not forgotten about', async () => {
+    const me = await Person.create('307');
+    const res = await me.chat('#hang');
+    const name = encodeURIComponent(me.chatName);
+    // Kept 30 days even if it never ends.
+    const alarm = await handle.fetch(`/__chat?name=${name}`);
+    expect(await alarm.json()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    await handle.fetch(`/__chat?name=${name}&crash`);
+    await res.text().catch(() => '');
+    // Straight on, without looking at the history first.
+    expect((await me.turn('#question')).record.status).toBe('done');
+    expect((await me.history()).turns[0]).toMatchObject({
+      status: 'failed',
+      notice: { code: 'interrupted' },
+    });
+  });
+
+  it('a restart after the commit is found under many revisions', async () => {
+    const me = await Person.create('308');
+    for (let revision = 0; revision < 60; revision++)
+      await me.edit(revision, `Mine ${revision}`);
+    const { record } = await me.turn('#label');
+    expect(record.change!.revision).toBe(61);
+    await handle.fetch('/__abandon', {
+      method: 'POST',
+      body: JSON.stringify({
+        name: me.chatName,
+        record: { ...record, change: undefined, status: 'running' },
+      }),
+    });
+    expect((await me.history()).turns[0]).toEqual(record);
+  });
+
   it('a restart is reported as what really happened', async () => {
     const me = await Person.create('302');
     const { record } = await me.turn('#label');
@@ -575,7 +758,7 @@ describe('while one runs', () => {
       handle.fetch('/__abandon', {
         method: 'POST',
         body: JSON.stringify({
-          name: `chat:${me.uid}:${me.workspaceId}`,
+          name: me.chatName,
           record: {
             ...record,
             change: undefined,
@@ -618,10 +801,32 @@ describe('afterwards', () => {
     expect(await me.label('a')).toBe('Mine');
     const forced = await me.post('undo', {
       turnId: again.record.id,
-      force: true,
+      laterRevisions: 1,
     });
     expect(forced.status).toBe(200);
     expect(await me.label('a')).toBe('a');
+  });
+
+  it('an edit that arrives during the undo is asked about too', async () => {
+    const me = await Person.create('410');
+    const { record } = await me.turn('#label');
+    await me.edit(1, 'Mine');
+    await me.arrange({ between: { baseRevision: 2, label: 'Theirs' } });
+    const undo = await me.post('undo', {
+      turnId: record.id,
+      laterRevisions: 1,
+    });
+    expect(undo.status).toBe(409);
+    expect(await undo.json()).toMatchObject({
+      error: 'later_changes',
+      laterRevisions: 2,
+    });
+    expect(await me.label('a')).toBe('Theirs');
+    const bad = await me.post('undo', {
+      turnId: record.id,
+      laterRevisions: 'all',
+    });
+    expect(bad.status).toBe(400);
   });
 
   it('there is nothing to take back where nothing was changed', async () => {

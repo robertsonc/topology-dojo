@@ -78,15 +78,16 @@ export async function stopTurn(
   return stopped;
 }
 
-/** Restore the state before a turn; the revision that did it. */
+/** Restore the state before a turn; the revision that did it. Refused with
+ * `later_changes` when more than `laterRevisions` came after the turn. */
 export async function restoreBeforeTurn(
   workspaceId: string,
   turnId: string,
-  force: boolean,
+  laterRevisions: number,
 ): Promise<number> {
   const { revision } = await call<{ revision: number }>('undo', {
     method: 'POST',
-    body: { workspaceId, turnId, ...(force ? { force } : {}) },
+    body: { workspaceId, turnId, laterRevisions },
   });
   return revision;
 }

@@ -2810,25 +2810,34 @@ export class Editor {
     }
     // The shell loads the resulting document, which may put another page on
     // the canvas; the stacks move with their page ids.
-    if (!this.documentSteps?.take(step, direction)) return false;
+    const taken = this.documentSteps?.take(step, direction) ?? false;
+    // A refused undo is let go of: it would be refused each time, and the
+    // person's own earlier steps under it could never be reached.
+    if (!taken && direction === 'redo') return false;
     const other = direction === 'undo' ? 'redo' : 'undo';
     for (const id of holders) {
       const history = this.historyOf(id);
+      if (history[direction].at(-1) !== entry) continue;
       history[direction].pop();
-      history[other].push(entry);
+      if (taken) history[other].push(entry);
     }
     this.afterHistoryStep();
-    return true;
+    return taken;
   }
 
-  /** The holders of a step for which it is not the next one. */
+  /** The holders of a step for which it is not the next one. A page whose
+   * history is gone, because it was deleted, holds nothing. */
   private pagesPast(
     entry: DocumentEntry,
     direction: StepDirection,
   ): readonly string[] {
-    return entry.holders.filter(
-      (id) => this.historyOf(id)[direction].at(-1) !== entry,
-    );
+    return entry.holders.filter((id) => {
+      const history = this.historyOf(id);
+      return (
+        history[direction].at(-1) !== entry &&
+        history.undo.length + history.redo.length > 0
+      );
+    });
   }
 
   /* ── gesture → operation funnel (Packet S2) ───────────────────────

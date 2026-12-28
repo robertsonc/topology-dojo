@@ -92,6 +92,20 @@ describe('assistant turns as undo steps', () => {
     expect(takeDocumentStep(step!, linked, 'undo')).toBeNull();
   });
 
+  it('undoes the rest when a page of the turn was deleted since', () => {
+    const [step] = assistantSteps(diagram(), [
+      change(1, 'in-ui-agent', [label('p1', 'a', 'A2'), addNode('p2', 'c')]),
+    ]);
+    const deleted = {
+      ...step!.after,
+      pages: step!.after.pages.filter((page) => page.id !== 'p2'),
+    };
+    const undone = takeDocumentStep(step!, deleted, 'undo')!;
+    expect(undone.pages.map((page) => page.id)).toEqual(['p1']);
+    expect(labels(undone)).toEqual(['a']);
+    expect(takeDocumentStep(step!, undone, 'redo')).toEqual(deleted);
+  });
+
   it('is one step per turn, and none for the changes of others', () => {
     const live = applyOperations(diagram(), [label('p1', 'a', 'Mine')]);
     const steps = assistantSteps(
