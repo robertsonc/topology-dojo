@@ -26,6 +26,7 @@ Authoritative companion documents:
 - [Capability Matrix](../CAPABILITY_MATRIX.md) — shipped, flagged, partial, and deferred capabilities
 - [User Guide](../USER_GUIDE.md) — user-visible behavior and operating instructions
 - [UAT Plan](UAT_PLAN.md) — persona-based business acceptance
+- [Consolidated browser QA/UAT plan](BROWSER_QA_UAT_PLAN.md) — editor-first execution catalog and [run ledger](BROWSER_QA_UAT_EXECUTION_LEDGER.csv); supplements the existing test IDs and release requirements
 - [Revamped editor UI acceptance](REVAMPED_UI_ACCEPTANCE.md) — deployed browser QA and participant checklist
 - [Traceability Matrix](TRACEABILITY_MATRIX.md) — capability/requirement → risk → test → evidence mapping
 - [Deployment Runbook](../DEPLOYMENT_RUNBOOK.md), [Rollback](../ROLLBACK.md), and [Game Day](../GAME_DAY.md) — release and recovery controls
