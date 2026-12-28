@@ -71,7 +71,12 @@ export async function handleWorkspaceApi(
 
     if (!tail.length) {
       if (request.method !== 'GET') return methodNotAllowed();
-      return json(await service.snapshot(id));
+      const since = url.searchParams.get('since');
+      if (since !== null && !/^\d{1,15}$/.test(since))
+        return json({ error: 'since must be a revision number' }, 400);
+      return json(
+        await service.snapshot(id, since === null ? undefined : Number(since)),
+      );
     }
 
     if (tail.length === 1 && tail[0] === 'archive') {

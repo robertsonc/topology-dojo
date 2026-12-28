@@ -34,6 +34,7 @@ export interface AnalyticsSessionRpc {
     startedAt?: string;
     lastToolAt?: string;
     toolCallCount?: number;
+    surface?: 'assistant';
   }): Promise<void>;
 }
 
@@ -100,6 +101,7 @@ export async function indexSession(
     startedAt?: string;
     lastToolAt?: string;
     toolCallCount: number;
+    surface?: 'assistant';
   },
 ): Promise<void> {
   if (!analyticsEnabled(env)) return;
@@ -126,6 +128,7 @@ export async function indexSession(
         ? { lastToolAt: boundActivityString(input.lastToolAt, MAX_ACTIVITY_TS) }
         : {}),
       toolCallCount: input.toolCallCount,
+      ...(input.surface ? { surface: input.surface } : {}),
     });
   } catch (err) {
     console.error('agent activity session index failed', err);

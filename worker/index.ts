@@ -23,6 +23,7 @@ import { TopologyRegistry } from './registry.js';
 import { TopologyDocument } from './document.js';
 import { AuthoringProfile } from './profile.js';
 import { AnalyticsLog } from './analytics.js';
+import { TopologyChat } from './chat.js';
 import { defaultHandler } from './default-handler.js';
 import { resolveApiKeyToken } from './api-keys.js';
 import type { WorkerEnv } from './env.js';
@@ -33,13 +34,15 @@ import { onlyCurrentGrants } from './mcp-authorize.js';
 // runtime can construct them (MCP_OBJECT → per-session agent; TOPOLOGY_REGISTRY
 // → per-user document store; TOPOLOGY_DOCUMENT → per-topology coordinator;
 // AUTHORING_PROFILE → per-owner observe-only authoring profile, migration v4;
-// ANALYTICS → owner-analytics login roster, migration v5).
+// ANALYTICS → owner-analytics login roster, migration v5; CHAT_AGENT → the
+// in-app assistant's conversations, migration v6).
 export {
   TopologyDocument,
   TopologyMcp,
   TopologyRegistry,
   AuthoringProfile,
   AnalyticsLog,
+  TopologyChat,
 };
 
 // The MCP agent's Streamable HTTP handler, gated by the OAuth provider. Wrapped

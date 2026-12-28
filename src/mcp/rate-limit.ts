@@ -47,7 +47,11 @@ export function assertExportWithinLimit(
   return body;
 }
 
-export type RateLimitBucket = 'mutating' | 'share';
+export type RateLimitBucket =
+  | 'mutating'
+  | 'share'
+  | 'assistant-minute'
+  | 'assistant-day';
 
 export interface RateLimitSpec {
   /** Human-readable label used in error text (agents parse this to back off). */
@@ -88,9 +92,27 @@ export const SNAPSHOT_GET_LIMIT: RateLimitSpec = {
   windowMs: 60_000,
 };
 
+/**
+ * Messages to the in-app assistant. Each one runs a model for up to eight
+ * steps, so these bound what one person can spend: 50 worst-case turns a day
+ * is about $0.33 on the default model (docs/proposals/0017).
+ */
+export const ASSISTANT_MINUTE_LIMIT: RateLimitSpec = {
+  label: 'assistant messages',
+  limit: 6,
+  windowMs: 60_000,
+};
+export const ASSISTANT_DAY_LIMIT: RateLimitSpec = {
+  label: 'assistant messages',
+  limit: 50,
+  windowMs: 24 * 60 * 60_000,
+};
+
 export const RATE_LIMITS: Record<RateLimitBucket, RateLimitSpec> = {
   mutating: MUTATING_LIMIT,
   share: SHARE_LIMIT,
+  'assistant-minute': ASSISTANT_MINUTE_LIMIT,
+  'assistant-day': ASSISTANT_DAY_LIMIT,
 };
 
 /**

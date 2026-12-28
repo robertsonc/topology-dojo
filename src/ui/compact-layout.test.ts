@@ -8,6 +8,7 @@ import {
   DRAWER_MIN_CANVAS_PX,
   PHONE_LAYOUT_MAX_PX,
   PHONE_LAYOUT_MQ,
+  assistantSharesEdge,
   defaultPanelCollapsed,
   drawersCrowd,
   drawersCrowdAtRest,
@@ -53,6 +54,15 @@ describe('defaultPanelCollapsed', () => {
       expect(defaultPanelCollapsed('0', compact)).toBe(false);
       expect(defaultPanelCollapsed('1', compact)).toBe(true);
     }
+  });
+});
+
+describe('assistantSharesEdge', () => {
+  it('docks the assistant beside the properties panel from 1,440px up', () => {
+    for (const width of [390, 768, 1024, 1366, 1439])
+      expect(assistantSharesEdge(width), `${width}px`).toBe(true);
+    for (const width of [1440, 1920])
+      expect(assistantSharesEdge(width), `${width}px`).toBe(false);
   });
 });
 

@@ -278,6 +278,37 @@ export function checkWranglerConfig(config) {
     }
   }
 
+  // (f2) Everything else production binds has to exist in staging too, or
+  // code tested there runs without it: any further Durable Object, Workers AI.
+  for (const b of topDo) {
+    if (REQUIRED_DO_BINDINGS.some((r) => r.name === b?.name)) continue;
+    if (!stagingDo.some((s) => s?.name === b?.name)) {
+      violations.push(
+        `[do-binding-missing] env.staging.durable_objects is missing the ` +
+          `"${b?.name}" binding (class "${b?.class_name}") that production ` +
+          'declares; bindings are not inherited.',
+      );
+    }
+  }
+  if (top.ai?.binding !== staging.ai?.binding) {
+    violations.push(
+      '[ai-binding-mismatch] env.staging.ai does not declare the same ' +
+        'Workers AI binding as production; it is not inherited.',
+    );
+  }
+
+  // (f3) The assistant's AI Gateway holds the spending limit per user, so a
+  // shared one would let staging use up production's.
+  if (
+    topVars.IN_UI_AGENT_GATEWAY &&
+    topVars.IN_UI_AGENT_GATEWAY === stagingVars.IN_UI_AGENT_GATEWAY
+  ) {
+    violations.push(
+      '[ai-gateway-shared] env.staging.vars.IN_UI_AGENT_GATEWAY matches the ' +
+        'production gateway; staging must use its own.',
+    );
+  }
+
   // (g) Staging-only diagnostics can never reach production config. The
   // synthetic-fault route (worker/staging-fault.ts) activates only when
   // DIAGNOSTICS_ENV === "staging" plus a staging-only secret; this rule makes

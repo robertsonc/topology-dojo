@@ -324,6 +324,13 @@ onto an `McpServer` (return value → MCP text content, thrown errors → `isErr
   which `src/workspace/upsert.ts` normalizes into `element.add` /
   `element.patch` by source identity before validation, conflict detection,
   and storage — the stored vocabulary never grows.
+- **In-app assistant:** `worker/chat.ts` is one `TopologyChat` Durable Object
+  per user and workspace ([proposal 0017](proposals/0017-in-ui-assistant.md)).
+  It runs a bounded model loop (`src/agent/`) over the workspace tool handlers
+  on a working copy, then commits once through the coordinator's
+  `applyChatTurn`. `/api/agent/*` (`worker/agent-api.ts`) takes a session
+  cookie from the deployment's own origin and nothing else. The MCP tool list
+  does not change. Gated by `IN_UI_AGENT_ENABLED`.
 - **Identity:** new workspace directories and document addresses use GitHub's
   stable numeric user id. The old login-keyed registry is read only as a lazy
   migration source. `worker/index.ts` wraps the surfaces in OAuth 2.1 / GitHub

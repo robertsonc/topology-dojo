@@ -1,0 +1,193 @@
+/* The assistant's drawer (src/ui/agent-chat.ts): a column at the stage's
+   right edge. It docks from 1,024px up, floats over the canvas below that,
+   and is a sheet over the whole stage on a phone. */
+.assistant {
+  position: relative;
+  z-index: var(--z-panel);
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--surface-back);
+  color: var(--fg);
+  font: 400 13px/1.45 var(--font-ui);
+}
+.assistant.collapsed,
+.assistant [hidden] {
+  display: none;
+}
+.as-model {
+  margin-left: 6px;
+  color: var(--fg-weak);
+  font-weight: 400;
+  font-size: 12px;
+}
+.assistant p {
+  margin: 0;
+}
+
+/* The conversation scrolls; the head and the message box stay put. */
+.as-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+.as-log,
+.as-turn {
+  display: flex;
+  flex-direction: column;
+}
+.as-log {
+  gap: 20px;
+}
+.as-turn {
+  gap: 8px;
+}
+.as-offer,
+.as-starters,
+.as-outcome {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+/* A starter is a sentence: it wraps instead of running off the drawer. */
+.as-starters .chip {
+  height: auto;
+  min-height: 28px;
+  max-width: 100%;
+  flex: none;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+}
+.as-request {
+  align-self: flex-end;
+  max-width: 90%;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--fg-strong);
+}
+.as-request,
+.as-reply {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.as-notice,
+.as-offer p {
+  color: var(--fg-weak);
+}
+.as-applied {
+  color: var(--fg-strong);
+}
+
+/* What the assistant did, a line per step, folded once it is done. */
+.as-work > summary,
+.as-step summary {
+  cursor: pointer;
+}
+.as-work > summary {
+  color: var(--fg-weak);
+  font-size: 12px;
+}
+.as-work.as-busy > summary {
+  color: var(--accent-fg);
+}
+.as-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.as-step {
+  display: flex;
+  gap: 6px;
+  color: var(--fg-weak);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.as-step > :last-child {
+  min-width: 0;
+}
+.as-mark {
+  flex: none;
+  color: var(--status-ok);
+}
+.as-refused .as-mark {
+  color: var(--status-warn-fg);
+}
+.as-detail {
+  padding: 4px 0 4px 12px;
+}
+
+/* The message box. */
+.as-form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--line);
+}
+.as-problem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--status-warn-fg);
+}
+.as-problem:empty {
+  display: none;
+}
+.as-problem > p {
+  flex: 1;
+}
+.as-problem > .btn {
+  flex: none;
+}
+.as-input {
+  min-height: 60px;
+  max-height: 40vh;
+}
+.as-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.as-actions > .hint {
+  flex: 1;
+}
+
+@media (max-width: 1023px) {
+  .assistant {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: var(--pages-bar-h);
+    /* The stage less the rail and 72px of canvas, as the properties panel. */
+    max-width: calc(100% - 44px - 72px);
+    box-shadow: var(--shadow-float);
+  }
+}
+@media (max-width: 640px) {
+  .assistant {
+    bottom: 0;
+    left: 0;
+    width: auto;
+    max-width: none;
+    border-left: 0;
+  }
+  /* Under 16px a phone's browser zooms the page into a focused field. */
+  .as-input {
+    font-size: 16px;
+  }
+}

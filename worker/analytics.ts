@@ -104,6 +104,7 @@ export class AnalyticsLog extends DurableObject<WorkerEnv> {
     startedAt?: string;
     lastToolAt?: string;
     toolCallCount?: number;
+    surface?: 'assistant';
   }): Promise<void> {
     const sessionId = str(input?.sessionId, MAX_STR);
     const ownerId = str(input?.ownerId, MAX_STR);
@@ -123,6 +124,7 @@ export class AnalyticsLog extends DurableObject<WorkerEnv> {
       toolCallCount,
       ...(ownerLogin ? { ownerLogin } : {}),
       ...(lastToolAt ? { lastToolAt } : {}),
+      ...(input?.surface === 'assistant' ? { surface: 'assistant' } : {}),
     };
     const existing =
       (await this.ctx.storage.get<SessionSummary[]>(SESSIONS_KEY)) ?? [];

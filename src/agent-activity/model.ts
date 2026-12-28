@@ -38,6 +38,9 @@ export interface SessionSummary {
   startedAt: string;
   /** ISO timestamp of the most recent recorded tool call, if any. */
   lastToolAt?: string;
+  /** Set for the in-app assistant: the trail is on the chat object
+   * (`worker/chat.ts`), not on an MCP session. */
+  surface?: 'assistant';
   /** Number of tool-call events recorded on this session (capped by the trail). */
   toolCallCount: number;
 }

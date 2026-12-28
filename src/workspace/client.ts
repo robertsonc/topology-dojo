@@ -114,6 +114,15 @@ export function getWorkspace(
   return request(`/api/workspaces/${encodeURIComponent(id)}`, { signal });
 }
 
+/** The workspace, with what a canvas showing revision `since` needs to undo
+ * the assistant turns it is about to receive. */
+export function getWorkspaceSince(
+  id: string,
+  since: number,
+): Promise<WorkspaceSnapshot> {
+  return request(`/api/workspaces/${encodeURIComponent(id)}?since=${since}`);
+}
+
 export function getWorkspaceManifest(id: string): Promise<WorkspaceManifest> {
   return request(`/api/workspaces/${encodeURIComponent(id)}/manifest`);
 }

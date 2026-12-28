@@ -35,7 +35,9 @@ async function signIn(page: Page, login = 'e2e-owner'): Promise<void> {
           contentType: 'application/json',
           body: JSON.stringify(body),
         });
-      if (path === '/api/me') return json({ login, admin: true });
+      if (path === '/api/me')
+        return json({ login, admin: true, assistant: true });
+      if (path === '/api/agent/history') return json({ turns: [], model: 'm' });
       if (path === '/api/share' && request.method() === 'GET')
         return json({ shares: [] });
       if (path === '/api/workspaces' && request.method() === 'GET')
@@ -82,7 +84,8 @@ function controls(page: Page, selector: string): Promise<string[]> {
 
 // The top bar, signed in as an admin with every chip showing, at 1,440px:
 // the five menus, the title, history, tidy and its menu, Present, Export,
-// Share, the workspace chip and the account chip. 15 controls.
+// Share, the assistant (proposal 0017, where the server has one), the
+// workspace chip and the account chip. 16 controls.
 const TOP_BAR = [
   'menu:file',
   'menu:edit',
@@ -97,10 +100,11 @@ const TOP_BAR = [
   'tPresent',
   'fExportBtn',
   'fShare',
+  'tAssistant',
   'workspaceChip',
   'userChip',
 ];
-const TOP_BAR_BUDGET = 15;
+const TOP_BAR_BUDGET = 16;
 
 // The left rail: the four tools, the library toggle, the command palette and
 // the shortcut sheet. 7 controls.
@@ -241,6 +245,12 @@ for (const vp of VIEWPORTS)
         await expect(page.locator('.help-card')).toBeVisible();
         found.push(...(await smallText(page, 'shortcut sheet')));
         await escapeFrom(page, '.help-card');
+
+        await page.locator('#tAssistant').click();
+        await expect(page.locator('#assistant')).toBeVisible();
+        found.push(...(await smallText(page, 'the assistant')));
+        await page.keyboard.press('Escape');
+        await expect(page.locator('#assistant')).toBeHidden();
 
         await menuCommand(page, 'help.whatMoved');
         await expect(page.locator('#shellNote')).toBeVisible();

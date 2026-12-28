@@ -1,0 +1,725 @@
+/**
+ * The assistant's add, change and remove tools: what a small model gets wrong
+ * must be put right or refused in words it can act on, and what it leaves out
+ * must end up in a sensible place.
+ */
+import { describe, expect, it } from 'vitest';
+import { analyzeLayout } from '../api/layout.js';
+import {
+  blankPage,
+  sampleDocument,
+  type Page,
+  type TopologyDocument,
+} from '../pages/model.js';
+import { withDocumentHitBoxes } from '../render/hit-boxes.js';
+import { ChatToolbox, WRITE_TOOL } from './chat-tools.js';
+import { SYSTEM_PROMPT } from './prompt.js';
+import { TurnWorkspace } from './turn-workspace.js';
+
+function open(page: Partial<Page> = {}) {
+  const document = {
+    title: 'Campus',
+    customNodes: [],
+    pages: [
+      { ...blankPage('Frame 1'), id: 'p1' },
+      { ...blankPage('Frame 1 copy'), id: 'p2', ...page },
+    ],
+  } as unknown as TopologyDocument;
+  const turn = new TurnWorkspace('w1', 1, document);
+  const box = new ChatToolbox({
+    turn,
+    openPageId: 'p2',
+    reads: {} as never,
+    renderDocument: () => '',
+    consumeWrite: async () => {},
+  });
+  const call = async (name: string, args: unknown) => {
+    const outcome = await box.call(name, JSON.stringify(args));
+    return {
+      ...outcome,
+      said: JSON.parse(outcome.content) as Record<string, unknown>,
+    };
+  };
+  const at = (id: string) =>
+    turn.document.pages[1]!.nodes.find((node) => node.id === id)!;
+  return { turn, call, at, page: () => turn.document.pages[1]! };
+}
+
+const device = (id: string, row?: number, type = 'switch') => ({
+  id,
+  type,
+  label: id.replace('-', ' '),
+  ...(row ? { row } : {}),
+});
+const many = (name: string, count: number, row?: number) =>
+  Array.from({ length: count }, (_, i) => device(`${name}-${i + 1}`, row));
+const up = (a: number, b: number) => a - b;
+const names = (list: { id: string }[]) => list.map(({ id }) => id);
+
+/** A diagram with a core, an edge, and the link between them. */
+const branch: Partial<Page> = {
+  nodes: [
+    { id: 'hub', type: 'ec', x: 500, y: 200, label: 'EC-Hub' },
+    { id: 'spoke', type: 'ec', x: 500, y: 520, label: 'EC-Branch' },
+  ],
+  links: [{ id: 'wan', type: 'line', from: 'hub', to: 'spoke' }],
+};
+
+describe('adding devices and links', () => {
+  it('builds a spine-leaf fabric from lists, laid out in rows', async () => {
+    const { turn, call, at, page } = open();
+    const [spines, leaves] = [many('spine', 2, 1), many('leaf', 4, 2)];
+    const { said, ok } = await call('add_elements', {
+      nodes: [...spines, ...leaves],
+      mesh: [{ from: names(spines), to: names(leaves) }],
+    });
+    expect(ok).toBe(true);
+    expect(said).toMatchObject({
+      staged: 14,
+      pageNow: { nodes: 6, links: 8, zones: 0 },
+    });
+    expect(said).not.toHaveProperty('fixThese');
+    expect(turn.operations).toHaveLength(14);
+    expect(turn.document.pages[0]!.nodes).toHaveLength(0);
+    expect(new Set(names(page().links)).size).toBe(8);
+
+    expect(at('spine-1').y).toBe(at('spine-2').y);
+    expect(at('leaf-1').y).toBe(at('leaf-4').y);
+    expect(at('leaf-1').y - at('spine-1').y).toBeGreaterThan(140);
+    // Both rows centred on the page.
+    const [width] = blankPage('').viewBox.split(' ').slice(2).map(Number);
+    expect(at('spine-1').x + at('spine-2').x).toBe(width);
+    expect(at('leaf-1').x + at('leaf-4').x).toBe(width);
+    expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  it('gets the same result however the work is split up', async () => {
+    const [spines, leaves] = [many('spine', 2, 1), many('leaf', 4, 2)];
+    const mesh = [{ from: names(spines), to: names(leaves) }];
+    const whole = open();
+    await whole.call('add_elements', { nodes: [...spines, ...leaves], mesh });
+    const parts = open();
+    await parts.call('add_elements', { nodes: spines });
+    await parts.call('add_elements', { nodes: leaves });
+    await parts.call('add_elements', { mesh });
+    expect(parts.page()).toEqual(whole.page());
+    expect(parts.turn.operations).toEqual(whole.turn.operations);
+  });
+
+  it('takes what was already staged in its stride', async () => {
+    const { turn, call } = open();
+    const nodes = many('spine', 2, 1);
+    const links = [{ from: 'spine-1', to: 'spine-2', label: 'Peer' }];
+    await call('add_elements', { nodes, links });
+    const again = await call('add_elements', {
+      nodes: [...nodes, device('leaf-1', 2)],
+      links: [...links, { from: 'spine-1', to: 'leaf-1' }],
+    });
+    expect(again.ok).toBe(true);
+    expect(again.said).toMatchObject({
+      thereAlready: ['spine-1', 'spine-2', 'spine-1 – spine-2'],
+      pageNow: { nodes: 3, links: 2 },
+    });
+    expect(turn.operations).toHaveLength(5);
+    // Nothing new at all is fine too.
+    const nothing = await call('add_elements', { nodes });
+    expect(nothing.said).toMatchObject({ staged: 0, stagedInTotal: 5 });
+  });
+
+  it('does not take a new device for one the diagram had', async () => {
+    const { turn, call } = open(branch);
+    const taken = await call('add_elements', {
+      nodes: [{ id: 'hub', type: 'firewall', label: 'Firewall' }],
+    });
+    expect(taken.ok).toBe(false);
+    expect(taken.activity.detail).toContain('already a device');
+    // Naming one as it is, to link to it, is not adding it.
+    const named = await call('add_elements', {
+      nodes: [
+        { id: 'hub', type: 'ec', label: 'EC-Hub' },
+        device('fw', undefined, 'firewall'),
+      ],
+      links: [{ from: 'hub', to: 'fw' }],
+    });
+    expect(named.ok).toBe(true);
+    expect(turn.operations).toHaveLength(2);
+  });
+
+  it('finds a device by its label, and names those there are if not', async () => {
+    const { call, page } = open(branch);
+    await call('add_elements', { links: [{ from: 'ec-hub', to: 'spoke' }] });
+    expect(page().links.at(-1)).toMatchObject({ from: 'hub', to: 'spoke' });
+    const lost = await call('add_elements', {
+      links: [{ from: 'hub', to: 'leaf-9' }],
+    });
+    expect(lost.activity.detail).toContain('"leaf-9"');
+    expect(lost.activity.detail).toContain('hub, spoke');
+  });
+
+  describe('a pair named more than once', () => {
+    const [spines, leaves] = [many('spine', 2, 1), many('leaf', 4, 2)];
+    const nodes = [...spines, ...leaves];
+    const mesh = { from: names(spines), to: names(leaves) };
+    const back = { from: mesh.to, to: mesh.from };
+    const list = ({ from, to }: typeof mesh) =>
+      from.flatMap((a) => to.map((b) => ({ from: a, to: b })));
+    const pairs = (page: Page) =>
+      new Set(page.links.map((l) => [l.from, l.to].sort().join()));
+
+    it.each<[string, object[]]>([
+      ['in links and in mesh', [{ nodes, links: list(mesh), mesh: [mesh] }]],
+      [
+        'in links with its ports, and in mesh',
+        [
+          {
+            nodes,
+            links: list(mesh).map((l) => ({ ...l, fromLabel: 'Eth1' })),
+            mesh: [mesh],
+          },
+        ],
+      ],
+      ['in mesh from both ends', [{ nodes, mesh: [mesh, back] }]],
+      [
+        'in links from both ends',
+        [{ nodes, links: [mesh, back].flatMap(list) }],
+      ],
+      ['in two calls', [{ nodes, links: list(mesh) }, { mesh: [back] }]],
+    ])('%s is one link', async (_, calls) => {
+      const { call, page } = open();
+      for (const args of calls) {
+        const { ok, said } = await call('add_elements', args);
+        expect(ok).toBe(true);
+        expect(said).not.toHaveProperty('nowSeveralLinksBetween');
+      }
+      expect(page().links).toHaveLength(8);
+      expect(pairs(page()).size).toBe(8);
+    });
+
+    it('is asked about where it could be meant, and drawn as often as told', async () => {
+      const { turn, call, page } = open(branch);
+      const link = { from: 'hub', to: 'spoke', type: 'tunnel' };
+      const twice = await call('add_elements', { links: [link, link] });
+      expect(twice.ok).toBe(false);
+      expect(twice.activity.detail).toContain('listed twice');
+      expect(twice.activity.detail).toContain('"count"');
+      expect(turn.operations).toEqual([]);
+
+      await call('add_elements', { links: [{ ...link, count: 2 }] });
+      expect(page().links.map((l) => l.type)).toEqual([
+        'line',
+        'tunnel',
+        'tunnel',
+      ]);
+      expect(page().links[1]).not.toHaveProperty('count');
+      // One more like the one that was there.
+      await call('add_elements', {
+        links: [{ from: 'spoke', to: 'hub', count: 2 }],
+      });
+      expect(page().links.filter((l) => l.type === 'line')).toHaveLength(2);
+    });
+
+    it('keeps a link and a protocol over it apart', async () => {
+      const { call, page } = open();
+      await call('add_elements', {
+        nodes,
+        mesh: [mesh, { ...mesh, type: 'tunnel' }],
+      });
+      expect(page().links).toHaveLength(16);
+      expect(pairs(page()).size).toBe(8);
+      const ports = ['Eth1', 'Eth2'].map((fromLabel) => ({
+        from: 'spine-1',
+        to: 'spine-2',
+        fromLabel,
+      }));
+      await call('add_elements', { links: ports });
+      expect(page().links).toHaveLength(18);
+    });
+  });
+
+  it('says that two devices now have several links', async () => {
+    const { call } = open(branch);
+    const { said } = await call('add_elements', {
+      links: [{ from: 'hub', to: 'spoke', type: 'tunnel' }],
+    });
+    expect(said.nowSeveralLinksBetween).toEqual(['hub – spoke']);
+  });
+
+  it('names every mistake at once and keeps none of the call', async () => {
+    const { turn, call } = open();
+    const { ok, activity } = await call('add_elements', {
+      nodes: [device('a'), device('b', 1, 'spaceship')],
+      links: [
+        { from: 'a', to: 'ghost' },
+        { from: 'a', to: 'a' },
+      ],
+    });
+    expect(ok).toBe(false);
+    for (const words of ['nodes[1]', 'links[0]', 'links[1]'])
+      expect(activity.detail).toContain(words);
+    expect(turn.operations).toHaveLength(0);
+    // A refused call leaves nothing behind for the layout either.
+    await call('add_elements', { nodes: [device('c')] });
+    expect(names(turn.document.pages[1]!.nodes)).toEqual(['c']);
+  });
+
+  it('puts a wrong page right only when it can say which there are', async () => {
+    const { call } = open();
+    const { activity } = await call('add_elements', {
+      pageId: ' row-4',
+      nodes: [device('a')],
+    });
+    expect(activity.detail).toContain('"p1", "p2"');
+  });
+
+  it('reads a list that arrived as text', async () => {
+    const { call, page } = open();
+    const { ok } = await call('add_elements', {
+      nodes: JSON.stringify([device('a')]),
+    });
+    expect(ok).toBe(true);
+    expect(page().nodes).toHaveLength(1);
+  });
+});
+
+describe('where new devices go', () => {
+  it('between the two they connect, with nothing else moved', async () => {
+    const { call, at, turn } = open(branch);
+    await call('remove_elements', { ids: ['wan'] });
+    await call('add_elements', {
+      nodes: [device('fw', undefined, 'firewall')],
+      links: [
+        { from: 'hub', to: 'fw' },
+        { from: 'fw', to: 'spoke' },
+      ],
+    });
+    expect(at('fw')).toMatchObject({ x: 500, y: 360 });
+    expect(turn.operations.map((op) => op.type).sort()).toEqual([
+      'element.add',
+      'element.add',
+      'element.add',
+      'element.remove',
+    ]);
+  });
+
+  it('into a link, which it replaces', async () => {
+    const { call, at, page, turn } = open({
+      ...branch,
+      links: [
+        {
+          id: 'wan',
+          type: 'tunnel',
+          from: 'hub',
+          to: 'spoke',
+          label: 'Uplink',
+          fromLabel: 'wan0',
+          toLabel: 'lan1',
+          color: '#ff0000',
+        },
+      ],
+    });
+    const fw = { ...device('fw', undefined, 'firewall') };
+    const { said } = await call('add_elements', {
+      // Named the other way round, and with one of the links listed anyway.
+      nodes: [{ ...fw, between: ['spoke', 'EC-Hub'] }],
+      links: [{ from: 'fw', to: 'spoke', type: 'tunnel' }],
+    });
+    expect(said).toMatchObject({ pageNow: { nodes: 3, links: 2 } });
+    expect(said).not.toHaveProperty('check');
+    expect(page().links).toEqual([
+      { id: 'fw-spoke', type: 'tunnel', from: 'fw', to: 'spoke' },
+      {
+        id: 'hub-fw',
+        type: 'tunnel',
+        from: 'hub',
+        to: 'fw',
+        label: 'Uplink',
+        fromLabel: 'wan0',
+        color: '#ff0000',
+      },
+    ]);
+    expect(at('fw')).toMatchObject({ x: 500, y: 360 });
+    expect(turn.document.pages[1]!.nodes[0]).toEqual(branch.nodes![0]);
+  });
+
+  it('into the zone around its place, as it would show up as a stray', async () => {
+    // The diagram from staging: everything in one zone.
+    const { call, page, turn } = open();
+    const [spines, leaves] = [many('spine', 2, 1), many('leaf', 4, 2)];
+    const all = names([...spines, ...leaves]);
+    await call('add_elements', {
+      nodes: [...spines, ...leaves],
+      mesh: [{ from: names(spines), to: names(leaves) }],
+      zones: [{ label: 'Data center', nodes: all }],
+    });
+    const across = page()
+      .nodes.slice(2)
+      .map((node) => node.x);
+    expect(across).toEqual([...across].sort(up));
+    const next = open(turn.document.pages[1]);
+    await next.call('add_elements', {
+      nodes: [
+        {
+          ...device('fw-1', undefined, 'firewall'),
+          between: ['spine-1', 'leaf-1'],
+        },
+        device('leaf-5'),
+        device('isp', undefined, 'cloud'),
+      ],
+      links: [{ from: 'isp', to: 'spine-2' }],
+      mesh: [{ from: names(spines), to: ['leaf-5'] }],
+    });
+    expect(next.page().zones[0]!.nodes).toEqual([...all, 'fw-1', 'leaf-5']);
+    expect(next.page().links).toHaveLength(12);
+    expect(next.page().nodes.slice(0, 6)).toEqual(page().nodes);
+    expect(analyzeLayout(next.turn.document)).toEqual([]);
+  });
+
+  it('into one of several links only when it is clear which', async () => {
+    const { call, turn } = open({
+      ...branch,
+      links: [
+        ...branch.links!,
+        { id: 'vpn', type: 'tunnel', from: 'hub', to: 'spoke', label: 'VPN' },
+      ],
+    });
+    const { ok, activity } = await call('add_elements', {
+      nodes: [
+        { ...device('fw', undefined, 'firewall'), between: ['hub', 'spoke'] },
+      ],
+    });
+    expect(ok).toBe(false);
+    expect(activity.detail).toContain('"wan", "vpn" VPN');
+    expect(turn.operations).toHaveLength(0);
+  });
+
+  it('points out the old link when the new device goes around it', async () => {
+    // What the model did on staging for "Add a firewall between …".
+    const { call } = open(branch);
+    const around = await call('add_elements', {
+      nodes: [device('fw', undefined, 'firewall')],
+      links: [
+        { from: 'hub', to: 'fw' },
+        { from: 'fw', to: 'spoke' },
+      ],
+    });
+    expect(around.said.check).toEqual([
+      expect.stringContaining('remove "wan"') as string,
+    ]);
+    // A switch linked to both of a pair is no detour.
+    const pair = open();
+    const { said } = await pair.call('add_elements', {
+      nodes: [device('core-1', 1), device('core-2', 1), device('acc', 2)],
+      links: [{ from: 'core-1', to: 'core-2', label: 'VSX' }],
+      mesh: [{ from: ['core-1', 'core-2'], to: ['acc'] }],
+    });
+    expect(said).not.toHaveProperty('check');
+    expect(said).toMatchObject({ added: { nodes: 3, links: 3 } });
+  });
+
+  it('on in the row that others of its kind are in', async () => {
+    const { call, at, turn } = open({
+      nodes: [
+        { id: 's1', type: 'switch', x: 400, y: 200, label: 'S1' },
+        { id: 's2', type: 'switch', x: 560, y: 200, label: 'S2' },
+        { id: 'l1', type: 'switch', x: 320, y: 400, label: 'L1' },
+        { id: 'l2', type: 'switch', x: 480, y: 400, label: 'L2' },
+        { id: 'l3', type: 'switch', x: 640, y: 400, label: 'L3' },
+      ],
+      links: ['l1', 'l2', 'l3'].flatMap((to) =>
+        ['s1', 's2'].map((from) => ({
+          id: `${from}-${to}`,
+          type: 'line',
+          from,
+          to,
+        })),
+      ),
+    });
+    await call('add_elements', {
+      nodes: [device('l4'), device('l5')],
+      mesh: [{ from: ['s1', 's2'], to: ['l4', 'l5'] }],
+    });
+    expect(at('l4')).toMatchObject({ x: 800, y: 400 });
+    expect(at('l5')).toMatchObject({ x: 960, y: 400 });
+    expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  it('together, clear of what was there, when they are a group of their own', async () => {
+    // "Build a 2-spine, 4-leaf fabric" on a page that has a hub and a branch.
+    const { call, at, page, turn } = open(branch);
+    const [spines, leaves] = [many('spine', 2, 1), many('leaf', 4, 2)];
+    await call('add_elements', { nodes: [...spines, ...leaves] });
+    await call('add_elements', {
+      mesh: [{ from: names(spines), to: names(leaves) }],
+    });
+    expect(page().nodes.slice(0, 2)).toEqual(branch.nodes);
+    expect(at('spine-1').y).toBe(at('spine-2').y);
+    expect(new Set(leaves.map(({ id }) => at(id).y)).size).toBe(1);
+    const across = [...spines, ...leaves].map(({ id }) => at(id).x);
+    expect(across.slice(0, 2)).toEqual([...across.slice(0, 2)].sort(up));
+    expect(across.slice(2)).toEqual([...across.slice(2)].sort(up));
+    expect(at('leaf-1').y).toBeGreaterThan(at('spine-1').y + 100);
+    expect(at('spine-1').x + at('spine-2').x).toBe(
+      at('leaf-1').x + at('leaf-4').x,
+    );
+    expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  it('under what they hang on, when they are linked to it', async () => {
+    const { call, at, turn } = open(branch);
+    await call('add_elements', {
+      nodes: [device('sw-1'), device('sw-2'), device('ap', undefined, 'ap')],
+      links: [
+        { from: 'spoke', to: 'sw-1' },
+        { from: 'spoke', to: 'sw-2' },
+        { from: 'sw-1', to: 'sw-2' },
+        { from: 'sw-1', to: 'ap' },
+        { from: 'sw-2', to: 'ap' },
+      ],
+    });
+    expect(at('sw-1').y).toBe(at('sw-2').y);
+    expect(at('sw-1').y).toBeGreaterThan(520 + 60);
+    expect(at('ap').y).toBeGreaterThan(at('sw-1').y);
+    expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  describe('on the first-run diagram, which has a zone and five links', () => {
+    const start = () => {
+      const document = sampleDocument();
+      const turn = new TurnWorkspace('w1', 1, document);
+      const box = new ChatToolbox({
+        turn,
+        reads: {} as never,
+        renderDocument: () => '',
+        consumeWrite: async () => {},
+      });
+      return {
+        turn,
+        before: document.pages[0]!.nodes,
+        call: async (name: string, args: unknown) => {
+          const { ok, content } = await box.call(name, JSON.stringify(args));
+          expect(ok, content).toBe(true);
+        },
+        issues: () =>
+          withDocumentHitBoxes(turn.document.customNodes, () =>
+            analyzeLayout(turn.document),
+          ),
+      };
+    };
+    // What the model chose on staging: on EC-Hub, on the SRX and in "Branch".
+    const taken = [
+      ...many('spine', 2, 1).map((n, i) => ({
+        ...n,
+        x: 300,
+        y: 120 * i + 120,
+      })),
+      ...many('leaf', 4, 2).map((n, i) => ({ ...n, x: 530, y: 120 * i + 120 })),
+    ];
+    const mesh = [
+      { from: names(many('spine', 2)), to: names(many('leaf', 4)) },
+    ];
+    const firewall = {
+      ...device('fw-1', undefined, 'firewall'),
+      between: ['spine-1', 'leaf-1'],
+    };
+
+    const ways: Record<string, (t: ReturnType<typeof start>) => Promise<void>> =
+      {
+        'without positions': async ({ call }) =>
+          call('add_elements', {
+            nodes: [...many('spine', 2, 1), ...many('leaf', 4, 2)],
+            mesh,
+          }),
+        'without rows, in three calls': async ({ call }) => {
+          await call('add_elements', { nodes: many('spine', 2) });
+          await call('add_elements', { nodes: many('leaf', 4) });
+          await call('add_elements', { mesh });
+        },
+        'with positions that are taken': async ({ call }) =>
+          call('add_elements', { nodes: taken, mesh }),
+        'as operations, with positions that are taken': async ({
+          call,
+          turn,
+        }) => {
+          const pageId = turn.document.pages[0]!.id;
+          await call(WRITE_TOOL, {
+            operations: taken.map(({ row: _row, ...element }) => ({
+              type: 'element.add',
+              pageId,
+              kind: 'nodes',
+              element,
+            })),
+          });
+          await call('add_elements', { mesh });
+        },
+      };
+    it.each(Object.keys(ways))('a fabric %s', async (way) => {
+      const t = start();
+      await ways[way]!(t);
+      const page = () => t.turn.document.pages[0]!;
+      expect(page().nodes.slice(0, 7)).toEqual(t.before);
+      expect([page().nodes.length, page().links.length]).toEqual([13, 13]);
+      expect(t.issues()).toEqual([]);
+      const y = (id: string) => page().nodes.find((n) => n.id === id)!.y;
+      expect(new Set(names(many('leaf', 4)).map(y)).size).toBe(1);
+      expect(y('spine-1')).toBe(y('spine-2'));
+      expect(y('spine-1')).toBeLessThan(y('leaf-1'));
+
+      await t.call('add_elements', { nodes: [firewall] });
+      expect([page().nodes.length, page().links.length]).toEqual([14, 14]);
+      expect(t.issues()).toEqual([]);
+    });
+  });
+
+  it('where the model said, when that is free', async () => {
+    const { call, at } = open(branch);
+    await call('add_elements', {
+      nodes: [{ ...device('a'), x: 200, y: 300 }],
+    });
+    expect(at('a')).toMatchObject({ x: 200, y: 300 });
+    // Next to it is not, so the nearest spot that is.
+    await call('add_elements', {
+      nodes: [{ ...device('b'), x: 210, y: 300 }],
+    });
+    expect(at('a')).toMatchObject({ x: 200, y: 300 });
+    expect(Math.hypot(at('b').x - 210, at('b').y - 300)).toBeLessThan(160);
+    expect(
+      Math.abs(at('b').x - 200) + Math.abs(at('b').y - 300),
+    ).toBeGreaterThan(60);
+  });
+
+  it('where the person wanted it, when that was said', async () => {
+    const { call, at } = open();
+    await call('add_elements', {
+      nodes: [{ ...device('a'), x: 200, y: 300 }, device('b')],
+    });
+    expect(at('a')).toMatchObject({ x: 200, y: 300 });
+    await call('change_elements', { changes: [{ id: 'b', set: { x: 700 } }] });
+    const { y } = at('b');
+    await call('add_elements', { nodes: [device('c')] });
+    expect(at('b')).toMatchObject({ x: 700, y });
+  });
+
+  it('in rows that follow the links when no row was given', async () => {
+    const { call, at } = open();
+    await call('add_elements', {
+      nodes: ['core-1', 'core-2', 'acc-1', 'acc-2'].map((id) => device(id)),
+      links: [{ from: 'core-1', to: 'core-2' }],
+      mesh: [{ from: ['core-1', 'core-2'], to: ['acc-1', 'acc-2'] }],
+    });
+    expect(at('core-1').y).toBe(at('core-2').y);
+    expect(at('acc-1').y).toBe(at('acc-2').y);
+    expect(at('acc-1').y).toBeGreaterThan(at('core-1').y);
+  });
+
+  it('on a page that grows when the rows are too wide for it', async () => {
+    const { call, turn, page } = open();
+    const [spines, leaves] = [many('spine', 4, 1), many('leaf', 24, 2)];
+    const { ok } = await call('add_elements', {
+      nodes: [...spines, ...leaves],
+      mesh: [{ from: names(spines), to: names(leaves) }],
+    });
+    expect(ok).toBe(true);
+    expect(page().links).toHaveLength(96);
+    expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  it('apart from each other on a page with zones', async () => {
+    const { call, turn } = open();
+    await call('add_elements', {
+      nodes: [
+        device('hq-fw', 1, 'firewall'),
+        device('hq-sw', 2),
+        device('br-fw', 1, 'firewall'),
+        device('br-sw', 2),
+      ],
+      links: [
+        { from: 'hq-fw', to: 'hq-sw' },
+        { from: 'br-fw', to: 'br-sw' },
+        { from: 'hq-fw', to: 'br-fw', type: 'tunnel' },
+      ],
+      zones: [
+        { label: 'HQ', nodes: ['hq-fw', 'hq-sw'] },
+        { label: 'Branch', nodes: ['br-fw', 'br-sw'] },
+      ],
+    });
+    expect(names(turn.document.pages[1]!.zones)).toEqual([
+      'zone-hq',
+      'zone-branch',
+    ]);
+    expect(analyzeLayout(turn.document)).toEqual([]);
+  });
+
+  it('clear of others on a crowded page', async () => {
+    const { call, turn } = open({
+      nodes: Array.from({ length: 60 }, (_, i) => ({
+        id: `n${i}`,
+        type: 'switch',
+        x: 80 + (i % 10) * 100,
+        y: 80 + Math.floor(i / 10) * 100,
+        label: `N${i}`,
+      })),
+    });
+    const crowd = analyzeLayout(turn.document).length;
+    await call('add_elements', {
+      nodes: many('new', 6),
+      links: many('new', 6).map(({ id }) => ({ from: 'n0', to: id })),
+    });
+    expect(analyzeLayout(turn.document)).toHaveLength(crowd);
+  });
+});
+
+describe('changing and removing', () => {
+  it('sets and clears fields, whatever kind of element it is', async () => {
+    const { call, page } = open(branch);
+    const { ok } = await call('change_elements', {
+      changes: [
+        { id: 'wan', set: { fromLabel: 'wan0', toLabel: 'wan1' } },
+        { id: 'EC-Hub', set: { sublabel: 'DC', id: 'x' } },
+      ],
+    });
+    expect(ok).toBe(true);
+    expect(page().links[0]).toMatchObject({ fromLabel: 'wan0' });
+    expect(page().nodes[0]).toMatchObject({ id: 'hub', sublabel: 'DC' });
+    await call('change_elements', {
+      changes: [{ id: 'hub', unset: ['sublabel'] }],
+    });
+    expect(page().nodes[0]).not.toHaveProperty('sublabel');
+    const empty = await call('change_elements', { changes: [{ id: 'hub' }] });
+    expect(empty.activity.detail).toContain('"set"');
+  });
+
+  it('takes the links of a removed device with it', async () => {
+    const { call, page } = open(branch);
+    const { said } = await call('remove_elements', { ids: ['spoke', 'wan'] });
+    expect(said).toMatchObject({
+      linksRemovedWithDevices: 1,
+      pageNow: { nodes: 1, links: 0 },
+    });
+    expect(said).not.toHaveProperty('fixThese');
+    expect(page().nodes).toHaveLength(1);
+    expect((await call('remove_elements', { ids: ['ghost'] })).ok).toBe(false);
+  });
+
+  it('leaves the open page out of operations that do not name one', async () => {
+    const { call, page } = open();
+    const { ok } = await call(WRITE_TOOL, {
+      operations: [{ type: 'page.patch', patch: { set: { name: 'DC' } } }],
+    });
+    expect(ok).toBe(true);
+    expect(page().name).toBe('DC');
+  });
+});
+
+it('the examples in the prompt work as written', async () => {
+  const examples = [...SYSTEM_PROMPT.matchAll(/^(\w+_elements) (\{.*\})$/gm)];
+  expect(examples).toHaveLength(3);
+  const { call, turn } = open();
+  for (const [index, [, name, args]] of examples.entries()) {
+    // The last one is about a link called l2.
+    const text = args!.replace('"l2"', '"core-2-acc-2"');
+    const outcome = await call(name!, JSON.parse(text));
+    expect(outcome.ok, `${index}: ${outcome.activity.detail}`).toBe(true);
+    expect(outcome.said).not.toHaveProperty('fixThese');
+  }
+  expect(names(turn.document.pages[1]!.nodes)).toContain('rtr-1');
+});

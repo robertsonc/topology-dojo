@@ -100,7 +100,15 @@ import { openNodeDesigner } from './nodes/designer.js';
 import { sanitizeCustomNode } from './nodes/sanitize.js';
 import type { CustomNodeSpec } from './nodes/spec.js';
 import { openConnectAgent } from './ui/connect-agent.js';
+import { undoneTurns } from './ui/undone-turns.js';
 import { mountWorkspacePanel } from './ui/workspace-panel.js';
+import { TURN_OPERATION } from './workspace/model.js';
+import type { AgentChatHandle } from './ui/agent-chat.js';
+import {
+  takeDocumentStep,
+  type DocumentStep,
+  type StepDirection,
+} from './workspace/document-step.js';
 import { mountProfilePanel } from './ui/profile-panel.js';
 import { mountAdminDashboard } from './ui/admin-dashboard.js';
 import {
@@ -132,6 +140,8 @@ import {
   PHONE_LAYOUT_MQ,
   defaultPanelCollapsed,
   isCompactAbovePhone,
+  ASSISTANT_BESIDE_MIN_PX,
+  assistantSharesEdge,
   drawersCrowd,
   drawersCrowdAtRest,
   isCompactLayoutWidth,
@@ -450,6 +460,7 @@ app.innerHTML = `
     <button type="button" class="btn" id="fExportBtn" title="Export the page or the document" aria-label="Export">${icon('export')}<span class="btn-label">Export</span>${icon('chevron-down', { size: 12, className: 'btn-caret' })}</button>
     <button type="button" class="btn btn-primary" id="fShare" title="Publish a public share link / manage published links" aria-label="Share" hidden>${icon('share')}<span class="btn-label">Share</span></button>
     <span class="vr" id="workspaceDiv" hidden></span>
+    <button type="button" class="btn btn-ghost" id="tAssistant" title="Ask the assistant to draw or change the diagram" aria-label="Assistant" aria-controls="assistant" aria-expanded="false" hidden>${icon('assistant')}<span class="btn-label">Assistant</span></button>
     <button class="chip workspace-chip" id="workspaceChip" type="button" aria-haspopup="dialog" aria-expanded="false" title="Workspace" hidden><span class="ws-dot" aria-hidden="true"></span><span id="workspaceLabel">Local only</span></button>
     <span class="vr" id="userDiv" hidden></span>
     <button class="chip user-chip" id="userChip" type="button" aria-haspopup="menu" aria-expanded="false" title="Account" aria-label="Account menu" hidden><span class="uc-dot" aria-hidden="true">${icon('account')}</span><span class="uc-name" id="userName"></span><span class="uc-caret" aria-hidden="true">${icon('chevron-down')}</span></button>
@@ -551,6 +562,9 @@ app.innerHTML = `
         </div>
       </div>
     </div>
+    <!-- The assistant's drawer (src/ui/agent-chat.ts), filled in once the
+         Worker has said it is available to a signed-in user. -->
+    <aside class="assistant collapsed" id="assistant" aria-label="Assistant"></aside>
   </div>
 
   <footer class="statusbar" id="statusbar"></footer>
@@ -721,7 +735,8 @@ function topBarRoomy(bar: HTMLElement): boolean {
 /** What steps aside, in turn, once the save chip has shortened. A warning
  * always shows. Once a plain save's mark is gone the export's report keeps
  * its icon alone; only where the bar is still short of room then do
- * Export's caret, Tidy (Arrange ▸ Tidy) and Redo (Edit ▸ Redo) give way. */
+ * Export's caret, Tidy (Arrange ▸ Tidy), Redo (Edit ▸ Redo) and Assistant
+ * (View ▸ Assistant) give way. */
 const TOP_BAR_SQUEEZE = [
   'workspace',
   'names',
@@ -732,6 +747,7 @@ const TOP_BAR_SQUEEZE = [
   'export-caret',
   'tidy',
   'redo',
+  'assistant',
 ] as const;
 /** How many of those steps only shorten a name or drop the logo: a warning
  * keeps its first words until all of them have been taken. */
@@ -775,7 +791,13 @@ window.addEventListener('resize', fitSaveChip);
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(fitSaveChip);
   });
-  for (const id of ['#userChip', '#workspaceChip', '#exportStatus', '#fShare'])
+  for (const id of [
+    '#userChip',
+    '#workspaceChip',
+    '#exportStatus',
+    '#fShare',
+    '#tAssistant',
+  ])
     observer.observe(app.querySelector(id)!);
 }
 
@@ -842,6 +864,17 @@ function onDocChange(): void {
 // Guards the status bar from rendering before `editor`/`statusbar` are set up
 // (the Editor constructor fires onView during construction).
 let statusReady = false;
+/** The assistant's drawer, once the server has said it is available. */
+let assistant: AgentChatHandle | null = null;
+let assistantRefresh = 0;
+/** Tell the drawer that undo history may have moved, once per frame. */
+function refreshAssistant(): void {
+  if (!assistant || assistantRefresh) return;
+  assistantRefresh = requestAnimationFrame(() => {
+    assistantRefresh = 0;
+    assistant?.refresh();
+  });
+}
 /** The path analysis on show, if any (see "Path analysis" further down).
  * Declared here because `onDocChange` reads it and runs during start-up. */
 let pathSession: {
@@ -1436,7 +1469,7 @@ function updateMiniBar(): void {
         : null;
     };
     const lib = drawer('palette');
-    const props = drawer('inspector-wrap');
+    const props = drawer('inspector-wrap') ?? drawer('assistant');
     if (lib) bandLeft = Math.max(0, lib.right - hostRect.left);
     if (props)
       bandRight = Math.max(
@@ -1591,7 +1624,7 @@ editor.setViewInsets(() => {
   const insets = fitInsets({
     canvas: overlaySvg.getBoundingClientRect(),
     palette: openPanelBox('palette'),
-    inspector: openPanelBox('inspector-wrap'),
+    inspector: openPanelBox('inspector-wrap') ?? openPanelBox('assistant'),
     // The zoom control is always there; the minimap card above it only
     // while it is open.
     corner: unionBox(openPanelBox('canvasCtrls'), openPanelBox('minimap-dock')),
@@ -1664,6 +1697,17 @@ function zoomToReadable(left: number): void {
 }
 /** The view the last automatic fit chose, to tell it from one the person did. */
 let fittedView: ReturnType<typeof editor.getView> | null = null;
+/** Whether the view is still the one the last automatic fit chose. */
+function viewIsFitted(): boolean {
+  const fit = fittedView;
+  const view = editor.getView();
+  return (
+    !!fit &&
+    (['x', 'y', 'w', 'h'] as const).every(
+      (k) => Math.abs(fit[k] - view[k]) < 0.01,
+    )
+  );
+}
 /** Put back what this tab showed before a reload. False when there is nothing
  * to put back for the page on the canvas. */
 function restoreSessionView(): boolean {
@@ -1680,7 +1724,6 @@ window.addEventListener('pagehide', () => {
   const rect = overlaySvg.getBoundingClientRect();
   if (rect.width <= 0) return;
   const view = editor.getView();
-  const fit = fittedView;
   saveSessionView(sessionStorageOrNone(), {
     slot: activeSlot,
     pageId: editor.page.id,
@@ -1689,11 +1732,7 @@ window.addEventListener('pagehide', () => {
     y: view.y + view.h / 2,
     width: rect.width,
     height: rect.height,
-    fitted:
-      !!fit &&
-      (['x', 'y', 'w', 'h'] as const).every(
-        (k) => Math.abs(fit[k] - view[k]) < 0.01,
-      ),
+    fitted: viewIsFitted(),
   });
 });
 // Initial fit once the canvas has real dimensions (constructor ran pre-layout).
@@ -1720,6 +1759,16 @@ function loadDoc(
   // to another revision (a pull, an accepted proposal, a restored checkpoint)
   // is still the document the user was editing, so their undo steps stay.
   stopPlayback();
+  // It also stays where it is: same page, same view. `resumeView` is only for
+  // the start of a session.
+  const place = sameDocument
+    ? {
+        pageId: editor.page.id,
+        zoom: editor.zoom(),
+        view: editor.getView(),
+        fitted: viewIsFitted(),
+      }
+    : null;
   if (!sameDocument) editor.resetHistory();
   activeSlot = slot;
   if (slot === 'local') {
@@ -1749,13 +1798,25 @@ function loadDoc(
   useDocumentNodeTypes(doc.customNodes);
   invalidatePreview(); // custom types replaced — clear cached previews
   finalizeFrameDelete(); // a pending frame restore can't outlive its document
-  current = sync ? 0 : openingPage(slot);
+  const samePage = place
+    ? doc.pages.findIndex((page) => page.id === place.pageId)
+    : -1;
+  current = samePage >= 0 ? samePage : sync ? 0 : openingPage(slot);
   openReadable = generated;
   buildPalette();
   // Adopt the incoming document's brand palette (canvas + chrome + inputs).
   applyBrandPalette(doc.palette, false);
   showPage(doc.pages[current]!);
-  if (!sync) restoreSessionView();
+  if (place && samePage >= 0) {
+    // A page still at its automatic fit is fitted again, to its new content.
+    if (!place.fitted) {
+      editor.zoomTo(place.zoom);
+      editor.panTo(
+        place.view.x + place.view.w / 2,
+        place.view.y + place.view.h / 2,
+      );
+    }
+  } else if (!sync) restoreSessionView();
   untouchedDoc = null;
   renderFilmstrip();
   renderProblems();
@@ -1766,6 +1827,57 @@ function loadDoc(
       activeSlot === 'shared' ? '👁 shared copy' : undefined,
     );
 }
+
+/* Assistant turns as undo steps: one Ctrl+Z takes a whole turn back, on every
+ * page it changed. The editor keeps their place in each page's history; the
+ * document is replaced here. */
+function pageNames(step: DocumentStep, ids: readonly string[]): string {
+  const named = [...doc.pages, ...step.after.pages, ...step.before.pages];
+  return ids
+    .map((id) => `“${named.find((page) => page.id === id)?.name ?? id}”`)
+    .join(', ');
+}
+function showDocumentStep(
+  step: DocumentStep,
+  direction: StepDirection,
+): boolean {
+  const next = takeDocumentStep(step, doc, direction);
+  if (!next) {
+    showCanvasNote(
+      direction === 'undo'
+        ? 'The assistant’s changes cannot be undone: later changes overlap them. Undo again for the step before them, which takes both back on this page.'
+        : 'The assistant’s changes cannot be redone: later changes overlap them.',
+    );
+    return false;
+  }
+  loadDoc(next, false, activeSlot, true);
+  markDirty();
+  noteTurnStep(step.id, direction);
+  const elsewhere = step.pageIds.filter((id) => id !== editor.page.id);
+  if (elsewhere.length)
+    showCanvasNote(
+      `${direction === 'undo' ? 'Undid' : 'Redid'} the assistant’s changes, also on ${pageNames(step, elsewhere)}.`,
+    );
+  return true;
+}
+/** The step that takes a turn back from under later edits. */
+const REVERSE_STEP = 'undo_';
+const undone = undoneTurns(() => localStorage);
+function noteTurnStep(stepId: string, direction: StepDirection): void {
+  if (stepId.startsWith(TURN_OPERATION))
+    undone.set(stepId.slice(TURN_OPERATION.length), direction === 'undo');
+  else if (stepId.startsWith(REVERSE_STEP))
+    undone.set(stepId.slice(REVERSE_STEP.length), direction === 'redo');
+}
+editor.documentSteps = {
+  take: showDocumentStep,
+  blocked: (step, direction, pageIds) =>
+    showCanvasNote(
+      direction === 'undo'
+        ? `The assistant’s changes are next to undo here, but ${pageNames(step, pageIds)} was edited after them. Undo those edits first.`
+        : `The assistant’s changes cannot be redone: ${pageNames(step, pageIds)} was edited since.`,
+    ),
+};
 
 /* Shared Agent Workspace ---------------------------------------------------
  *
@@ -1783,6 +1895,16 @@ const workspacePanelHandle = mountWorkspacePanel({
   blank: (title) => blankDocument(title),
   loadDoc: (next, sync, sameDocument) =>
     loadDoc(next, sync, 'local', sameDocument),
+  recordSteps: (steps) => {
+    if (steps) for (const step of steps) editor.pushDocumentStep(step);
+    else editor.resetHistory();
+    // The status bar was drawn when the document loaded, before the step.
+    renderStatus();
+  },
+  keptOwnEdit: () =>
+    showCanvasNote(
+      'The assistant changed the same thing as you. Your version was kept.',
+    ),
   getCurrentPageId: () => editor.page.id,
   takePendingOperations: () => editor.takePendingOperations(),
   persist: (next) => {
@@ -1848,6 +1970,7 @@ const sharedBanner = app.querySelector<HTMLElement>('#sharedBanner')!;
 const sharedUnpublish =
   sharedBanner.querySelector<HTMLButtonElement>('#sharedUnpublish')!;
 function updateSharedBanner(): void {
+  refreshAssistant();
   sharedBanner.hidden = activeSlot !== 'shared';
   sharedUnpublish.hidden = activeSlot !== 'shared' || !activeShareId;
 }
@@ -2399,6 +2522,7 @@ function refreshChrome(): void {
   ccZoom.textContent = `${pct}%`;
   // Its name holds the figure it shows, then what a press does.
   ccZoom.setAttribute('aria-label', `Zoom ${pct}% — fit view`);
+  refreshAssistant();
 }
 
 /* Status bar — live tool / cursor / element counts / zoom. */
@@ -3262,12 +3386,23 @@ const inspectorContext: InspectorContext = {
 
 /* Collapse / restore the properties panel (mirrors the minimap toggle). */
 const inspectorWrap = app.querySelector<HTMLDivElement>('#inspector-wrap')!;
+const assistantEl = app.querySelector<HTMLElement>('#assistant')!;
 const inspectorToggle =
   app.querySelector<HTMLButtonElement>('#inspector-toggle')!;
 // The toggle is drawn at the end of the tab row: it follows the tab list in
 // the markup as well, so keyboard focus meets the tabs first.
 inspectorTabs.tabList.after(inspectorToggle);
+/** The properties panel closed because the assistant took its place. */
+let propertiesYielded = false;
+/** The assistant's drawer is open where only one panel fits at the right. */
+const assistantHoldsEdge = (): boolean =>
+  !!assistant?.isOpen() && assistantSharesEdge(window.innerWidth);
+
 function setInspectorCollapsed(collapsed: boolean, persist = true): void {
+  if (!collapsed) {
+    propertiesYielded = false;
+    if (assistantHoldsEdge()) assistant?.setOpen(false);
+  }
   inspectorWrap.classList.toggle('collapsed', collapsed);
   inspectorToggle.innerHTML = collapsed
     ? `<span class="toggle-word">Properties</span> ${icon('panel-right-open')}`
@@ -3352,9 +3487,14 @@ function syncPanelLayoutFromPrefs(): void {
     setPaletteCollapsed(paletteShut, palettePref !== null),
   );
   const inspectorPref = readCollapsedPref('tds-inspector-collapsed');
-  const inspectorShut = defaultPanelCollapsed(inspectorPref, compact);
+  const wanted = !defaultPanelCollapsed(inspectorPref, compact);
+  propertiesYielded = wanted && assistantHoldsEdge();
+  const inspectorShut = !wanted || propertiesYielded;
   close(inspectorWrap, inspectorToggle, inspectorShut, () =>
-    setInspectorCollapsed(inspectorShut, inspectorPref !== null),
+    setInspectorCollapsed(
+      inspectorShut,
+      inspectorPref !== null && !propertiesYielded,
+    ),
   );
   settleCrowdedDrawers();
 }
@@ -3381,14 +3521,21 @@ function settleCrowdedDrawers(): void {
  * under 160px of canvas between them, the other one closes. That is not the
  * person's choice, so its stored choice is left as it was.
  */
-function makeRoomForDrawer(opened: 'palette' | 'inspector'): void {
-  const other = opened === 'palette' ? inspectorWrap : paletteEl;
+function makeRoomForDrawer(opened: 'palette' | 'right'): void {
   if (paletteEl.classList.contains('collapsed')) return;
-  if (inspectorWrap.classList.contains('collapsed')) return;
+  const right = [inspectorWrap, assistantEl].find(
+    (panel) => !panel.classList.contains('collapsed'),
+  );
+  if (!right) return;
   const between =
-    inspectorWrap.getBoundingClientRect().left -
+    right.getBoundingClientRect().left -
     paletteEl.getBoundingClientRect().right;
   if (!drawersCrowd(window.innerWidth, between)) return;
+  if (opened === 'palette' && right === assistantEl) {
+    assistant?.setOpen(false);
+    return;
+  }
+  const other = opened === 'palette' ? inspectorWrap : paletteEl;
   const toggle = other === paletteEl ? paletteToggle : inspectorToggle;
   const held = other.contains(document.activeElement);
   if (other === paletteEl) setPaletteCollapsed(true, false);
@@ -3446,19 +3593,21 @@ watchPanelWidth(inspector, inspectorWrap);
 // and the minimap card move left of it instead of being covered (shell.css);
 // and the selection's mini bar moves into the canvas the drawers leave.
 function syncInspectorDrawerWidth(): void {
-  const open = !inspectorWrap.classList.contains('collapsed');
+  // Below 1,024px only one of the two panels at the right edge is open.
+  const open = [inspectorWrap, assistantEl].find(
+    (panel) => !panel.classList.contains('collapsed'),
+  );
   app
     .querySelector<HTMLElement>('.stage')
-    ?.style.setProperty(
-      '--insp-drawer-w',
-      `${open ? inspectorWrap.offsetWidth : 0}px`,
-    );
+    ?.style.setProperty('--insp-drawer-w', `${open?.offsetWidth ?? 0}px`);
 }
 {
-  new ResizeObserver(() => {
+  const right = new ResizeObserver(() => {
     syncInspectorDrawerWidth();
     if (statusReady) updateMiniBar();
-  }).observe(inspectorWrap);
+  });
+  right.observe(inspectorWrap);
+  right.observe(assistantEl);
   new ResizeObserver(() => {
     if (statusReady) updateMiniBar();
   }).observe(paletteEl);
@@ -6762,6 +6911,8 @@ function openShare(): void {
 const shareBtn = app.querySelector<HTMLButtonElement>('#fShare');
 /** Sharing is offered: the hosted Worker reported a signed-in user. */
 let shareAvailable = false;
+/** The hosted Worker has an assistant (for a guest: once signed in). */
+let assistantAvailable = false;
 /** Who the hosted Worker reports as signed in (null: nobody, or no Worker),
  * and whether they own the deployment: what the account commands ask. */
 let signedInLogin: string | null = null;
@@ -6777,6 +6928,7 @@ function menuContext(): MenuContext {
     commands,
     templates: listTemplates(),
     shareAvailable,
+    assistantAvailable,
     account: signedInLogin
       ? { login: signedInLogin, admin: signedInAdmin }
       : null,
@@ -6911,6 +7063,89 @@ function wireSignInChip(): void {
   };
 }
 
+/* The assistant (src/ui/agent-chat.ts): a drawer at the right edge, beside
+ * the properties panel where there is room for both and in its place where
+ * there is not. Its code is fetched only for someone who can use it. */
+app
+  .querySelector('#tAssistant')!
+  .addEventListener('click', () => commands.run('view.toggleAssistant'));
+function undoAssistantTurn(turnId: string): boolean {
+  const id = TURN_OPERATION + turnId;
+  const found = editor.documentStep(id);
+  if (found?.state !== 'undo') return false;
+  if (found.next) return editor.undoDocumentStep(id);
+  // Later edits sit on top: take the turn back as an edit of its own, which
+  // leaves them alone, or not at all.
+  const next = takeDocumentStep(found.step, doc, 'undo');
+  if (!next) return false;
+  const before = structuredClone(doc);
+  loadDoc(next, false, activeSlot, true);
+  editor.pushDocumentStep({
+    id: REVERSE_STEP + turnId,
+    before,
+    after: structuredClone(doc),
+    pageIds: found.step.pageIds,
+  });
+  undone.set(turnId, true);
+  markDirty();
+  refreshChrome();
+  return true;
+}
+
+async function openAssistantDrawer(): Promise<void> {
+  const { mountAgentChat } = await import('./ui/agent-chat.js');
+  assistant = mountAgentChat({
+    root: assistantEl,
+    button: app.querySelector<HTMLButtonElement>('#tAssistant')!,
+    workspace: {
+      ...workspacePanelHandle,
+      prepareTurn: () => {
+        flushAutosave();
+        return workspacePanelHandle.prepareTurn();
+      },
+    },
+    sharedCopy: () => !localSlot(),
+    emptyDocument: () =>
+      doc.pages.every((page) => !page.nodes.length && !page.zones?.length),
+    pageId: () => editor.page.id,
+    selection: () => {
+      const zone = editor.getSelectedZone();
+      return {
+        nodes: editor.selectedNodeIds(),
+        links: editor.selectedLinkIds(),
+        anchors: editor.selectedAnchorIds(),
+        zones: zone ? [zone.id] : [],
+      };
+    },
+    undoState: (turnId) => {
+      if (undone.has(turnId)) return 'undone';
+      const step = editor.documentStep(TURN_OPERATION + turnId);
+      return step?.state === 'undo' ? 'undo' : 'unknown';
+    },
+    undo: undoAssistantTurn,
+    restored: (turnId) => undone.set(turnId, true),
+    toggled: (open) => {
+      if (open) {
+        if (
+          assistantSharesEdge(window.innerWidth) &&
+          !inspectorWrap.classList.contains('collapsed')
+        ) {
+          propertiesYielded = true;
+          setInspectorCollapsed(true, false);
+        }
+        makeRoomForDrawer('right');
+      } else if (propertiesYielded) setInspectorCollapsed(false, false);
+      syncInspectorDrawerWidth();
+    },
+    focusCanvas: () => releaseFocus(document.activeElement),
+  });
+}
+window
+  .matchMedia?.(`(min-width: ${ASSISTANT_BESIDE_MIN_PX}px)`)
+  ?.addEventListener?.('change', () => {
+    if (assistant?.isOpen()) syncPanelLayoutFromPrefs();
+  });
+
 async function showUserChip(): Promise<void> {
   try {
     const res = await fetch('/api/me?optional=1', {
@@ -6925,7 +7160,12 @@ async function showUserChip(): Promise<void> {
       login?: string | null;
       name?: string;
       admin?: boolean;
+      assistant?: boolean;
     };
+    if (me.assistant) {
+      assistantAvailable = true;
+      app.querySelector<HTMLElement>('#tAssistant')!.hidden = false;
+    }
     if (me.login === null) wireSignInChip();
     if (me.login) {
       signedInLogin = me.login;
@@ -6937,6 +7177,7 @@ async function showUserChip(): Promise<void> {
       // the real gate is the /api/admin routes.
       shareAvailable = !!shareBtn;
       if (shareBtn) shareBtn.hidden = false;
+      if (assistantAvailable) await openAssistantDrawer();
     }
   } catch {
     // No Worker (dev) or offline — leave the chip hidden.
@@ -6999,6 +7240,7 @@ window.addEventListener(
 const UNDO_SURFACES = [
   '[aria-modal="true"]',
   '#inspector',
+  '#assistant',
   '[role="dialog"]',
   '#palette',
   '.doc-title',
@@ -7462,9 +7704,18 @@ bind('view.toggleProperties', {
   run: () => {
     const opening = inspectorWrap.classList.contains('collapsed');
     setInspectorCollapsed(!opening);
-    if (opening) makeRoomForDrawer('inspector');
+    if (opening) makeRoomForDrawer('right');
   },
   checked: () => !inspectorWrap.classList.contains('collapsed'),
+});
+bind('view.toggleAssistant', {
+  run: () => {
+    if (assistant) assistant.setOpen(!assistant.isOpen(), true);
+    else promptSignIn('Sign in to use the assistant.');
+  },
+  // Revealed only once the hosted Worker says it has one.
+  enabled: () => assistantAvailable,
+  checked: () => !!assistant?.isOpen(),
 });
 bind('view.toggleFrames', {
   run: () => setFramesCollapsed(!framesDock.classList.contains('collapsed')),

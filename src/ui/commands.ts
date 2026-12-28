@@ -1152,6 +1152,12 @@ const VIEW = [
     bindings: [{ key: 'p', ...LENIENT, preventDefault: false, display: 'P' }],
   },
   {
+    id: 'view.toggleAssistant',
+    title: 'Toggle assistant',
+    group: 'view',
+    keywords: ['ai', 'chat', 'ask', 'agent', 'generate'],
+  },
+  {
     id: 'view.toggleFrames',
     title: 'Toggle pages',
     group: 'view',

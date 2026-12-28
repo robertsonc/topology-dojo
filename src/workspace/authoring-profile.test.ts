@@ -18,6 +18,7 @@ import { MAX_CANDIDATES_PER_OWNER } from '../profile/learner.js';
 const harness = String.raw`
 import { TopologyDocument } from './worker/document.ts';
 import { AuthoringProfile } from './worker/profile.ts';
+import { assistantActor } from './worker/workspaces.ts';
 export { TopologyDocument, AuthoringProfile };
 export default {
   async fetch(request, env) {
@@ -46,7 +47,7 @@ export default {
         case 'snapshot': result = await docStub.getSnapshot(owner); break;
         case 'user': result = await docStub.applyUserOperations(owner, user, input.commit); break;
         case 'agent': result = await docStub.applyAgentOperations(owner, agent, input.commit); break;
-        case 'propose': result = await docStub.propose(owner, agent, input.commit, String(input.title ?? 'Proposal')); break;
+        case 'propose': result = await docStub.propose(owner, input.assistant ? assistantActor(owner) : agent, input.commit, String(input.title ?? 'Proposal')); break;
         case 'accept': result = await docStub.acceptProposal(owner, user, String(input.proposalId), String(input.operationId)); break;
         case 'lease': result = await docStub.grantPageLease(owner, user, String(input.pageId), 600); break;
         case 'checkpoint': result = await docStub.createCheckpoint(owner, user, String(input.name)); break;
@@ -186,7 +187,12 @@ const USER_BELOW_OPS = [
 
 /** Run the full accept → correct → checkpoint sequence on one handle and return
  * every coordinator response plus the resulting profile. */
-async function runObserveSequence(handle: MiniflareHandle, owner: string) {
+async function runObserveSequence(
+  handle: MiniflareHandle,
+  owner: string,
+  /** The proposal is the in-app assistant's, not a remote agent's. */
+  assistant = false,
+) {
   const workspace = 'obs';
   await call(handle, {
     action: 'initialize',
@@ -196,6 +202,7 @@ async function runObserveSequence(handle: MiniflareHandle, owner: string) {
   });
   const proposed = await call<{ proposal: { id: string } }>(handle, {
     action: 'propose',
+    assistant,
     owner,
     workspace,
     title: 'add spokes',
@@ -939,5 +946,11 @@ describe('observe-only coordinator emission (PROFILES_ENABLED gate)', () => {
     expect(prefs).toHaveLength(1);
     expect(prefs[0]!.sourceRevisionRefs).toHaveLength(1); // one burst → one ref
     expect(prefs[0]!.supportingOutcomes).toBe(1);
+  }, 60_000);
+
+  it('learns nothing from what the in-app assistant proposed', async () => {
+    const run = await runObserveSequence(on, 'e2e-assistant', true);
+    expect(run.accept).toMatchObject({ ok: true });
+    expect(await pollProfile(on, 'e2e-assistant', 1, 8)).toEqual([]);
   }, 60_000);
 });

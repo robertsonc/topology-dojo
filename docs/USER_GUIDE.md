@@ -251,11 +251,12 @@ The editor is organized into six areas and a status bar.
    it; **Present**; and **Export** (every export format, see
    [Save, import, export, and share](#11-save-import-export-and-share)).
    **Share** and the optional workspace and account chips are for hosted
-   deployments. The account menu holds **API keys**, **Authoring preferences**,
+   deployments, as is **Assistant**, where the deployment has one (see
+   [Ask the assistant](#ask-the-assistant)). The account menu holds **API keys**, **Authoring preferences**,
    **Admin** (for the deployment's owner), **Theme** and **Sign out**. In a
    window 1,100px wide or less the five menus fold into one **Menu** button.
-   Below 1,280px **Tidy** and **Present** show only their icons, so the title
-   keeps room for a short name. In a narrower window the top bar gives up
+   At 1,360px or less **Assistant**, and below 1,280px **Tidy** and **Present**,
+   show only their icons, so the title keeps room for a short name. In a narrower window the top bar gives up
    first the words on its other buttons, then the menu beside **Tidy**, then
    **Present**; every command it dropped is
    still in the menus (**Arrange** and **File → Present**). The title and the
@@ -272,8 +273,9 @@ The editor is organized into six areas and a status bar.
    export, beside **Export**, keeps only its icon (its tooltip, and what a
    screen reader says, keep the words). On the narrowest phones (about
    360px and below, signed in) the caret on **Export**, then **Tidy**, then
-   **Redo** give way last, so the title keeps at least 64px; both commands stay in
-   the menus (**Arrange → Tidy**, **Edit → Redo**) and on their keys.
+   **Redo**, then **Assistant** give way last, so the title keeps at least
+   64px; the commands stay in the menus (**Arrange → Tidy**, **Edit → Redo**,
+   **View → Assistant**).
 2. **Left rail.** A narrow column of icon buttons. At the top are the four
    tools: **Select/move tool**, **Hand / pan tool**, **Draw link tool** and
    **Drop anchor tool** (the same four are under **Edit → Tools**). Below them
@@ -1940,6 +1942,45 @@ available, a sketch of the first page.
   Finish pending syncs before restoring. If local storage is full, download
   JSON and free space before switching.
 
+### Ask the assistant
+
+On a deployment that has the assistant turned on, **Assistant** in the top bar
+opens a drawer where you can ask for changes in your own words, such as “Add a
+firewall between the core and the edge”, or ask about the diagram. It is also
+under **View → Assistant** and in the command palette. You need to be signed
+in, and the diagram has to be saved to the cloud; the drawer offers to save it.
+
+- **Sending.** Enter sends and Shift+Enter starts a new line. Your latest edits
+  are saved first. The assistant is told which page is open and what is
+  selected, so “make these red” works on a selection of up to 200 elements.
+- **While it works** the drawer lists each step. You can go on editing. **Stop**
+  ends the request with nothing changed, unless it is already being applied.
+  Escape or the close button only closes the drawer: the request goes on, and
+  its result is there when you open the drawer again.
+- **The result** arrives on the canvas as one revision, whichever pages it
+  touched. Your page and zoom stay as they were. Press Ctrl/Cmd+Z once, or
+  **Undo** under the reply, to take all of it back.
+- **After later edits,** **Undo** under a reply keeps them where they do not
+  overlap. Where they do, the drawer offers **Restore the version before it**,
+  which takes the later changes back too, after asking. The versions before
+  the last three changed replies are kept.
+- **If Ctrl/Cmd+Z cannot take a reply back,** because later changes overlap it,
+  the editor says so. Pressing it again goes to your step before the reply,
+  which takes both back on the page you are on.
+- **If you changed the same thing** while it worked, your version stays. As a
+  rule nothing is applied, and its changes are saved as a proposal for you to
+  review. If your edit reached the cloud only after the result, the rest of the
+  result is applied and a line over the canvas says that yours was kept.
+
+There is one request at a time, up to 6 a minute and 50 a day. A conversation
+belongs to one diagram and is kept for 30 days or 50 messages; the bin button
+clears it. The assistant can make mistakes, so check the result. It cannot
+share, delete, or export diagrams, open other ones, or reach devices or the
+internet.
+
+From 1,440px the drawer sits beside the properties panel. In a narrower window
+opening one closes the other.
+
 ### Connect an agent
 
 1. Choose **File → Connect an agent…** or **Connect an agent…** in
@@ -2100,7 +2141,9 @@ If recovery finds local edits newer than the last confirmed server sync,
 workspace synchronization pauses:
 
 - **Sync local copy** treats the current browser document as the intended work
-  and attempts a fresh semantic sync;
+  and attempts a fresh semantic sync. Where both changed the same thing it
+  replaces what you saved from another tab or had the assistant do, but not
+  what a connected agent wrote;
 - **Reload server** discards unsynced browser edits after confirmation and loads
   the canonical workspace;
 - **File → Download JSON** before reloading if the local version might be
@@ -2440,6 +2483,11 @@ Workspace controls require the hosted Worker, a signed-in account, and a
 deployment where workspaces are enabled. Local Vite editing still autosaves,
 but it cannot emulate the hosted workspace service by itself.
 
+### There is no Assistant button
+
+The deployment has not turned the assistant on, or the editor is running
+without the hosted Worker (a local Vite server).
+
 ### Workspace shows a conflict
 
 Open the chip and read the error before choosing a side. Download JSON first if
@@ -2503,6 +2551,11 @@ KV bindings, and authenticated readiness checks using the
   or revoked this way.
 - **Share is a snapshot.** It is not live collaboration. Publish a new snapshot
   after changes.
+- **The assistant sends your diagram to a model.** What you ask, and the parts
+  of the open diagram it reads, go to Cloudflare Workers AI. Nothing is sent
+  until you send a message. Conversations are stored with the deployment for up
+  to 30 days; the administrator sees tool names, counts and outcomes, not the
+  messages.
 - **An API key is your identity.** Anyone holding it can act as you on `/mcp`
   within the key's scopes until it expires or is revoked. Prefer a scoped,
   expiring key per agent; revocation propagates within about a minute.

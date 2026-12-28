@@ -36,6 +36,8 @@ export interface MenuContext {
   readonly templates: readonly TemplateEntry[];
   /** The hosted Worker reported a session, so a document can be shared. */
   readonly shareAvailable: boolean;
+  /** The hosted Worker offers the assistant. Left out: it does not. */
+  readonly assistantAvailable?: boolean;
   /** The signed-in user, or null for nobody (or no Worker). */
   readonly account: { readonly login: string; readonly admin: boolean } | null;
   /** The markup of an icon (src/ui/icons.ts `icon`). Left out: no icons. */
@@ -194,7 +196,7 @@ function editDefs(): Def[] {
   ];
 }
 
-function viewDefs(): Def[] {
+function viewDefs(ctx: MenuContext): Def[] {
   return [
     toggle('view.toggleGrid', 'Grid'),
     toggle('view.toggleSnap', 'Snap'),
@@ -203,6 +205,9 @@ function viewDefs(): Def[] {
     SEP,
     toggle('view.toggleLibrary', 'Node library'),
     toggle('view.toggleProperties', 'Properties'),
+    ...(ctx.assistantAvailable
+      ? [toggle('view.toggleAssistant', 'Assistant')]
+      : []),
     toggle('view.toggleFrames', 'Pages'),
     toggle('view.toggleMinimap', 'Minimap'),
     SEP,
@@ -405,7 +410,7 @@ export const fileMenu = (ctx: MenuContext): MenuEntry[] =>
 export const editMenu = (ctx: MenuContext): MenuEntry[] =>
   resolve(ctx, editDefs());
 export const viewMenu = (ctx: MenuContext): MenuEntry[] =>
-  resolve(ctx, viewDefs());
+  resolve(ctx, viewDefs(ctx));
 export const arrangeMenu = (ctx: MenuContext): MenuEntry[] =>
   resolve(ctx, arrangeDefs());
 export const helpMenu = (ctx: MenuContext): MenuEntry[] =>

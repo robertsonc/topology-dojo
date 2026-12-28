@@ -57,6 +57,9 @@ export type WorkspaceOperation =
       elementIds: string[];
     };
 
+/** An assistant turn's revision has this and the turn's id as operation id. */
+export const TURN_OPERATION = 'chat_';
+
 export interface WorkspaceActor {
   kind: 'user' | 'agent' | 'system';
   id: string;
@@ -87,7 +90,15 @@ export interface WorkspaceChange {
   baseRevision: number;
   operationId: string;
   actor: WorkspaceActor;
-  source: 'ui' | 'agent-lease' | 'proposal' | 'migration' | 'restore';
+  /** `in-ui-agent` is one turn of the in-app assistant; `agent-lease` is a
+   * remote (MCP) agent writing under a page lease. */
+  source:
+    | 'ui'
+    | 'agent-lease'
+    | 'in-ui-agent'
+    | 'proposal'
+    | 'migration'
+    | 'restore';
   createdAt: string;
   summary: OperationSummary;
   operations: WorkspaceOperation[];
@@ -193,6 +204,9 @@ export interface CheckpointSummary {
   /** The document revision captured. */
   revision: number;
   pageCount: number;
+  /** Made automatically before an in-app assistant turn (they roll over and
+   * do not count toward the owner's named checkpoints). */
+  assistant?: true;
 }
 
 /** Result of forking a checkpoint into a brand-new workspace. */
@@ -230,6 +244,12 @@ export interface WorkspaceSnapshot {
   revision: number;
   document: TopologyDocument;
   lease: WorkspaceLease | null;
+  /**
+   * Only when asked for with `since`: every revision after that one, when an
+   * assistant turn is among them, else none. The editor makes undo steps of
+   * the turns. Null when there are, or may be, turns too far back to follow.
+   */
+  changes?: WorkspaceChange[] | null;
 }
 
 /**
@@ -330,6 +350,14 @@ export type CommitResult =
       /** For 'incoherent-subset': ids the selected operations depend on. */
       missingDependencies?: string[];
     };
+
+/** What became of an operation whose answer was lost (`closeOperation`). */
+export type OperationOutcome =
+  | { state: 'committed'; revision: number; summary: OperationSummary }
+  /** Not committed, and from now on it cannot be. */
+  | { state: 'refused' }
+  /** The log no longer reaches back far enough to tell. */
+  | { state: 'unknown' };
 
 export interface ChangesResult {
   revision: number;

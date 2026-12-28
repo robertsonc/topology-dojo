@@ -13,6 +13,7 @@ import type {
   ElementKind,
   ElementPageResult,
   ForkResult,
+  OperationOutcome,
   ProposalResult,
   ProposalSummary,
   WorkspaceActor,
@@ -70,7 +71,7 @@ interface DocumentRpc {
     id: string,
     input: TopologyDocument,
   ): Promise<WorkspaceSnapshot>;
-  getSnapshot(ownerId: string): Promise<WorkspaceSnapshot>;
+  getSnapshot(ownerId: string, since?: number): Promise<WorkspaceSnapshot>;
   getManifest(ownerId: string): Promise<WorkspaceManifest>;
   getChanges(
     ownerId: string,
@@ -97,6 +98,17 @@ interface DocumentRpc {
     actor: WorkspaceActor,
     request: CommitRequest,
   ): Promise<CommitResult>;
+  applyChatTurn(
+    ownerId: string,
+    actor: WorkspaceActor,
+    request: CommitRequest,
+    checkpoint: { id: string; name: string },
+  ): Promise<CommitResult>;
+  closeOperation(
+    ownerId: string,
+    operationId: string,
+    since: string,
+  ): Promise<OperationOutcome>;
   propose(
     ownerId: string,
     actor: WorkspaceActor,
@@ -145,11 +157,26 @@ interface DocumentRpc {
     actor: WorkspaceActor,
     id: string,
     operationId: string,
+    expectedRevision?: number,
   ): Promise<CommitResult>;
   getCheckpointDocument(ownerId: string, id: string): Promise<TopologyDocument>;
   /** WebSocket upgrade passthrough (Packet S1). `DurableObjectStub` already
    * provides `.fetch`; typing it here lets the service forward the 101. */
   fetch(request: Request): Promise<Response>;
+}
+
+/**
+ * Who an in-app assistant turn is recorded as. The id differs from the one a
+ * remote agent of the same owner has (the plain uid): authorship is compared
+ * by kind and id, and with the same id a remote agent could replace the
+ * assistant's work as its own through `supersede` (issue #269).
+ */
+export function assistantActor(uid: string): WorkspaceActor {
+  return {
+    kind: 'agent',
+    id: `${uid}:in-ui-assistant`,
+    label: 'In-UI assistant',
+  };
 }
 
 function asWorkspaceUser(user: SessionUser): WorkspaceUser {
@@ -213,9 +240,9 @@ export class WorkspaceService {
     });
   }
 
-  async snapshot(id: string): Promise<WorkspaceSnapshot> {
+  async snapshot(id: string, since?: number): Promise<WorkspaceSnapshot> {
     const document = await this.ensure(id);
-    return document.getSnapshot(this.user.uid);
+    return document.getSnapshot(this.user.uid, since);
   }
 
   async manifest(id: string): Promise<WorkspaceManifest> {
@@ -279,6 +306,55 @@ export class WorkspaceService {
     );
     if (result.ok) await this.tryRefreshDirectory(id, document);
     return result;
+  }
+
+  /**
+   * Commit one in-app assistant turn as one revision. Called by the chat
+   * Durable Object only (`worker/chat.ts`); see
+   * `TopologyDocument.applyChatTurn` for why it needs no page lease.
+   */
+  async applyChatTurn(
+    id: string,
+    request: CommitRequest,
+    checkpoint: { id: string; name: string },
+  ): Promise<CommitResult> {
+    const document = await this.ensure(id);
+    const result = await document.applyChatTurn(
+      this.user.uid,
+      assistantActor(this.user.uid),
+      request,
+      checkpoint,
+    );
+    if (result.ok) await this.tryRefreshDirectory(id, document);
+    return result;
+  }
+
+  /** What became of an assistant turn's commit whose answer was lost; see
+   * `TopologyDocument.closeOperation`. */
+  async closeChatTurn(
+    id: string,
+    operationId: string,
+    since: string,
+  ): Promise<OperationOutcome> {
+    const document = await this.ensure(id);
+    return document.closeOperation(this.user.uid, operationId, since);
+  }
+
+  /** Save an assistant turn that could not be committed, for review. */
+  async proposeChatTurn(
+    id: string,
+    request: CommitRequest,
+    title: string,
+    rationale: string,
+  ): Promise<ProposalResult> {
+    const document = await this.ensure(id);
+    return document.propose(
+      this.user.uid,
+      assistantActor(this.user.uid),
+      request,
+      title,
+      rationale,
+    );
   }
 
   async propose(
@@ -390,6 +466,7 @@ export class WorkspaceService {
     id: string,
     checkpointId: string,
     operationId: string,
+    expectedRevision?: number,
   ): Promise<CommitResult> {
     const document = await this.ensure(id);
     const result = await document.restoreCheckpoint(
@@ -397,6 +474,7 @@ export class WorkspaceService {
       this.actor('user'),
       checkpointId,
       operationId,
+      expectedRevision,
     );
     if (result.ok) await this.tryRefreshDirectory(id, document);
     return result;

@@ -45,6 +45,56 @@ export interface Problem {
   where: string;
 }
 
+/**
+ * The document's errors in words, each under a key that stays the same while
+ * the error does. `where` gives a page's position and name, and both can
+ * change without touching the error, so the key has its id instead. Errors
+ * that are the same by that count up: a third layer of one id is a new one.
+ */
+export function documentErrors(doc: TopologyDocument): Map<string, string> {
+  const errors = new Map<string, string>();
+  const seen = new Map<string, number>();
+  for (const { level, where, message } of validateDocument(doc)) {
+    if (level !== 'error') continue;
+    const error = `${stableWhere(doc, where)} ${message}`;
+    const nth = (seen.get(error) ?? 0) + 1;
+    seen.set(error, nth);
+    errors.set(
+      `${nth} ${error}`,
+      `${where.replace(/^page\[\d+\]\.?\s*/, 'page ')} ${message}`,
+    );
+  }
+  return errors;
+}
+
+/** The errors in `doc` that are not among `known`, in words. */
+export function errorsBeyond(
+  known: ReadonlyMap<string, string>,
+  doc: TopologyDocument,
+): string[] {
+  return [...documentErrors(doc)]
+    .filter(([key]) => !known.has(key))
+    .map(([, words]) => words);
+}
+
+/** `where` with the id of a page, layer, style … for its position and name. */
+function stableWhere(doc: TopologyDocument, where: string): string {
+  const at = /^(\w+)\[(\d+)\]/.exec(where);
+  if (!at) return where;
+  const list = at[1] === 'page' ? 'pages' : at[1]!;
+  const item = (
+    doc as unknown as Record<
+      string,
+      { id?: string; typeName?: string; name?: string }[] | undefined
+    >
+  )[list]?.[Number(at[2])];
+  const rest = where.slice(at[0].length);
+  const name = ` "${item?.name}"`;
+  return `${list} ${JSON.stringify(item?.id ?? item?.typeName ?? '')}${
+    rest.startsWith(name) ? rest.slice(name.length) : rest
+  }`;
+}
+
 export function validateDocument(doc: TopologyDocument): Problem[] {
   return withDocumentHitBoxes(doc.customNodes, () =>
     validateDocumentUnscoped(doc),

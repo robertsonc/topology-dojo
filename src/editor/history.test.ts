@@ -302,3 +302,159 @@ describe('undo leaves page settings edited outside history alone (CODE-09)', () 
     expect(h.editor.page.name).toBe('Renamed');
   });
 });
+
+describe('a step over several pages', () => {
+  /** "The assistant" labels a node on the first two of three pages. */
+  function setup() {
+    const one = scene();
+    one.id = 'p1';
+    const two = scene();
+    two.id = 'p2';
+    const three = scene();
+    three.id = 'p3';
+    const h = harness(one);
+    const blocked: string[][] = [];
+    const doc = { title: '', customNodes: [], pages: [one, two, three] };
+    const show = (labels: string) => {
+      // Like the shell: new page objects, the same page on the canvas.
+      doc.pages = structuredClone(doc.pages);
+      for (const page of doc.pages.slice(0, 2)) page.nodes[0]!.label = labels;
+      h.editor.setPage(doc.pages.find((p) => p.id === h.editor.page.id)!);
+    };
+    h.editor.documentSteps = {
+      take: (_, direction) => {
+        show(direction === 'undo' ? 'A' : 'Assistant');
+        return true;
+      },
+      blocked: (_, __, pageIds) => blocked.push([...pageIds]),
+    };
+    const turn = () => {
+      const before = structuredClone(doc);
+      show('Assistant');
+      h.editor.pushDocumentStep({
+        id: 't1',
+        before,
+        after: structuredClone(doc),
+        pageIds: ['p1', 'p2'],
+      });
+    };
+    const label = (id: string) =>
+      doc.pages.find((p) => p.id === id)!.nodes[0]!.label;
+    const open = (id: string) =>
+      h.editor.setPage(doc.pages.find((p) => p.id === id)!);
+    return { ...h, turn, label, open, blocked };
+  }
+
+  it('is undone and redone once, from either page', () => {
+    const h = setup();
+    h.editor.focusNode('b');
+    h.editor.nudge(20, 0);
+    h.turn();
+    expect(h.editor.documentStep('t1')?.state).toBe('undo');
+    h.open('p2');
+    expect(h.editor.historyDepth()).toBe(1);
+    h.editor.undo();
+    expect([h.label('p1'), h.label('p2')]).toEqual(['A', 'A']);
+    expect(h.editor.documentStep('t1')?.state).toBe('redo');
+    expect(h.editor.canUndo()).toBe(false);
+
+    // The other page is past it too: next there is the person's own edit.
+    h.open('p1');
+    expect(h.editor.historyDepth()).toBe(1);
+    h.editor.redo();
+    expect([h.label('p1'), h.label('p2')]).toEqual(['Assistant', 'Assistant']);
+    h.editor.undo();
+    h.editor.undo();
+    expect(h.editor.page.nodes[1]!.x).toBe(600);
+    expect(h.label('p1')).toBe('A');
+  });
+
+  it('waits for later edits on its other page', () => {
+    const h = setup();
+    h.turn();
+    h.open('p2');
+    h.editor.focusNode('b');
+    h.editor.nudge(20, 0);
+    h.open('p1');
+    h.editor.undo();
+    expect(h.blocked).toEqual([['p2']]);
+    expect(h.label('p1')).toBe('Assistant');
+    expect(h.editor.documentStep('t1')?.next).toBe(false);
+    h.open('p2');
+    h.editor.undo(); // the nudge
+    h.editor.undo(); // the turn
+    expect(h.label('p1')).toBe('A');
+  });
+
+  it('is not redone over an edit made after undoing it', () => {
+    const h = setup();
+    h.turn();
+    h.editor.undo();
+    h.editor.focusNode('b');
+    h.editor.nudge(20, 0);
+    h.open('p2');
+    h.editor.redo();
+    expect(h.blocked).toEqual([['p1']]);
+    expect(h.label('p2')).toBe('A');
+  });
+
+  it('can be undone by name, from a page that does not hold it', () => {
+    const h = setup();
+    h.turn();
+    h.open('p3');
+    expect(h.editor.canUndo()).toBe(false);
+    expect(h.editor.documentStep('t1')?.next).toBe(true);
+    expect(h.editor.undoDocumentStep('t1')).toBe(true);
+    expect([h.label('p1'), h.label('p2')]).toEqual(['A', 'A']);
+    expect(h.editor.page.id).toBe('p3');
+    expect(h.editor.documentStep('t1')?.state).toBe('redo');
+    expect(h.editor.undoDocumentStep('t1')).toBe(false); // already undone
+  });
+
+  it('does not stand in the way when it cannot be undone', () => {
+    const h = setup();
+    h.editor.focusNode('b');
+    h.editor.nudge(20, 0);
+    h.turn();
+    h.editor.documentSteps!.take = () => false;
+    h.editor.undo();
+    expect(h.editor.documentStep('t1')).toBeNull();
+    expect(h.editor.canRedo()).toBe(false);
+    expect(h.editor.page.nodes[1]!.x).toBe(620);
+    // The person's own edit before it is still theirs to undo.
+    h.editor.undo();
+    expect(h.editor.page.nodes[1]!.x).toBe(600);
+    h.open('p2');
+    expect(h.editor.canUndo()).toBe(false);
+  });
+
+  it('does not wait for a page that was deleted', () => {
+    const h = setup();
+    h.turn();
+    h.editor.dropPageHistory('p2');
+    expect(h.editor.documentStep('t1')?.next).toBe(true);
+    h.editor.undo();
+    expect(h.blocked).toEqual([]);
+    expect(h.label('p1')).toBe('A');
+    h.editor.redo();
+    expect(h.label('p1')).toBe('Assistant');
+  });
+
+  it('is on the history of the page being shown, even if unchanged', () => {
+    const h = setup();
+    h.editor.pushDocumentStep({
+      id: 't2',
+      before: { title: '', customNodes: [], pages: [] },
+      after: {
+        title: '',
+        customNodes: [],
+        pages: [{ ...scene(), id: 'p1' }],
+      },
+      // `gone` was removed by the step: it has no history to go on.
+      pageIds: ['gone'],
+    });
+    expect(h.editor.canUndo()).toBe(true);
+    h.editor.undo();
+    expect(h.editor.documentStep('t2')?.state).toBe('redo');
+  });
+});

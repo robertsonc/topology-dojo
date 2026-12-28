@@ -205,6 +205,14 @@ describe('the menus', () => {
       THEME_SHAPE,
       'view.displaySettings',
     ]);
+    // The assistant is offered where the server has one.
+    expect(
+      shape(viewMenu({ ...ctx, assistantAvailable: true })).slice(5, 8),
+    ).toEqual([
+      'view.toggleLibrary',
+      'view.toggleProperties',
+      'view.toggleAssistant',
+    ]);
     expect(shape(arrangeMenu(ctx))).toEqual([
       'arrange.tidy',
       'arrange.balance',

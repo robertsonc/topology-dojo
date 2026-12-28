@@ -31,6 +31,8 @@ export default {
         case 'changes': result = await stub.getChanges(owner, Number(input.since ?? 0), 20, Boolean(input.detail)); break;
         case 'user': result = await stub.applyUserOperations(owner, user, input.commit); break;
         case 'agent': result = await stub.applyAgentOperations(owner, agent, input.commit); break;
+        case 'turn': result = await stub.applyChatTurn(owner, input.asUser ? user : { kind: 'agent', id: owner + ':in-ui-assistant' }, input.commit, { id: String(input.checkpointId), name: 'Before: ' + String(input.checkpointId) }); break;
+        case 'proposeTurn': result = await stub.propose(owner, { kind: 'agent', id: owner + ':in-ui-assistant' }, input.commit, 'Assistant'); break;
         case 'propose': result = await stub.propose(owner, agent, input.commit, String(input.title ?? 'Proposal')); break;
         case 'accept': result = await stub.acceptProposal(owner, user, String(input.proposalId), String(input.operationId), input.selectedOperationIndices, Boolean(input.supersede)); break;
         case 'proposal': result = await stub.getProposal(owner, String(input.proposalId)); break;
@@ -1349,6 +1351,23 @@ describe('attributed conflicts and same-author supersede (issue #269)', () => {
     expect(snapshot.revision).toBe(1);
   }, 30_000);
 
+  it("refuses the owner's supersede of what an agent wrote", async () => {
+    // The in-app assistant is theirs (agent-api.test.ts); this one is not.
+    const W = 'r269-owner';
+    await selfCollision(W, 'x');
+    const saved = await call<Outcome>({
+      action: 'user',
+      workspace: W,
+      commit: {
+        baseRevision: 0,
+        operationId: `${W}-u`,
+        operations: [patch('p1', 'a', { label: 'mine' })],
+        supersede: true,
+      },
+    });
+    expect(saved).toMatchObject({ ok: false, code: 'conflict' });
+  });
+
   it('refuses supersede when the owner edited one of the fields directly', async () => {
     const W = 'r269-user';
     const { b } = await selfCollision(W, 'x');
@@ -1614,4 +1633,174 @@ describe('display text limits are enforced at submit time (issue #277)', () => {
     }>({ action: 'snapshot', workspace: W });
     expect(snapshot.document.pages[0]!.nodes[0]!.label).toHaveLength(LABEL);
   }, 30_000);
+});
+
+describe('assistant turns', () => {
+  type Commit = {
+    ok: boolean;
+    revision: number;
+    code?: string;
+    message?: string;
+  };
+  type Checkpoint = { id: string; revision: number; assistant?: true };
+
+  async function start(workspace: string) {
+    await call({
+      action: 'initialize',
+      workspace,
+      document: {
+        title: 'Turns',
+        customNodes: [],
+        pages: [page('p1', 'a'), page('p2', 'b')],
+      },
+    });
+  }
+
+  const turn = (
+    workspace: string,
+    n: number,
+    baseRevision: number,
+    operations: unknown[],
+    extra: Record<string, unknown> = {},
+  ) =>
+    call<Commit>({
+      action: 'turn',
+      workspace,
+      checkpointId: `cp_${n}`,
+      commit: { operationId: `chat_${n}`, baseRevision, operations, ...extra },
+    });
+
+  it('commits a two-page turn as one revision, without a page lease', async () => {
+    const workspace = 'turn-two-pages';
+    await start(workspace);
+    const operations = [
+      patch('p1', 'a', { label: 'A2' }),
+      patch('p2', 'b', { label: 'B2' }),
+    ];
+    const first = await turn(workspace, 1, 0, operations);
+    expect(first).toMatchObject({ ok: true, revision: 1 });
+    // A retry of the same turn is the same revision.
+    expect(await turn(workspace, 1, 0, operations)).toEqual(first);
+
+    const changes = await call<{
+      revision: number;
+      changes: { source: string; actor: { id: string } }[];
+    }>({ action: 'changes', workspace, since: 0 });
+    expect(changes.revision).toBe(1);
+    expect(changes.changes).toHaveLength(1);
+    expect(changes.changes[0]).toMatchObject({
+      source: 'in-ui-agent',
+      actor: { id: '42:in-ui-assistant' },
+    });
+  });
+
+  it('keeps the state before each of the last three turns, outside the checkpoint limit', async () => {
+    const workspace = 'turn-checkpoints';
+    await start(workspace);
+    for (let i = 0; i < 12; i++)
+      await call({ action: 'checkpoint', workspace, name: `Mine ${i}` });
+    for (let n = 1; n <= 5; n++) {
+      const result = await turn(workspace, n, n - 1, [
+        patch('p1', 'a', { label: `turn ${n}` }),
+      ]);
+      expect(result).toMatchObject({ ok: true, revision: n });
+    }
+    const all = await call<Checkpoint[]>({ action: 'checkpoints', workspace });
+    expect(all.filter((c) => !c.assistant)).toHaveLength(12);
+    expect(
+      all
+        .filter((c) => c.assistant)
+        .map((c) => [c.id, c.revision])
+        .sort(),
+    ).toEqual([
+      ['cp_3', 2],
+      ['cp_4', 3],
+      ['cp_5', 4],
+    ]);
+    // It restores to what was there before that turn.
+    await call({
+      action: 'restoreCheckpoint',
+      workspace,
+      checkpointId: 'cp_4',
+      operationId: 'undo-4',
+    });
+    const restored = await call<{
+      document: { pages: { nodes: { label: string }[] }[] };
+    }>({ action: 'snapshot', workspace });
+    expect(restored.document.pages[0]!.nodes[0]!.label).toBe('turn 3');
+  });
+
+  it('refuses a stale turn without a trace, and keeps it as a proposal', async () => {
+    const workspace = 'turn-conflict';
+    await start(workspace);
+    await call({
+      action: 'user',
+      workspace,
+      commit: {
+        operationId: 'mine',
+        baseRevision: 0,
+        operations: [patch('p1', 'a', { label: 'Mine' })],
+      },
+    });
+    const operations = [patch('p1', 'a', { label: 'Theirs' })];
+    const result = await turn(workspace, 1, 0, operations);
+    expect(result).toMatchObject({ ok: false, code: 'conflict', revision: 1 });
+    expect(
+      await call<Checkpoint[]>({ action: 'checkpoints', workspace }),
+    ).toEqual([]);
+
+    const proposed = await call<{
+      ok: boolean;
+      proposal: { status: string };
+    }>({
+      action: 'proposeTurn',
+      workspace,
+      commit: { operationId: 'chat_1_proposal', baseRevision: 0, operations },
+    });
+    expect(proposed).toMatchObject({
+      ok: true,
+      proposal: { status: 'conflicted' },
+    });
+    const after = await call<{
+      document: { pages: { nodes: { label: string }[] }[] };
+    }>({ action: 'snapshot', workspace });
+    expect(after.document.pages[0]!.nodes[0]!.label).toBe('Mine');
+  });
+
+  it('never supersedes, and a remote agent cannot supersede it', async () => {
+    const workspace = 'turn-supersede';
+    await start(workspace);
+    await expect(
+      turn(workspace, 1, 0, [patch('p1', 'a', { label: 'x' })], {
+        supersede: true,
+      }),
+    ).rejects.toThrow('never supersede');
+    await expect(
+      call({
+        action: 'turn',
+        asUser: true,
+        workspace,
+        checkpointId: 'cp',
+        commit: {
+          operationId: 'as-user',
+          baseRevision: 0,
+          operations: [patch('p1', 'a', { label: 'x' })],
+        },
+      }),
+    ).rejects.toThrow('require an agent actor');
+
+    await turn(workspace, 2, 0, [patch('p1', 'a', { label: 'Assistant' })]);
+    await call({ action: 'lease', workspace, pageId: 'p1' });
+    const remote = await call<Commit>({
+      action: 'agent',
+      workspace,
+      commit: {
+        operationId: 'remote',
+        baseRevision: 0,
+        supersede: true,
+        operations: [patch('p1', 'a', { label: 'Remote' })],
+      },
+    });
+    expect(remote).toMatchObject({ ok: false, code: 'conflict' });
+  });
 });

@@ -143,6 +143,7 @@ export const ICON_MANIFEST = {
   export: 'download',
   share: 'share-2',
   menu: 'menu',
+  assistant: 'bot-message-square',
   // The left rail and the pages bar: the command palette, the minimap
   search: 'search',
   minimap: 'map',

@@ -28,6 +28,7 @@ import {
   deleteWorkspaceCheckpoint,
   forkWorkspaceCheckpoint,
   getWorkspace,
+  getWorkspaceSince,
   getWorkspaceChanges,
   getWorkspaceManifest,
   getWorkspaceProposal,
@@ -60,6 +61,7 @@ import {
   operationElementIds,
   type ElementChange,
 } from '../workspace/preview.js';
+import { TURN_OPERATION } from '../workspace/model.js';
 import type {
   ChangesResult,
   CheckpointSummary,
@@ -70,7 +72,12 @@ import type {
   WorkspaceNotice,
   WorkspaceOperation,
   WorkspacePresence,
+  WorkspaceSnapshot,
 } from '../workspace/model.js';
+import {
+  assistantSteps,
+  type DocumentStep,
+} from '../workspace/document-step.js';
 import { recentDiagrams, keepDraft, readDraft } from '../workspace/library.js';
 import { openMyDiagrams, diagramTitle } from './my-diagrams.js';
 import type { ConnectAgentTarget } from './connect-agent.js';
@@ -143,6 +150,14 @@ export interface WorkspacePanelHost {
    * not a different document — the editor keeps its undo history.
    */
   loadDoc(next: TopologyDocument, sync?: boolean, sameDocument?: boolean): void;
+  /**
+   * Put assistant turns that just reached the canvas into undo history. Null:
+   * there are turns that cannot be steps. The history is then forgotten,
+   * because an older step would bring back a page from before them.
+   */
+  recordSteps(steps: readonly DocumentStep[] | null): void;
+  /** An assistant turn changed what the person was changing, and gave way. */
+  keptOwnEdit(): void;
   /** The page id the browser is currently viewing (for lease grants). */
   getCurrentPageId(): string;
   /**
@@ -170,6 +185,8 @@ export interface WorkspacePanelHost {
 export interface WorkspacePanelState {
   /** Whether a workspace is active at all. */
   active: boolean;
+  /** Which one, or null. */
+  workspaceId: string | null;
   /** Canonical revision, or null with no active workspace. */
   revision: number | null;
   /** Pending agent proposals awaiting review. */
@@ -184,6 +201,15 @@ export interface WorkspacePanelState {
   error: string | null;
 }
 
+/** What an assistant turn starts from, or why it cannot start now. */
+export type TurnTarget =
+  | ConnectAgentTarget
+  | { problem: 'local' | 'shared' | 'offline' | 'conflict' | 'slow' };
+
+/** How long a turn waits for the canvas to be saved, and the canvas for a
+ * turn to reach it. */
+const TURN_WAIT_MS = 20_000;
+
 /** The call sites `main.ts` still needs into workspace behavior. */
 export interface WorkspacePanelHandle {
   save(): void;
@@ -191,6 +217,12 @@ export interface WorkspacePanelHandle {
   newCloud(): void;
   diagrams(): void;
   target(): ConnectAgentTarget | null;
+  /** Save the canvas, then say which revision it shows. */
+  prepareTurn(): Promise<TurnTarget>;
+  /** This assistant turn is at work: an edit made here meanwhile wins. */
+  turnStarted(turnId: string): void;
+  /** Bring the canvas to `revision` or later. False: it did not get there. */
+  reach(workspaceId: string, revision: number): Promise<boolean>;
   /** Confirms/tears down an active workspace before New/Open replace `doc`. */
   closeForDocumentReplacement(): boolean;
   /** The autosave hook — schedules a debounced sync of local edits. */
@@ -263,6 +295,7 @@ export function computeWorkspacePanelState(
 ): WorkspacePanelState {
   return {
     active: Boolean(workspace),
+    workspaceId: workspace?.id ?? null,
     revision: workspace?.revision ?? null,
     pendingProposals: workspace
       ? (workspace.manifest?.pendingProposals ??
@@ -338,14 +371,16 @@ export function renderWorkspaceChoicesHtml(
 /** Pure: the named-checkpoint section — a create row plus the list, each with
  * restore / fork / delete (all browser-owner actions). */
 export function renderCheckpointsHtml(workspace: ActiveWorkspace): string {
-  const atCap = workspace.checkpoints.length >= 12;
+  // Those the assistant keeps come and go by themselves, outside the limit.
+  const own = workspace.checkpoints.filter((c) => !c.assistant).length;
+  const atCap = own >= 12;
   const list = workspace.checkpoints.length
     ? workspace.checkpoints
         .map(
           (checkpoint) =>
             `<div class="ws-checkpoint" data-cid="${esc(checkpoint.id)}">` +
             `<div class="ws-checkpoint-head"><span class="ws-v">${esc(checkpoint.name)}</span>` +
-            `<span class="hint"><span class="data">r${checkpoint.revision}</span> · ${checkpoint.pageCount} page${checkpoint.pageCount === 1 ? '' : 's'} · ${esc(checkpoint.createdBy.kind)}</span></div>` +
+            `<span class="hint"><span class="data">r${checkpoint.revision}</span> · ${checkpoint.pageCount} page${checkpoint.pageCount === 1 ? '' : 's'} · ${checkpoint.assistant ? 'assistant' : esc(checkpoint.createdBy.kind)}</span></div>` +
             `<div class="ws-actions">` +
             `<button class="btn btn-sm ws-cp-restore" data-cid="${esc(checkpoint.id)}">Restore</button>` +
             `<button class="btn btn-sm ws-cp-fork" data-cid="${esc(checkpoint.id)}">Fork</button>` +
@@ -355,7 +390,7 @@ export function renderCheckpointsHtml(workspace: ActiveWorkspace): string {
         .join('')
     : `<div class="hint">No checkpoints yet.</div>`;
   return (
-    `<h4 class="section-label">Checkpoints <span class="data">(${workspace.checkpoints.length}/12)</span></h4>` +
+    `<h4 class="section-label">Checkpoints <span class="data">(${own}/12)</span></h4>` +
     `<div class="card"><div class="ws-row">` +
     `<input id="wsCheckpointName" class="field" type="text" maxlength="120" placeholder="Name this checkpoint…" aria-label="Checkpoint name"${atCap ? ' disabled' : ''}>` +
     `<button class="btn" id="wsCheckpointCreate"${atCap ? ' disabled' : ''}>Save</button></div>` +
@@ -371,6 +406,7 @@ export function renderCheckpointsHtml(workspace: ActiveWorkspace): string {
 const TIMELINE_SOURCE_LABEL: Record<string, string> = {
   ui: 'edit',
   'agent-lease': 'agent',
+  'in-ui-agent': 'assistant',
   proposal: 'proposal',
   restore: 'restore',
   migration: 'migration',
@@ -845,6 +881,9 @@ export function mountWorkspacePanel(
   /** Consecutive commits the server answered with a refusal (see
    * `syncWorkspace`); reset by a success or a manual sync. */
   let syncRefusals = 0;
+  /** Operation ids of the turns that ran while this page was open. Edits are
+   * saved before a turn starts, so one that overlaps it was made meanwhile. */
+  const turnsHere = new Set<string>();
   // The push socket (Packet S1) — a pure accelerant over the 8s poll below.
   // Null whenever it is closed/down; the poll loop keeps running regardless.
   let workspaceSocket: WorkspaceSocketHandle | null = null;
@@ -1336,7 +1375,11 @@ export function mountWorkspacePanel(
     workspaceSaveTimer = setTimeout(() => void syncWorkspace(), 300);
   }
 
-  async function syncWorkspace(force = false): Promise<boolean> {
+  /** `supersede`: the person chose this copy over what is in the cloud. */
+  async function syncWorkspace(
+    force = false,
+    supersede = false,
+  ): Promise<boolean> {
     const workspace = activeWorkspace;
     if (!host.localSlot() || !workspace || workspace.paused) return false;
     if (workspace.syncing) return false;
@@ -1383,6 +1426,7 @@ export function mountWorkspacePanel(
         baseRevision: workspace.revision,
         operationId: operationId('ui'),
         operations,
+        ...(supersede ? { supersede } : {}),
       };
       workspace.pending = request;
       workspace.pendingTarget = target;
@@ -1407,9 +1451,28 @@ export function mountWorkspacePanel(
     updateWorkspaceChip();
     renderWorkspacePanel();
     try {
-      const result = await commitWorkspaceOperations(workspace.id, request);
+      let result = await commitWorkspaceOperations(workspace.id, request);
       if (activeWorkspace !== workspace || workspace.pending !== request)
         return false;
+      if (
+        !result.ok &&
+        result.conflicts?.length &&
+        result.conflicts.every((c) => turnsHere.has(c.operationId))
+      ) {
+        // Under a new id: the refusal is remembered under this one.
+        request = {
+          ...request,
+          operationId: operationId('ui'),
+          supersede: true,
+        };
+        workspace.pending = request;
+        writeWorkspaceLink(request);
+        cacheActiveWorkspace(request);
+        result = await commitWorkspaceOperations(workspace.id, request);
+        if (activeWorkspace !== workspace || workspace.pending !== request)
+          return false;
+        if (result.ok) host.keptOwnEdit();
+      }
       if (!result.ok) {
         workspace.status = 'needs review';
         workspace.error = result.message;
@@ -1424,7 +1487,10 @@ export function mountWorkspacePanel(
       // reconciliation succeed, so network failures retry the same request.
       let revision = result.revision;
       if (result.rebased || replay) {
-        const snapshot = await getWorkspace(workspace.id);
+        const snapshot = await getWorkspaceSince(
+          workspace.id,
+          workspace.revision,
+        );
         if (activeWorkspace !== workspace || workspace.pending !== request)
           return false;
         const next =
@@ -1438,7 +1504,9 @@ export function mountWorkspacePanel(
           workspace.paused = true;
           return false;
         }
+        const steps = stepsFor(snapshot, request.operationId);
         host.loadDoc(next, false, true);
+        host.recordSteps(steps);
         target = snapshot.document;
         revision = snapshot.revision;
       }
@@ -1496,8 +1564,17 @@ export function mountWorkspacePanel(
     }
   }
 
+  /** The undo steps for a snapshot that is about to reach the canvas; see
+   * `recordSteps`. The canvas shows the revision it was asked for with. */
+  function stepsFor(
+    { changes = [] }: WorkspaceSnapshot,
+    ownOperationId?: string,
+  ): DocumentStep[] | null {
+    return changes && assistantSteps(host.getDoc(), changes, ownOperationId);
+  }
+
   function adoptWorkspaceSnapshot(
-    snapshot: Awaited<ReturnType<typeof getWorkspace>>,
+    snapshot: WorkspaceSnapshot,
     status = 'synced',
     sameDocument = true,
   ): void {
@@ -1509,6 +1586,7 @@ export function mountWorkspacePanel(
       snapshot.revision < workspace.revision
     )
       return;
+    const steps = stepsFor(snapshot);
     workspace.revision = snapshot.revision;
     workspace.lastSynced = structuredClone(snapshot.document);
     workspace.pending = null;
@@ -1517,6 +1595,7 @@ export function mountWorkspacePanel(
     workspace.status = status;
     workspace.error = null;
     host.loadDoc(snapshot.document, false, sameDocument);
+    host.recordSteps(steps);
     host.cloudStatus(true);
     writeWorkspaceLink();
     cacheActiveWorkspace();
@@ -1562,7 +1641,8 @@ export function mountWorkspacePanel(
         paused: workspace.paused,
       });
       if (action === 'adopt') {
-        const snapshot = await getWorkspace(workspace.id);
+        const since = workspace.revision;
+        const snapshot = await getWorkspaceSince(workspace.id, since);
         if (
           activeWorkspace !== workspace ||
           workspace.syncing ||
@@ -1572,6 +1652,8 @@ export function mountWorkspacePanel(
           snapshot.revision <= workspace.revision
         )
           return;
+        // Another refresh got the canvas further meanwhile: go on from there.
+        if (workspace.revision !== since) return await refreshWorkspaceState();
         adoptWorkspaceSnapshot(snapshot, 'synced · agent update received');
       } else if (action === 'rebase') {
         await syncWorkspace(); // coordinator rebases disjoint work or reports conflict
@@ -1603,6 +1685,44 @@ export function mountWorkspacePanel(
       pageId: host.getCurrentPageId(),
       revision: w.revision,
     };
+  }
+
+  const pause = (ms: number): Promise<void> =>
+    new Promise((resolve) => setTimeout(resolve, ms));
+
+  async function prepareTurn(): Promise<TurnTarget> {
+    const until = Date.now() + TURN_WAIT_MS;
+    for (let tries = 0; ; tries++) {
+      const workspace = activeWorkspace;
+      if (!host.localSlot()) return { problem: 'shared' };
+      if (!workspace) return { problem: 'local' };
+      if (!isOnline()) return { problem: 'offline' };
+      if (workspace.paused) return { problem: 'conflict' };
+      const ready = target();
+      if (ready) return ready;
+      if (Date.now() > until) return { problem: 'slow' };
+      if (restoringLink || switching || workspace.syncing) await pause(150);
+      // A large change goes up as several commits, one per call.
+      else if (!(await syncWorkspace(tries === 0)))
+        await pause(workspace.error ? 1_000 : 150);
+    }
+  }
+
+  async function reach(
+    workspaceId: string,
+    revision: number,
+  ): Promise<boolean> {
+    const until = Date.now() + TURN_WAIT_MS;
+    while (activeWorkspace?.id === workspaceId) {
+      if (activeWorkspace.revision >= revision) return true;
+      if (activeWorkspace.paused || Date.now() > until) return false;
+      await refreshWorkspaceState(true);
+      if (activeWorkspace?.id === workspaceId) {
+        if (activeWorkspace.revision >= revision) return true;
+        await pause(400);
+      }
+    }
+    return false;
   }
 
   function reportFailure(error: unknown) {
@@ -2065,7 +2185,7 @@ export function mountWorkspacePanel(
       workspace.error = null;
       workspace.pending = null;
       workspace.pendingTarget = null;
-      void syncWorkspace(true).then(() => refreshWorkspaceState(true));
+      void syncWorkspace(true, true).then(() => refreshWorkspaceState(true));
     });
     // The panel can re-render or the owner can open another diagram while
     // an action is in flight. Never apply the old response to a new session.
@@ -2094,7 +2214,10 @@ export function mountWorkspacePanel(
       status: string,
     ) => {
       if (!isCurrent()) return;
-      const snapshot = await getWorkspace(workspace.id);
+      const snapshot = await getWorkspaceSince(
+        workspace.id,
+        workspace.revision,
+      );
       if (!isCurrent()) return;
       if (
         unchanged() &&
@@ -2118,7 +2241,7 @@ export function mountWorkspacePanel(
       const unchanged = captureCanvas(workspace, isCurrent, () =>
         host.getDoc(),
       );
-      void getWorkspace(workspace.id)
+      void getWorkspaceSince(workspace.id, workspace.revision)
         .then((snapshot) => {
           if (!unchanged()) return;
           adoptWorkspaceSnapshot(snapshot, 'reloaded · synced');
@@ -2196,6 +2319,11 @@ export function mountWorkspacePanel(
         }
         previewOpen.delete(proposalId);
         previewState.delete(proposalId);
+        // What is left of it is numbered anew, so the old list must not be
+        // used again, even if loading the result fails.
+        workspace.proposals = workspace.proposals.filter(
+          (proposal) => proposal.id !== proposalId,
+        );
         await loadActionResult(
           unchanged,
           result.revision,
@@ -2538,6 +2666,9 @@ export function mountWorkspacePanel(
 
   return {
     target,
+    prepareTurn,
+    turnStarted: (turnId) => void turnsHere.add(TURN_OPERATION + turnId),
+    reach,
     save,
     saveAs: () => void create('copy'),
     newCloud: () => void create('new'),

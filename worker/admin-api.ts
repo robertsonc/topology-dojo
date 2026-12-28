@@ -129,7 +129,10 @@ export async function handleAdminApi(
       const session = await analytics.getSession(sessionId);
       let events: ToolCallEvent[] = [];
       try {
-        const ns = env.MCP_OBJECT;
+        // The assistant's trail is on its chat object, not an MCP session.
+        const ns = (
+          session?.surface === 'assistant' ? env.CHAT_AGENT : env.MCP_OBJECT
+        ) as DurableObjectNamespace;
         const stub = ns.get(
           ns.idFromString(sessionId),
         ) as unknown as McpActivityRpc;
