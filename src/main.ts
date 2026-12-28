@@ -102,6 +102,7 @@ import type { CustomNodeSpec } from './nodes/spec.js';
 import { openConnectAgent } from './ui/connect-agent.js';
 import { undoneTurns } from './ui/undone-turns.js';
 import { mountWorkspacePanel } from './ui/workspace-panel.js';
+import { TURN_OPERATION } from './workspace/model.js';
 import type { AgentChatHandle } from './ui/agent-chat.js';
 import {
   takeDocumentStep,
@@ -1859,14 +1860,12 @@ function showDocumentStep(
     );
   return true;
 }
-/** A turn's revision, as the coordinator names it (worker/chat.ts). */
-const TURN_STEP = 'chat_';
 /** The step that takes a turn back from under later edits. */
 const REVERSE_STEP = 'undo_';
 const undone = undoneTurns(() => localStorage);
 function noteTurnStep(stepId: string, direction: StepDirection): void {
-  if (stepId.startsWith(TURN_STEP))
-    undone.set(stepId.slice(TURN_STEP.length), direction === 'undo');
+  if (stepId.startsWith(TURN_OPERATION))
+    undone.set(stepId.slice(TURN_OPERATION.length), direction === 'undo');
   else if (stepId.startsWith(REVERSE_STEP))
     undone.set(stepId.slice(REVERSE_STEP.length), direction === 'redo');
 }
@@ -1902,6 +1901,10 @@ const workspacePanelHandle = mountWorkspacePanel({
     // The status bar was drawn when the document loaded, before the step.
     renderStatus();
   },
+  keptOwnEdit: () =>
+    showCanvasNote(
+      'The assistant changed the same thing as you. Your version was kept.',
+    ),
   getCurrentPageId: () => editor.page.id,
   takePendingOperations: () => editor.takePendingOperations(),
   persist: (next) => {
@@ -7067,7 +7070,7 @@ app
   .querySelector('#tAssistant')!
   .addEventListener('click', () => commands.run('view.toggleAssistant'));
 function undoAssistantTurn(turnId: string): boolean {
-  const id = TURN_STEP + turnId;
+  const id = TURN_OPERATION + turnId;
   const found = editor.documentStep(id);
   if (found?.state !== 'undo') return false;
   if (found.next) return editor.undoDocumentStep(id);
@@ -7116,7 +7119,7 @@ async function openAssistantDrawer(): Promise<void> {
     },
     undoState: (turnId) => {
       if (undone.has(turnId)) return 'undone';
-      const step = editor.documentStep(TURN_STEP + turnId);
+      const step = editor.documentStep(TURN_OPERATION + turnId);
       return step?.state === 'undo' ? 'undo' : 'unknown';
     },
     undo: undoAssistantTurn,

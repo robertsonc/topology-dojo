@@ -61,6 +61,7 @@ import {
   operationElementIds,
   type ElementChange,
 } from '../workspace/preview.js';
+import { TURN_OPERATION } from '../workspace/model.js';
 import type {
   ChangesResult,
   CheckpointSummary,
@@ -155,6 +156,8 @@ export interface WorkspacePanelHost {
    * because an older step would bring back a page from before them.
    */
   recordSteps(steps: readonly DocumentStep[] | null): void;
+  /** An assistant turn changed what the person was changing, and gave way. */
+  keptOwnEdit(): void;
   /** The page id the browser is currently viewing (for lease grants). */
   getCurrentPageId(): string;
   /**
@@ -216,6 +219,8 @@ export interface WorkspacePanelHandle {
   target(): ConnectAgentTarget | null;
   /** Save the canvas, then say which revision it shows. */
   prepareTurn(): Promise<TurnTarget>;
+  /** This assistant turn is at work: an edit made here meanwhile wins. */
+  turnStarted(turnId: string): void;
   /** Bring the canvas to `revision` or later. False: it did not get there. */
   reach(workspaceId: string, revision: number): Promise<boolean>;
   /** Confirms/tears down an active workspace before New/Open replace `doc`. */
@@ -876,6 +881,9 @@ export function mountWorkspacePanel(
   /** Consecutive commits the server answered with a refusal (see
    * `syncWorkspace`); reset by a success or a manual sync. */
   let syncRefusals = 0;
+  /** Operation ids of the turns that ran while this page was open. Edits are
+   * saved before a turn starts, so one that overlaps it was made meanwhile. */
+  const turnsHere = new Set<string>();
   // The push socket (Packet S1) — a pure accelerant over the 8s poll below.
   // Null whenever it is closed/down; the poll loop keeps running regardless.
   let workspaceSocket: WorkspaceSocketHandle | null = null;
@@ -1367,7 +1375,11 @@ export function mountWorkspacePanel(
     workspaceSaveTimer = setTimeout(() => void syncWorkspace(), 300);
   }
 
-  async function syncWorkspace(force = false): Promise<boolean> {
+  /** `supersede`: the person chose this copy over what is in the cloud. */
+  async function syncWorkspace(
+    force = false,
+    supersede = false,
+  ): Promise<boolean> {
     const workspace = activeWorkspace;
     if (!host.localSlot() || !workspace || workspace.paused) return false;
     if (workspace.syncing) return false;
@@ -1414,6 +1426,7 @@ export function mountWorkspacePanel(
         baseRevision: workspace.revision,
         operationId: operationId('ui'),
         operations,
+        ...(supersede ? { supersede } : {}),
       };
       workspace.pending = request;
       workspace.pendingTarget = target;
@@ -1438,9 +1451,28 @@ export function mountWorkspacePanel(
     updateWorkspaceChip();
     renderWorkspacePanel();
     try {
-      const result = await commitWorkspaceOperations(workspace.id, request);
+      let result = await commitWorkspaceOperations(workspace.id, request);
       if (activeWorkspace !== workspace || workspace.pending !== request)
         return false;
+      if (
+        !result.ok &&
+        result.conflicts?.length &&
+        result.conflicts.every((c) => turnsHere.has(c.operationId))
+      ) {
+        // Under a new id: the refusal is remembered under this one.
+        request = {
+          ...request,
+          operationId: operationId('ui'),
+          supersede: true,
+        };
+        workspace.pending = request;
+        writeWorkspaceLink(request);
+        cacheActiveWorkspace(request);
+        result = await commitWorkspaceOperations(workspace.id, request);
+        if (activeWorkspace !== workspace || workspace.pending !== request)
+          return false;
+        if (result.ok) host.keptOwnEdit();
+      }
       if (!result.ok) {
         workspace.status = 'needs review';
         workspace.error = result.message;
@@ -2153,7 +2185,7 @@ export function mountWorkspacePanel(
       workspace.error = null;
       workspace.pending = null;
       workspace.pendingTarget = null;
-      void syncWorkspace(true).then(() => refreshWorkspaceState(true));
+      void syncWorkspace(true, true).then(() => refreshWorkspaceState(true));
     });
     // The panel can re-render or the owner can open another diagram while
     // an action is in flight. Never apply the old response to a new session.
@@ -2635,6 +2667,7 @@ export function mountWorkspacePanel(
   return {
     target,
     prepareTurn,
+    turnStarted: (turnId) => void turnsHere.add(TURN_OPERATION + turnId),
     reach,
     save,
     saveAs: () => void create('copy'),

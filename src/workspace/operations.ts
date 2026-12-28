@@ -786,11 +786,13 @@ export function sameAuthor(
  * author — through an accepted proposal of theirs or their own direct commit
  * — and none collides with a removal. Returns null when any conflict was last
  * written by someone else, by an unattributed change, or by a
- * `page.remove` / `element.remove`.
+ * `page.remove` / `element.remove`. `alsoTheirs` are revisions that count as
+ * the author's whoever wrote them.
  */
 export function supersededTargets(
   conflicts: ConflictAttribution[],
   author: Pick<WorkspaceActor, 'kind' | 'id'>,
+  alsoTheirs?: ReadonlySet<number>,
 ): string[] | null {
   if (!conflicts.length) return null;
   for (const conflict of conflicts) {
@@ -799,6 +801,7 @@ export function supersededTargets(
       conflict.operationType === 'element.remove'
     )
       return null;
+    if (alsoTheirs?.has(conflict.revision)) continue;
     if (!conflict.author || !sameAuthor(conflict.author, author)) return null;
   }
   return conflicts.map((conflict) => conflict.target);

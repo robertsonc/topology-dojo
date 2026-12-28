@@ -75,6 +75,13 @@ the tab does not end it, and the drawer reads the result from the history.
    proposal") would turn away work that fits, so only an overlapping edit
    turns the turn into a proposal, or one that took away something the turn
    builds on. Neither case overwrites the edit.
+   An edit can also be made while the turn runs and reach the coordinator just
+   after it. The coordinator picks no winner, so the browser sends such a save
+   again with `supersede`: the person's edit wins, the rest of the turn stays.
+   It does so only over turns that ran while the page was open, because edits
+   are saved before a turn starts and an overlapping one was therefore made
+   meanwhile. In any other case the person is asked. `supersede` reaches
+   assistant turns only from the owner's editor, and never a removal.
    A commit whose answer is lost is sent again under its id and then asked
    about (`closeOperation`), never proposed on top. Until the coordinator has
    answered, the turn counts as running rather than as failed.
@@ -146,6 +153,7 @@ output tokens, duration, and outcome.
 | Two pages changed: one revision                          | `agent-api.test.ts`                                                 |
 | One Ctrl+Z restores both, redo reapplies                 | `history.test.ts`, `document-step.test.ts`, `e2e/assistant.spec.ts` |
 | An overlapping edit yields a proposal                    | `agent-api.test.ts`, `e2e/assistant.spec.ts`                        |
+| One that is saved just after the turn wins over it       | `agent-api.test.ts`, `e2e/assistant.spec.ts`                        |
 | Step, token, and time limits                             | `agent.test.ts`; the 90 s limit is **not** timed by a test          |
 | Canvas updates without a reload; timeline shows the turn | `e2e/assistant.spec.ts`; `workspace-panel.test.ts`                  |
 | Tokens per turn are within twice the estimate            | **Staging only**                                                    |
@@ -205,7 +213,24 @@ and the history count came after that.
 The odd answer came right after an undo. Only the browser knows of one, so the
 model was still told that the fabric had been built. The browser now names the
 turns that were undone, and those are told of as such and not as finished work.
-Items 3 and 5 to 8 of the list are still to be run.
+
+2026-12-28, `355dde0`, all eight items and a larger fabric.
+
+| Request                                | Result                                                                                                                                                                       |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, five times on the first-run diagram | Passed 4 of 5. Once every link was drawn twice (16 instead of 8), with no problem shown                                                                                      |
+| 1, with 4 spines and 8 leaves          | Passed: 12 nodes, 32 links                                                                                                                                                   |
+| 2, firewall between a spine and a leaf | Passed                                                                                                                                                                       |
+| 3, 5                                   | Passed                                                                                                                                                                       |
+| 6, twelve turns                        | Passed: at most 24,983 input and 475 output tokens, 4 steps, 20.5 s and $0.0016 a turn; $0.0084 in all. No cached tokens                                                     |
+| 7                                      | Passed: “The assistant has used up its budget for today. Nothing was changed.”                                                                                               |
+| 8, Stop, and a closed tab              | Passed, but the turn behind the closed tab took 6 s, not over a minute                                                                                                       |
+| 8, an edit of the same node            | The edit was saved 0.3 s after the turn. It was not overwritten, but the workspace stopped for review, and “Sync local copy” was refused again, so only discarding it helped |
+
+After that, a pair that a call names more than once is one link, unless type,
+label or ports differ or a `count` asks for several; and an edit made while a
+turn runs wins over it (decision 5). Both are still to be run with the real
+model, as is a turn of over a minute behind a closed tab.
 
 ## Not in this phase
 

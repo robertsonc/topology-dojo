@@ -50,6 +50,8 @@ export interface AgentChatHost {
   workspace: {
     /** Save the canvas, then say which revision it shows. */
     prepareTurn(): Promise<TurnTarget>;
+    /** This turn is at work: an edit made here meanwhile wins over it. */
+    turnStarted(turnId: string): void;
     /** Bring the canvas to `revision` or later. */
     reach(workspaceId: string, revision: number): Promise<boolean>;
     onStateChange(listener: (state: WorkspacePanelState) => void): unknown;
@@ -497,6 +499,7 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
           stopped: false,
           connection: new AbortController(),
         };
+        host.workspace.turnStarted(last.id);
         views.get(last.id)?.progress('Working…');
         void settle(last.id, null, mine);
       }
@@ -579,6 +582,7 @@ export function mountAgentChat(host: AgentChatHost): AgentChatHandle {
       return;
     }
     turn.sent = true;
+    host.workspace.turnStarted(turnId);
     view.progress('Working…');
     let applying: Promise<boolean> | null = null;
     let record: TurnRecord | null;

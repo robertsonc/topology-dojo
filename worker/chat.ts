@@ -47,6 +47,7 @@ import {
   rateLimitBucketForTool,
 } from '../src/mcp/rate-limit.js';
 import { currentRegistryName } from '../src/mcp/registry-address.js';
+import { TURN_OPERATION } from '../src/workspace/model.js';
 import type {
   CommitRequest,
   WorkspaceSnapshot,
@@ -747,7 +748,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
 }
 
 function commitId(turnId: string): string {
-  return `chat_${turnId}`;
+  return TURN_OPERATION + turnId;
 }
 
 function checkpointId(turnId: string): string {

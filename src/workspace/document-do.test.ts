@@ -1351,6 +1351,23 @@ describe('attributed conflicts and same-author supersede (issue #269)', () => {
     expect(snapshot.revision).toBe(1);
   }, 30_000);
 
+  it("refuses the owner's supersede of what an agent wrote", async () => {
+    // The in-app assistant is theirs (agent-api.test.ts); this one is not.
+    const W = 'r269-owner';
+    await selfCollision(W, 'x');
+    const saved = await call<Outcome>({
+      action: 'user',
+      workspace: W,
+      commit: {
+        baseRevision: 0,
+        operationId: `${W}-u`,
+        operations: [patch('p1', 'a', { label: 'mine' })],
+        supersede: true,
+      },
+    });
+    expect(saved).toMatchObject({ ok: false, code: 'conflict' });
+  });
+
   it('refuses supersede when the owner edited one of the fields directly', async () => {
     const W = 'r269-user';
     const { b } = await selfCollision(W, 'x');

@@ -1967,8 +1967,10 @@ in, and the diagram has to be saved to the cloud; the drawer offers to save it.
 - **If Ctrl/Cmd+Z cannot take a reply back,** because later changes overlap it,
   the editor says so. Pressing it again goes to your step before the reply,
   which takes both back on the page you are on.
-- **If you changed the same thing** while it worked, nothing is applied. Its
-  changes are saved as a proposal for you to review.
+- **If you changed the same thing** while it worked, your version stays. As a
+  rule nothing is applied, and its changes are saved as a proposal for you to
+  review. If your edit reached the cloud only after the result, the rest of the
+  result is applied and a line over the canvas says that yours was kept.
 
 There is one request at a time, up to 6 a minute and 50 a day. A conversation
 belongs to one diagram and is kept for 30 days or 50 messages; the bin button
@@ -2139,7 +2141,9 @@ If recovery finds local edits newer than the last confirmed server sync,
 workspace synchronization pauses:
 
 - **Sync local copy** treats the current browser document as the intended work
-  and attempts a fresh semantic sync;
+  and attempts a fresh semantic sync. Where both changed the same thing it
+  replaces what you saved from another tab or had the assistant do, but not
+  what a connected agent wrote;
 - **Reload server** discards unsynced browser edits after confirmation and loads
   the canonical workspace;
 - **File → Download JSON** before reloading if the local version might be

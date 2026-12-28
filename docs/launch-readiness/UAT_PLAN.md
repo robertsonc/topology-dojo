@@ -1156,8 +1156,9 @@ time, so repeat steps as written. An account can send 6 messages a minute and
    devices and of the **Branch** zone (O14).
 2. Press Ctrl/Cmd+Z once. The diagram is as it was, with 7 nodes and 5 links,
    and the history count follows at once. Send the same request again. Do this
-   until it has been built five times. The result is right every time, and the
-   assistant never says that the fabric is already there (O15).
+   until it has been built five times. The result is right every time, with one
+   link for each pair, and the assistant never says that the fabric is already
+   there (O15).
 3. With the fabric in place, ask “Add a firewall between spine 1 and leaf 1”.
    One firewall and two links replace the direct link (14 and 14 in total),
    Problems stays at 0, and no other device moves. One Ctrl/Cmd+Z takes back
@@ -1202,7 +1203,10 @@ The product owner has approved the temporary budget in step 7.
 4. While a request works, change a device it does not touch. Both changes are
    there afterwards (O06).
 5. While a request works, change the same field of the device it is about. Your
-   edit stays. The assistant's changes wait as a proposal to review (O07).
+   edit stays, and the workspace does not stop for review. Either the
+   assistant's changes wait as a proposal, or, if your edit was saved just after
+   them, the rest is applied and a line over the canvas says that your version
+   was kept (O07).
 6. With the operator, compare the `assistant_turn` log lines of the run with
    the limits and costs in proposal 0017. They hold an id, counts and an
    outcome, and no request text or diagram content (O10).
@@ -1213,7 +1217,7 @@ The product owner has approved the temporary budget in step 7.
 **Acceptance:** No page or device is lost, no edit by the participant is
 overwritten, and no reply claims a change that was not made. The budget is back
 at its intended value. Attach the revision history of each diagram, the
-proposal of step 5, and the redacted log lines.
+proposal or the line of step 5, and the redacted log lines.
 
 ### UAT-PM-01 — Preference observation, confirmation, scope, and control
 

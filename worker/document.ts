@@ -1394,7 +1394,7 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       await this.rememberRequest(tx, meta, request.operationId, result);
       return result;
     }
-    const { targets, conflicts, replay } = await this.conflictsSince(
+    const { targets, conflicts, turns, replay } = await this.conflictsSince(
       tx,
       request.baseRevision,
       meta.revision,
@@ -1412,10 +1412,15 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     });
     // Same-author supersede (issue #269): every conflicting target was last
     // written by this author's own accepted proposal or direct commit, and
-    // none collides with a removal — the incoming values replace them.
+    // none collides with a removal — the incoming values replace them. For
+    // the owner's editor that takes in what they had the assistant do.
     const superseded =
       conflicts.length && request.supersede
-        ? supersededTargets(conflicts, author)
+        ? supersededTargets(
+            conflicts,
+            author,
+            source === 'ui' ? turns : undefined,
+          )
         : null;
     if (conflicts.length && !superseded) {
       const result = conflictResult(
@@ -1597,9 +1602,12 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
   ): Promise<{
     targets: string[];
     conflicts: ConflictAttribution[];
+    /** The revisions among them that are assistant turns. */
+    turns: ReadonlySet<number>;
     replay?: CommitResult;
   }> {
     const committed: CommittedChange[] = [];
+    const turns = new Set<number>();
     for (
       let revision = baseRevision + 1;
       revision <= currentRevision;
@@ -1621,6 +1629,7 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
         return {
           targets: [],
           conflicts: [],
+          turns,
           replay: {
             ok: true,
             revision: change.revision,
@@ -1630,6 +1639,7 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
           },
         };
       }
+      if (change.source === 'in-ui-agent') turns.add(change.revision);
       const author = await this.changeAuthor(storage, change);
       committed.push({
         revision: change.revision,
@@ -1640,7 +1650,11 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
       });
     }
     const conflicts = conflictAttribution(incoming, committed);
-    return { targets: conflicts.map((conflict) => conflict.target), conflicts };
+    return {
+      targets: conflicts.map((conflict) => conflict.target),
+      conflicts,
+      turns,
+    };
   }
 
   /**

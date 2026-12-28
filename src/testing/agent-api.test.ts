@@ -712,6 +712,46 @@ describe('a turn', () => {
     ]);
   });
 
+  it('gives way to an edit of its owner, but only when asked to', async () => {
+    const me = await Person.create('2051');
+    const { record } = await me.turn('#label');
+    expect(record.change).toMatchObject({ revision: 1 });
+    const theirs = await me.label('a');
+    // The canvas has not seen revision 1 when this is saved.
+    const save = (supersede?: boolean) =>
+      handle.fetch(`/api/workspaces/${me.workspaceId}/operations`, {
+        method: 'POST',
+        headers: { cookie: me.cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          operationId: crypto.randomUUID(),
+          baseRevision: 0,
+          operations: [
+            {
+              type: 'element.patch',
+              pageId: 'p1',
+              kind: 'nodes',
+              elementId: 'a',
+              patch: { set: { label: 'Mine' } },
+            },
+          ],
+          ...(supersede ? { supersede } : {}),
+        }),
+      });
+    // Asked for nothing special, the coordinator picks no winner.
+    for (const _ of [1, 2]) {
+      const refused = await save();
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({
+        code: 'conflict',
+        conflicts: [{ operationId: `chat_${record.id}` }],
+      });
+    }
+    expect(await me.label('a')).toBe(theirs);
+    const saved = await save(true);
+    expect(await saved.json()).toMatchObject({ ok: true, rebased: true });
+    expect(await me.label('a')).toBe('Mine');
+  });
+
   it('never leaves the diagram broken', async () => {
     const me = await Person.create('207');
     const { record } = await me.turn('#broken');

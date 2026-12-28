@@ -18,6 +18,7 @@ import type {
 } from '../src/workspace/model.js';
 import {
   applyOperations,
+  conflictAttribution,
   diffDocuments,
   summarizeOperations,
 } from '../src/workspace/operations.js';
@@ -212,6 +213,29 @@ class Server {
           rebased: done.revision > commit.baseRevision + 1,
           summary: {},
         });
+      // As the coordinator does; see `supersededTargets`.
+      const conflicts = conflictAttribution(
+        commit.operations,
+        this.log
+          .filter((c) => c.revision > commit.baseRevision)
+          .map((c) => ({ ...c, operations: c.operations! })),
+      );
+      const theirs = conflicts.every(({ revision }) =>
+        ['ui', 'in-ui-agent'].includes(
+          this.log.find((c) => c.revision === revision)!.source,
+        ),
+      );
+      if (conflicts.length && !(commit.supersede && theirs))
+        return json(
+          {
+            ok: false,
+            code: 'conflict',
+            revision: this.revision,
+            message: 'operations overlap changes committed after them',
+            conflicts,
+          },
+          409,
+        );
       const rebased = commit.baseRevision !== this.revision;
       const revision = this.commit(commit.operations, 'ui', commit.operationId);
       return json({ ok: true, revision, rebased, summary: {} });
@@ -501,6 +525,87 @@ test('the assistant is told everything that is selected', async ({ page }) => {
   expect(server.asked[0]).toMatchObject({
     selection: { nodes: ids(shown.nodes), links: ids(shown.links) },
   });
+});
+
+/** Give the firewall on the page shown a label, saved once `saved` is called. */
+async function relabel(page: Page, server: Server, text: string) {
+  let saved = () => {};
+  server.saving = new Promise((resolve) => (saved = resolve));
+  await clickNode(page, 'fw');
+  const field = page.locator('#inspector input[data-key="label"]');
+  await field.fill(text);
+  await field.press('Enter');
+  await expect(drawn(page, text).first()).toBeVisible();
+  return saved;
+}
+
+test('an edit made while it works stays, also when it is saved after the turn', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const before = label(server, 0)!;
+  let go = () => {};
+  server.gate = new Promise((resolve) => (go = resolve));
+  server.turn = rename('Core 1');
+  await ask(page, 'Rename the firewalls');
+  await expect.poll(() => server.asked.length).toBe(1);
+  const saved = await relabel(page, server, 'Mine');
+  go();
+  await expect.poll(() => label(server, 1)).toBe('Core 1');
+  saved();
+
+  await expect.poll(() => label(server, 1)).toBe('Mine');
+  await expect(page.locator('#canvas-note')).toContainText(
+    'Your version was kept',
+  );
+  await expect(page.locator('#workspaceLabel')).toHaveText(
+    `Cloud · r${server.revision}`,
+  );
+  await expect(drawn(page, 'Mine').first()).toBeVisible();
+  await expect(drawn(page, 'Core 1')).toHaveCount(0);
+  // The rest of the turn is there.
+  expect(label(server, 0)).toBe('Core 1');
+
+  // The two overlap, so taking the turn back takes the edit too, after asking.
+  await drawer(page).getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(drawer(page).getByText(/Later edits overlap/)).toBeVisible();
+  expect(label(server, 1)).toBe('Mine');
+  await drawer(page)
+    .getByRole('button', { name: 'Restore the version before it' })
+    .click();
+  await expect
+    .poll(() => [label(server, 0), label(server, 1)])
+    .toEqual([before, before]);
+});
+
+test('over a turn from elsewhere, the person chooses which version stays', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const saved = await relabel(page, server, 'Mine');
+  server.commit(
+    rename('Core 1')(server.document),
+    'in-ui-agent',
+    'chat_elsewhere',
+  );
+  saved();
+  await expect(page.locator('#workspaceLabel')).toHaveText(
+    'Cloud · needs review',
+  );
+  expect(label(server, 1)).toBe('Core 1');
+
+  await page.locator('#workspaceChip').click();
+  await page.getByRole('button', { name: 'Sync local copy' }).click();
+  await expect
+    .poll(() => [label(server, 0), label(server, 1)])
+    .toEqual(['Core 1', 'Mine']);
+  await expect(page.locator('#workspaceLabel')).toHaveText(
+    `Cloud · r${server.revision}`,
+  );
 });
 
 test('what was selected and shown when a message is sent goes with it', async ({

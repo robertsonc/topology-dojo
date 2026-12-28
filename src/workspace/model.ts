@@ -57,6 +57,9 @@ export type WorkspaceOperation =
       elementIds: string[];
     };
 
+/** An assistant turn's revision has this and the turn's id as operation id. */
+export const TURN_OPERATION = 'chat_';
+
 export interface WorkspaceActor {
   kind: 'user' | 'agent' | 'system';
   id: string;
