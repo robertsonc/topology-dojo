@@ -504,6 +504,27 @@ describe('a turn', () => {
   });
 });
 
+describe('the open canvas', () => {
+  it('is told of a turn through the workspace socket', async () => {
+    const me = await Person.create('117');
+    const res = await handle.fetch(
+      `/api/workspaces/${me.workspaceId}/socket?pageId=p1`,
+      { headers: { cookie: me.cookie, upgrade: 'websocket' } },
+    );
+    expect(res.status).toBe(101);
+    const socket = res.webSocket!;
+    const revisions: number[] = [];
+    socket.addEventListener('message', ({ data }) => {
+      const notice = JSON.parse(String(data)) as { revision?: number };
+      if (notice.revision !== undefined) revisions.push(notice.revision);
+    });
+    socket.accept();
+    const { record } = await me.turn('#label');
+    await expect.poll(() => revisions.at(-1)).toBe(record.change!.revision);
+    socket.close();
+  });
+});
+
 describe('while one runs', () => {
   it('it can be stopped, and then changed nothing', async () => {
     const me = await Person.create('300');

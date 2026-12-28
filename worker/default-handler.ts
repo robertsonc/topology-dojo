@@ -296,6 +296,9 @@ const CSP = [
 
 /** Add CSP + hardening headers to a response, preserving its body and status. */
 function withSecurityHeaders(resp: Response): Response {
+  // A WebSocket upgrade (101) cannot be rebuilt: the copy would be without its
+  // socket, and the constructor refuses the status. It has no page to protect.
+  if (resp.webSocket) return resp;
   const headers = new Headers(resp.headers);
   if (!headers.has('content-security-policy'))
     headers.set('content-security-policy', CSP);
