@@ -153,6 +153,9 @@ output tokens, duration, and outcome.
 ### Staging acceptance
 
 These need the real model and the gateway, so no automated test covers them.
+UAT-AI-01 and UAT-AI-02 in the [UAT plan](../launch-readiness/UAT_PLAN.md) are
+the same checks as a release cycle runs and records them, and add a larger
+fabric and the same request again after an undo.
 
 1. An empty diagram: “Build a 2-spine, 4-leaf fabric”. Expect 6 nodes, 8 links,
    no Problems, and one revision.
