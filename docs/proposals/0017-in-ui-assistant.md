@@ -10,8 +10,9 @@ first. It adds a Durable Object migration (`v6`) and a Workers AI binding, and
 ships switched off in production.
 
 **Status:** built, and on staging since 2026-12-28. The automated tests use a
-scripted model. The first requests to the real one are under
-[Staging results](#staging-results); latency and token use are still open.
+scripted model. The real one passed the acceptance list by hand on staging,
+except that no turn of over a minute could be had; see
+[Staging results](#staging-results).
 
 ## How a turn runs
 
@@ -229,8 +230,21 @@ turns that were undone, and those are told of as such and not as finished work.
 
 After that, a pair that a call names more than once is one link, unless type,
 label or ports differ or a `count` asks for several; and an edit made while a
-turn runs wins over it (decision 5). Both are still to be run with the real
-model, as is a turn of over a minute behind a closed tab.
+turn runs wins over it (decision 5).
+
+2026-12-28, `a060721`, the two that had failed, and a long turn.
+
+| Request                                         | Result                                                                                                                                                         |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1, five times on the first-run diagram          | Passed 5 of 5: 13 nodes, 13 links, 15 operations, no problems, no pair linked twice                                                                            |
+| “Connect spine 1 and spine 2 with two links”    | Passed: two links. The model listed the pair twice, was refused, and sent a `count` instead                                                                    |
+| 8, an edit of the same node                     | Passed: the edit was saved after the turn and stayed, the rest of the turn was applied, the line over the canvas said so, and nothing stopped for review       |
+| 8, three pages, tab closed two seconds after it | Finished: 45.6 s, 7 steps, 53 operations, 39,263 input and 3,913 output tokens ($0.0039), one revision, no problems. It ended at the output limit, not at 60 s |
+
+The model wrote about 86 tokens a second there, so the output limit of 4,096
+ends a turn at about 48 s. A longer one needs a slower model or a slow gateway,
+and stays untested. Should its object be lost, the turn is reported as failed
+or as what was really committed (`agent-api.test.ts`).
 
 ## Not in this phase
 
