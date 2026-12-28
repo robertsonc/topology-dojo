@@ -243,6 +243,32 @@ describe('auto-arrange with zones', () => {
     }
   });
 
+  it('keeps a zone behind another line clear of the padding at its end', () => {
+    const spokes = ['n', 'p1', 'p2', 'p3', 'p4'];
+    for (const algorithm of ALGORITHMS) {
+      const p = page({
+        nodes: ['m', ...spokes, 'q'].map((id) => ({
+          id,
+          type: 'server',
+          x: 500,
+          y: 300,
+          label: id,
+        })),
+        zones: [
+          { id: 'map', nodes: ['m'], backdrop: 'us' },
+          ...spokes.map((id) => ({ id: `z-${id}`, nodes: ['m', id] })),
+          { id: 'far', nodes: ['n', 'q'], padding: 300 },
+        ],
+      });
+      layoutPage(p, { algorithm });
+      // More zones than sides: one stands behind the line that ends in `far`.
+      expect(
+        zoneFaults(p).filter((f) => f.endsWith(' in far')),
+        algorithm,
+      ).toEqual([]);
+    }
+  });
+
   it('works out the port pills once per arrangement, not once per node', () => {
     let reads = 0;
     const ids = Array.from({ length: 60 }, (_, i) => `n${i}`);

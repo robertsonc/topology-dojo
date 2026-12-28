@@ -408,30 +408,31 @@ export function layoutZones(
     const items = row.flatMap((p) => p.items);
     const done = (): Block => block(items, () => union(group.map(treeBox)));
 
-    /** Stand parts one after another from `edge`, away from the first: clear
-     * of the padding of every zone that ends or begins in between. Returns
-     * where the last one ends. */
+    /** Stand parts one after another, away from what is there `before` them:
+     * clear of the padding of every zone that ends or begins in between.
+     * Returns where each of them ends. */
     const line = (
-      from: Part,
-      rest: readonly Part[],
+      before: readonly Placed[],
+      parts: readonly Part[],
       side: Side,
-      edge: number,
       level = 0,
-    ): number => {
+    ): Placed[] => {
       const across = side === 'left' || side === 'right';
-      let last = from;
-      let at = edge;
-      for (const p of rest) {
-        const b = blocks.get(p)!;
-        at += gap + paddingBetween(last, p, all, across);
+      const back = side === 'left' || side === 'up';
+      const placed: Placed[] = [];
+      for (const part of parts) {
+        const b = blocks.get(part)!;
         const [near, far] = across ? [b.l, b.r] : [b.t, b.b];
-        const back = side === 'left' || side === 'up';
-        const c = back ? -(at + far) : at + near;
+        const from = Math.max(
+          ...[...before, ...placed].map(
+            (o) => o.end + gap + paddingBetween(o.part, part, all, across),
+          ),
+        );
+        const c = back ? -(from + far) : from + near;
         put(b, across ? c : level, across ? level : c);
-        at += near + far;
-        last = p;
+        placed.push({ part, end: from + near + far });
       }
-      return at;
+      return placed;
     };
 
     const map = row.find((p) => p.fixed);
@@ -444,7 +445,7 @@ export function layoutZones(
     ) {
       const first = blocks.get(row[0]!)!;
       put(first, 0, 0);
-      line(row[0]!, row.slice(1), 'right', first.r);
+      line([{ part: row[0]!, end: first.r }], row.slice(1), 'right');
       return done();
     }
     put(blocks.get(hub)!, 0, 0);
@@ -484,15 +485,14 @@ export function layoutZones(
       down: reach(['left', 'right'], 'b'),
       up: reach(['left', 'right'], 't'),
     };
-    const ends: number[] = [];
-    lanes.forEach((lane) => {
+    const lines: Placed[][] = [];
+    lanes.forEach(({ parts, side, level, box }) => {
       // Side by side where there is room, else behind the ones in the way.
-      const behind = ends.filter(
-        (_, k) =>
-          lanes[k]!.side === lane.side && rectsOverlap(lanes[k]!.box, lane.box),
+      const inTheWay = lines.filter(
+        (_, k) => lanes[k]!.side === side && rectsOverlap(lanes[k]!.box, box),
       );
-      const from = Math.max(edges[lane.side], ...behind);
-      ends.push(line(hub, lane.parts, lane.side, from, lane.level));
+      const before = [{ part: hub, end: edges[side] }, ...inTheWay.flat()];
+      lines.push(line(before, parts, side, level));
     });
     return done();
   };
@@ -556,6 +556,12 @@ interface Part {
   zones: Set<ZoneConfig>;
   items: Item[];
   fixed: boolean;
+}
+
+/** A part in a line, and how far from the line's start it ends. */
+interface Placed {
+  part: Part;
+  end: number;
 }
 
 /** Parts that stand in a line from a hub, away from it. */
