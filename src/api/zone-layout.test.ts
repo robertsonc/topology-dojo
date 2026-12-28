@@ -192,11 +192,59 @@ describe('auto-arrange with zones', () => {
         Object.assign(locked, { x: 640, y: 420, locked: true });
         layoutPage(p, { algorithm });
         expect(locked, algorithm).toMatchObject({ x: 640, y: 420 });
-        expect(
-          zoneFaults(p).filter((f) => !f.endsWith('off the page')),
-          `${algorithm} ${seed}`,
-        ).toEqual([]);
+        expect(zoneFaults(p), `${algorithm} ${seed}`).toEqual([]);
       }
+  });
+
+  it('grows the page to every side round a node locked in its corner', () => {
+    const p = page({
+      nodes: ['a', 'b', 'c', 'd', 'e'].map((id) => ({
+        id,
+        type: 'server',
+        x: 500,
+        y: 300,
+        label: id,
+      })),
+      zones: [{ id: 'z', nodes: ['a', 'b', 'c', 'd', 'e'] }],
+    });
+    Object.assign(at(p, 'e'), { x: 30, y: 30, locked: true });
+    layoutPage(p, { algorithm: 'grid' });
+    expect(at(p, 'e')).toMatchObject({ x: 30, y: 30 });
+    expect(zoneFaults(p)).toEqual([]);
+    const [x, y] = p.viewBox.split(' ').map(Number) as number[];
+    expect(x).toBeLessThan(0);
+    expect(y).toBeLessThan(0);
+  });
+
+  it('keeps the places on a map whose zone shares a node with another', () => {
+    for (const algorithm of ALGORITHMS) {
+      const p = page({
+        nodes: [
+          { id: 'sea', type: 'server', x: 300, y: 200, label: 'Seattle' },
+          { id: 'nyc', type: 'server', x: 760, y: 260, label: 'New York' },
+          { id: 'mia', type: 'server', x: 740, y: 470, label: 'Miami' },
+          { id: 'c1', type: 'server', x: 500, y: 350, label: 'Cloud 1' },
+          { id: 'c2', type: 'server', x: 520, y: 370, label: 'Cloud 2' },
+        ],
+        zones: [
+          { id: 'us', nodes: ['sea', 'nyc', 'mia'], backdrop: 'us' },
+          { id: 'cloud', nodes: ['nyc', 'c1', 'c2'] },
+        ],
+      });
+      layoutPage(p, { algorithm });
+      const from = at(p, 'sea');
+      for (const [id, dx, dy] of [
+        ['nyc', 460, 60],
+        ['mia', 440, 270],
+      ] as const) {
+        expect(at(p, id).x - from.x, algorithm).toBeCloseTo(dx, 0);
+        expect(at(p, id).y - from.y, algorithm).toBeCloseTo(dy, 0);
+      }
+      // What only the other zone holds is off the map.
+      const map = zoneBox(p, p.zones[0]!)!;
+      for (const id of ['c1', 'c2'])
+        expect(hit(map, drawnBounds(at(p, id))), algorithm).toBe(false);
+    }
   });
 
   it('takes the anchors of a zone along', () => {

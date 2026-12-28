@@ -580,6 +580,8 @@ function zoneAwareLayout(
       separate: (nodes) => separateCluster(page, nodes),
     },
   );
+  let left = vx;
+  let top = vy;
   let right = vx + vw;
   let bottom = vy + vh;
   for (const r of [
@@ -589,9 +591,13 @@ function zoneAwareLayout(
     if (!r) continue;
     right = Math.max(right, Math.ceil(r.x + r.w + m));
     bottom = Math.max(bottom, Math.ceil(r.y + r.h + m));
+    // Blocks are placed from the left and the top; only a zone built round a
+    // locked node can reach out there.
+    if (r.x < vx) left = Math.min(left, Math.floor(r.x - m));
+    if (r.y < vy) top = Math.min(top, Math.floor(r.y - m));
   }
-  if (right > vx + vw || bottom > vy + vh)
-    page.viewBox = `${vx} ${vy} ${right - vx} ${bottom - vy}`;
+  if (left < vx || top < vy || right > vx + vw || bottom > vy + vh)
+    page.viewBox = `${left} ${top} ${right - left} ${bottom - top}`;
   return carried;
 }
 

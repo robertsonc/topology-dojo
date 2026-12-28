@@ -198,10 +198,12 @@ export function layoutZones(
   };
 
   /** Nodes (and anchors with them) arranged as one block. `inZones`: with
-   * the room every member of a zone has in the zone's box at the least. */
-  const cluster = (items: Item[], inZones = false): Block => {
+   * the room every member of a zone has in the zone's box at the least;
+   * `fixed`: as they stand, only pushed off each other. */
+  const cluster = (items: Item[], inZones = false, fixed = false): Block => {
     const nodes = nodesIn(items);
-    if (nodes.length > 1) opts.arrange(nodes);
+    if (fixed) opts.separate(nodes);
+    else if (nodes.length > 1) opts.arrange(nodes);
     carryAnchors(items);
     return block(items, () =>
       union([
@@ -286,11 +288,17 @@ export function layoutZones(
       for (const c of childrenOf.get(z.id) ?? []) add(c);
     };
     group.forEach(add);
+    // What stands on a map stays as it stands, as one part.
+    const onMap = new Set(
+      all.filter((z) => z.backdrop).flatMap((z) => [...membersOf.get(z.id)!]),
+    );
     const parts = new Map<string, Part>();
     for (const id of new Set(group.flatMap((z) => [...membersOf.get(z.id)!]))) {
       const zones = all.filter((z) => membersOf.get(z.id)!.has(id));
-      const key = zones.map((z) => z.id).join('\n');
-      const part = parts.get(key) ?? { zones: new Set(zones), items: [] };
+      const fixed = onMap.has(id);
+      const key = fixed ? '' : zones.map((z) => z.id).join('\n');
+      const part = parts.get(key) ?? { zones: new Set(), items: [], fixed };
+      for (const z of zones) part.zones.add(z);
       part.items.push(itemById.get(id)!);
       parts.set(key, part);
     }
@@ -305,7 +313,9 @@ export function layoutZones(
         (a, b) => middle(a) - middle(b) || a.zones.size - b.zones.size,
       ),
     );
-    const blocks = new Map(row.map((p) => [p, cluster(p.items, true)]));
+    const blocks = new Map(
+      row.map((p) => [p, cluster(p.items, true, p.fixed)]),
+    );
     const items = row.flatMap((p) => p.items);
     const done = (): Block => block(items, () => union(group.map(treeBox)));
 
@@ -420,10 +430,12 @@ export function layoutZones(
   return new Set([...zoned].filter((id) => !nodeById.has(id)));
 }
 
-/** Nodes (and anchors) that belong to exactly the same zones. */
+/** Nodes (and anchors) that belong to exactly the same zones, or all that
+ * stand on a map (`fixed`), which keep their places. */
 interface Part {
   zones: Set<ZoneConfig>;
   items: Item[];
+  fixed: boolean;
 }
 
 /** How often a zone would reach over a part that is not its own. */

@@ -95,6 +95,35 @@ describe('hiding a layer', () => {
   });
 });
 
+describe('an anchor', () => {
+  const ANCHOR = { x: 300, y: 500 };
+  const scenes = (flowLayer?: string): { h: Harness; hide: () => void } => {
+    const page = scene();
+    page.anchors.push({ id: 'an', ...ANCHOR });
+    page.links.push({ id: 'l', type: 'line', from: 'b', to: 'an' });
+    page.flowPaths.push({
+      id: 'f',
+      waypoints: ['a', 'an'],
+      ...(flowLayer ? { layer: flowLayer } : {}),
+    });
+    return layered(page);
+  };
+
+  it('stays in reach while a flow that shows passes through it', () => {
+    const { h, hide } = scenes();
+    hide();
+    h.click(ANCHOR.x, ANCHOR.y);
+    expect(h.editor.selectionCount()).toBe(1);
+  });
+
+  it('goes when its links and its flows are all hidden', () => {
+    const { h, hide } = scenes('ov');
+    hide();
+    h.click(ANCHOR.x, ANCHOR.y);
+    expect(h.editor.selectionCount()).toBe(0);
+  });
+});
+
 describe('a zone with a member on a hidden layer', () => {
   it('is framed round the members that show, and marks no hidden node', () => {
     const page = scene();

@@ -1807,12 +1807,20 @@ export class Editor {
     const visible = opts.visibleLayers as string[] | undefined;
     if (!layers.length && !visible) return this.page;
     const page = layerPage(this.page, layers, visible);
-    if (page.links.length === this.page.links.length) return page;
-    // An anchor has no layer: it goes with the links that end on it.
-    const ends = (all: readonly LinkConfig[]): Set<string> =>
-      new Set(all.flatMap((l) => [l.from, l.to]));
-    const used = ends(this.page.links);
-    const seen = ends(page.links);
+    if (
+      page.links.length === this.page.links.length &&
+      page.flowPaths.length === this.page.flowPaths.length
+    )
+      return page;
+    // An anchor has no layer: it goes with the links that end on it and the
+    // flows that pass through it, and shows while any of them does.
+    const uses = (p: Page): Set<string> =>
+      new Set([
+        ...p.links.flatMap((l) => [l.from, l.to]),
+        ...p.flowPaths.flatMap((f) => f.waypoints ?? []),
+      ]);
+    const used = uses(this.page);
+    const seen = uses(page);
     page.anchors = page.anchors.filter(
       (a) => seen.has(a.id) || !used.has(a.id),
     );
