@@ -25,11 +25,30 @@ import {
 import { clientToUser, userToClient } from './coords.js';
 import { balancePage, tidyPage } from '../api/tidy.js';
 import { layoutPage, type AutoLayoutOptions } from '../api/autolayout.js';
-import { LAYOUT_RULES, nodeFootprint, rectGap } from '../api/layout.js';
+import {
+  LAYOUT_RULES,
+  zoneStrays,
+  nodeFootprint,
+  rectGap,
+} from '../api/layout.js';
 import { builtinNodeLabel, isBuiltinNodeType } from '../api/builtins.js';
 import { nodeLabelLines } from '../render/node-labels.js';
 import { nodeLabelRect } from '../render/label-placement.js';
 import { cloneElements } from './clone.js';
+import { courseBeside } from './parallel-links.js';
+import {
+  zoneEdgeAt,
+  zoneEdgeCursor,
+  zoneHandlePoints,
+  zonePaddingFor,
+  zoneSides,
+  type ZoneEdge,
+} from './zone-resize.js';
+import {
+  zoneMemberIds,
+  zonePadding,
+  type ZonePadding,
+} from '../render/zone-box.js';
 import { stampableLinks } from './stencil.js';
 import type { Page } from '../pages/model.js';
 import { cascadeEndpointRemoval, pruneEmphasis } from '../pages/cascade.js';
@@ -59,6 +78,7 @@ import {
   drawnHalf,
   nodesInRect,
   resolvePos,
+  distToSegment,
   zoneBounds,
 } from './geometry.js';
 import type { BoundsRect } from '../api/geometry.js';
@@ -377,6 +397,16 @@ export class Editor {
   palette: BrandPalette | undefined = undefined;
 
   private drag: DragState | null = null;
+  /** A drag of the selected zone's edge or corner. */
+  private zoneResize: {
+    id: string;
+    edge: ZoneEdge;
+    /** The zone's box and paddings when it was pressed. */
+    box: BoundsRect;
+    padding: ZonePadding;
+    start: { x: number; y: number };
+    moved: boolean;
+  } | null = null;
   /**
    * The pointer whose press started the gesture in flight (it holds the
    * overlay's pointer capture), or null when no gesture is.
@@ -505,9 +535,8 @@ export class Editor {
   /** The selected zone region (clicked on canvas), or null. */
   private zoneSel: string | null = null;
   /**
-   * A press on a zone's empty interior: zones are the bottom layer, so the
-   * press starts a marquee (to rubber-band the zone's nodes) and only selects
-   * the zone if it is released without dragging.
+   * A press on a zone's empty interior, until it is clear what it becomes: a
+   * drag moves the zone, a release in place selects it.
    */
   private zonePress: string | null = null;
   /**
@@ -617,6 +646,7 @@ export class Editor {
     this.pendingOps = [];
     this.drag = null;
     this.resize = null;
+    this.zoneResize = null;
     this.marquee = null;
     this.wpDrag = null;
     this.labelDrag = null;
@@ -1521,11 +1551,63 @@ export class Editor {
     if (!zone) return '';
     const b = zoneBounds(this.page, zone);
     if (!b) return '';
-    return (
-      `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" ` +
+    let out =
+      `<rect data-zone-sel="" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" ` +
       `fill="${ACCENT}" fill-opacity="0.06" stroke="${ACCENT}" stroke-width="2" ` +
-      `stroke-dasharray="6 4" pointer-events="none"/>`
+      `stroke-dasharray="6 4" pointer-events="none"/>`;
+    // Who belongs: members get a frame, a node that only stands inside gets a
+    // dashed amber one.
+    const members = new Set(zoneMemberIds(this.page, zone.id));
+    const strays = new Set(zoneStrays(this.page, zone).map((n) => n.id));
+    const px = this.handleSize() / 7;
+    for (const n of this.hitPage().nodes) {
+      const stray = strays.has(n.id);
+      if (!stray && !members.has(n.id)) continue;
+      const r = drawnBounds(n);
+      const pad = 5 * px;
+      out +=
+        `<rect data-zone-${stray ? 'stray' : 'member'}="${escXmlAttr(n.id)}" x="${r.x - pad}" y="${r.y - pad}" ` +
+        `width="${r.w + 2 * pad}" height="${r.h + 2 * pad}" rx="${6 * px}" fill="none" ` +
+        `stroke="${stray ? PROB_WARN : ACCENT}" stroke-width="${1.5 * px}"` +
+        `${stray ? ` stroke-dasharray="${4 * px} ${3 * px}"` : ''} pointer-events="none"/>`;
+    }
+    // Handles: the edges and corners drag the zone's padding.
+    const s = 4 * px;
+    for (const [x, y] of zoneHandlePoints(b))
+      out += `<rect data-zone-handle="" x="${x - s}" y="${y - s}" width="${2 * s}" height="${2 * s}" rx="${px}" fill="#0b0e14" stroke="${ACCENT}" stroke-width="${1.5 * px}" pointer-events="none"/>`;
+    return out;
+  }
+
+  /** The edge or corner of the selected zone under `p`, if any. */
+  private zoneEdgeAt(p: { x: number; y: number }): ZoneEdge | null {
+    const zone = this.getSelectedZone();
+    const box = zone ? zoneBounds(this.page, zone) : null;
+    return box ? zoneEdgeAt(box, p, this.handleSize()) : null;
+  }
+
+  /** A drag of a zone's edge or corner: sets the padding on those sides. */
+  private applyZoneResize(e: PointerEvent): void {
+    const zr = this.zoneResize!;
+    const zone = this.page.zones.find((z) => z.id === zr.id);
+    if (!zone) return;
+    const p = clientToUser(this.overlay, e.clientX, e.clientY);
+    if (!zr.moved) {
+      if (dist(p, zr.start) <= this.dragSlop()) return;
+      this.snapshotForGesture();
+      zr.moved = true;
+    }
+    Object.assign(
+      zone,
+      zonePaddingFor(
+        zr.edge,
+        zr.box,
+        zr.padding,
+        { x: p.x - zr.start.x, y: p.y - zr.start.y },
+        (v) => this.snapVal(v),
+      ),
     );
+    this.scheduleArt();
+    this.renderOverlay();
   }
 
   /**
@@ -1609,8 +1691,8 @@ export class Editor {
     for (let k = 0; k < adds.length; k++) {
       const m = adds[k]!;
       out +=
-        `<circle data-wp-add="${k}" cx="${m.x}" cy="${m.y}" r="${s * 0.6}" fill="${ACCENT}" fill-opacity="0.12" stroke="${ACCENT}" stroke-width="1"/>` +
-        `<path d="M${m.x - s * 0.3},${m.y} h${s * 0.6} M${m.x},${m.y - s * 0.3} v${s * 0.6}" stroke="${ACCENT}" stroke-width="1"/>`;
+        `<circle data-wp-add="${k}" cx="${m.x}" cy="${m.y}" r="${s * 0.85}" fill="#0b0e14" fill-opacity="0.75" stroke="${ACCENT}" stroke-width="1.5"/>` +
+        `<path d="M${m.x - s * 0.45},${m.y} h${s * 0.9} M${m.x},${m.y - s * 0.45} v${s * 0.9}" stroke="${ACCENT}" stroke-width="1.5"/>`;
     }
     // Waypoint handles (draggable squares).
     for (let i = 1; i < pts.length - 1; i++) {
@@ -2316,6 +2398,8 @@ export class Editor {
   /** Feed this page's current problem badges; pass `[]` to hide them. */
   setBadges(placements: BadgePlacement[]): void {
     this.badges = placements;
+    // The badge that was hovered went with the old list.
+    this.hoverBadge = null;
     this.renderOverlay();
   }
   /** Register the host's badge-click handler (selection + panel scroll). */
@@ -2405,9 +2489,13 @@ export class Editor {
     this.syncHoverTitle();
   }
 
+  /** The problem badge under the pointer, if any. */
+  private hoverBadge: BadgePlacement | null = null;
+
   /**
-   * The browser tooltip over the canvas: the whole name of the node under the
-   * pointer when its caption is cut short, else nothing. It sits on the
+   * The browser tooltip over the canvas: what the problem badge under the
+   * pointer is about, or the whole name of the node there when its caption is
+   * cut short, else nothing. It sits on the
    * canvas's host because the overlay's own children are rebuilt all the time.
    */
   private syncHoverTitle(): void {
@@ -2417,7 +2505,8 @@ export class Editor {
       ? this.page.nodes.find((m) => m.id === this.hoverNode)
       : undefined;
     const cut = !!n && !!nodeLabelRect(n) && nodeLabelLines(n).labelCut;
-    const title = cut ? String(n.label) : '';
+    const title =
+      this.hoverBadge?.messages.join('\n') ?? (cut ? String(n.label) : '');
     if (host.title !== title) host.title = title;
   }
 
@@ -2765,18 +2854,12 @@ export class Editor {
     y: number,
     block: readonly NodeConfig[],
   ): { x: number; y: number } {
-    const taken = this.hitPage().nodes.map(nodeFootprint);
-    const adding = block.map(nodeFootprint);
+    const blocked = this.crowdedBy(block);
     // Tried as it will be stored: snapping can move a spot closer to a node.
     const at = (cx: number, cy: number): { x: number; y: number } => ({
       x: this.snapVal(cx),
       y: this.snapVal(cy),
     });
-    const blocked = (p: { x: number; y: number }): boolean =>
-      adding.some((f) => {
-        const box = { ...f, x: f.x + p.x, y: f.y + p.y };
-        return taken.some((t) => rectGap(box, t) < LAYOUT_RULES.minNodeGap);
-      });
     const nearest = (): { x: number; y: number } => {
       const middle = at(x, y);
       if (!blocked(middle)) return middle;
@@ -2794,6 +2877,26 @@ export class Editor {
       return at(middle.x + out, middle.y + out);
     };
     return nearest();
+  }
+
+  /** Whether a block of new nodes placed at a point comes too close to a node
+   * on the page, by the Problems panel's rule. */
+  private crowdedBy(
+    block: readonly NodeConfig[],
+  ): (p: { x: number; y: number }) => boolean {
+    const taken = this.hitPage().nodes.map(nodeFootprint);
+    const adding = block.map(nodeFootprint);
+    return (p) =>
+      adding.some((f) => {
+        const box = { ...f, x: f.x + p.x, y: f.y + p.y };
+        return taken.some((t) => rectGap(box, t) < LAYOUT_RULES.minNodeGap);
+      });
+  }
+  private crowded(
+    block: readonly NodeConfig[],
+    p: { x: number; y: number },
+  ): boolean {
+    return this.crowdedBy(block)(p);
   }
 
   /**
@@ -3671,10 +3774,61 @@ export class Editor {
     this.onChange();
   }
 
-  /** Duplicate the current selection in place (offset), selecting the copies. */
+  /**
+   * Duplicate the current selection, selecting the copies: beside the
+   * originals, where they crowd no node (see `cloneShift`). Links on their own
+   * are copied between the same two ends.
+   */
   duplicateSelection(): void {
     const block = this.carried();
-    if (block) this.placeClones(block);
+    if (!block) return this.duplicateLinks(this.selectedLinkIds());
+    const { dx, dy } = this.cloneShift(block.nodes);
+    this.placeClones(block, dx, dy);
+  }
+
+  /**
+   * How far to put copies of `nodes` from them: the nearest place around the
+   * originals with room for all of them, or right beside or below the block
+   * when it is larger than that search reaches.
+   */
+  private cloneShift(nodes: readonly NodeConfig[]): { dx: number; dy: number } {
+    const step = { dx: CLONE_STEP, dy: CLONE_STEP };
+    const lead = nodes[0];
+    if (!lead) return step;
+    const block = nodes.map((n) => ({
+      ...n,
+      x: n.x - lead.x,
+      y: n.y - lead.y,
+    }));
+    const from = { x: lead.x + CLONE_STEP, y: lead.y + CLONE_STEP };
+    const spot = this.clearSpot(from.x, from.y, block);
+    if (!this.crowded(block, spot))
+      return { dx: spot.x - lead.x, dy: spot.y - lead.y };
+    const boxes = nodes.map(nodeFootprint);
+    const across =
+      Math.max(...boxes.map((b) => b.x + b.w)) -
+      Math.min(...boxes.map((b) => b.x));
+    const down =
+      Math.max(...boxes.map((b) => b.y + b.h)) -
+      Math.min(...boxes.map((b) => b.y));
+    for (const [dx, dy] of [
+      [across, 0],
+      [0, down],
+    ] as const) {
+      const room = (d: number): number =>
+        d &&
+        (Math.floor((d + LAYOUT_RULES.minNodeGap) / CLONE_STEP) + 1) *
+          CLONE_STEP;
+      const shift = { dx: room(dx), dy: room(dy) };
+      if (
+        !this.crowded(block, {
+          x: lead.x + shift.dx,
+          y: lead.y + shift.dy,
+        })
+      )
+        return shift;
+    }
+    return step;
   }
 
   /**
@@ -3843,8 +3997,7 @@ export class Editor {
     const { nodes, links } = cloneElements(srcNodes, srcLinks, {
       nextNodeId: () => this.newNodeId(),
       nextLinkId: () => this.newLinkId(),
-      dx: 32,
-      dy: 32,
+      ...this.cloneShift(srcNodes),
     });
     // cloneElements maps over srcNodes in order, so nodes[i] is srcNodes[i]'s clone.
     const idMap = new Map(srcNodes.map((n, i) => [n.id, nodes[i]!.id]));
@@ -4075,13 +4228,13 @@ export class Editor {
    * colour (the mini style bar's bulk action): one snapshot, one gesture batch
    * with a patch per element.
    */
-  colorSelection(color: string): void {
+  colorSelection(color: string | undefined, commit = true): void {
     const patch = { color };
     const nodes = this.page.nodes.filter((n) => this.sel.has(n.id));
     const picked = new Set(this.selectedLinkIds());
     const links = this.page.links.filter((l) => picked.has(l.id) && !l.locked);
     if (nodes.length + links.length === 0) return;
-    this.snapshot();
+    if (commit) this.snapshot();
     for (const node of nodes)
       this.assignAndEmit(
         'nodes',
@@ -4478,21 +4631,29 @@ export class Editor {
    * on `primary`. Locked nodes are excluded; if the primary itself is excluded
    * (locked) no drag begins.
    */
-  private beginGroupDrag(primary: string, p: { x: number; y: number }): void {
+  private beginGroupDrag(
+    primary: string | null,
+    p: { x: number; y: number },
+    moving: { nodes: Iterable<string>; anchors: Iterable<string> } = {
+      nodes: this.sel,
+      anchors: this.selAnchors,
+    },
+  ): void {
     const base = new Map<string, { x: number; y: number }>();
     const anchors = new Set<string>();
-    for (const id of this.sel) {
+    for (const id of moving.nodes) {
       const n = this.page.nodes.find((m) => m.id === id);
       if (n && n.locked !== true) base.set(id, { x: n.x, y: n.y });
     }
-    for (const id of this.selAnchors) {
+    for (const id of moving.anchors) {
       const a = this.page.anchors.find((m) => m.id === id);
       if (a) {
         base.set(id, { x: a.x, y: a.y });
         anchors.add(id);
       }
     }
-    if (base.size > 0 && base.has(primary)) {
+    primary ??= base.keys().next().value ?? '';
+    if (base.has(primary)) {
       this.drag = {
         startX: p.x,
         startY: p.y,
@@ -4667,12 +4828,53 @@ export class Editor {
 
   private createLink(from: string, to: string): void {
     this.snapshot();
-    const id = `l${Date.now().toString(36)}${(this.linkSeq++).toString(36)}`;
-    this.page.links.push({ id, type: 'line', from, to });
+    const id = this.newLinkId();
+    // Between nodes that are linked already it runs beside the link there.
+    const model = this.page.links.find(
+      (l) =>
+        (l.from === from && l.to === to) || (l.from === to && l.to === from),
+    );
+    const course = model
+      ? courseBeside(model, this.page.links, from, to, (end) =>
+          resolvePos(this.page, end),
+        )
+      : {};
+    this.page.links.push({ id, type: 'line', from, to, ...course });
     this.emitAdds('links', [{ id }]);
     this.renderArt();
     this.onChange();
     this.setSelection({ links: [id] });
+    this.renderOverlay();
+  }
+
+  /**
+   * A copy of each of the links between the same two ends, running beside the
+   * original, and select the copies. An identity from a source system stays
+   * with the original: two elements with the same one would be merged by the
+   * next import.
+   */
+  private duplicateLinks(ids: readonly string[]): void {
+    const originals = this.page.links.filter((l) => ids.includes(l.id));
+    if (originals.length === 0) return;
+    this.snapshot();
+    const copies: LinkConfig[] = [];
+    for (const l of originals) {
+      const copy: LinkConfig = {
+        ...structuredClone(l),
+        ...courseBeside(l, this.page.links, l.from, l.to, (end) =>
+          resolvePos(this.page, end),
+        ),
+        id: this.newLinkId(),
+      };
+      delete copy.source;
+      delete copy.locked;
+      this.page.links.push(copy);
+      copies.push(copy);
+    }
+    this.emitAdds('links', copies);
+    this.renderArt();
+    this.onChange();
+    this.setSelection({ links: copies.map((l) => l.id) });
     this.renderOverlay();
   }
 
@@ -4904,6 +5106,36 @@ export class Editor {
       }
     }
     return false;
+  }
+
+  /**
+   * A press on a link itself: dragged, it bends the link there, as its "+"
+   * handles do; released in place, it only selected the link.
+   */
+  private grabLinkBody(id: string, p: { x: number; y: number }): void {
+    const link = this.page.links.find((l) => l.id === id);
+    if (!link || link.locked) return;
+    const pts = linkPolyline(this.page, link);
+    if (pts.length < 2) return;
+    // The new bend belongs to the segment whose "+" handle is on the same
+    // stretch: the one the press is nearest to.
+    let index = 0;
+    let best = Infinity;
+    for (let k = 0; k < pts.length - 1; k++) {
+      const d = distToSegment(
+        p.x,
+        p.y,
+        pts[k]!.x,
+        pts[k]!.y,
+        pts[k + 1]!.x,
+        pts[k + 1]!.y,
+      );
+      if (d < best) {
+        best = d;
+        index = k;
+      }
+    }
+    this.wpDrag = { index, moved: false, start: p, insert: p };
   }
 
   /**
@@ -5611,6 +5843,25 @@ export class Editor {
       return;
     }
 
+    // An edge or corner of the selected zone resizes it. A node there wins:
+    // the frame may run across one that is not the zone's.
+    if (this.tool === 'select' && !additive && !this.nodeAt(p)) {
+      const edge = this.zoneEdgeAt(p);
+      if (edge) {
+        const zone = this.getSelectedZone()!;
+        this.zoneResize = {
+          id: zone.id,
+          edge,
+          box: zoneBounds(this.page, zone)!,
+          padding: zonePadding(zone),
+          start: p,
+          moved: false,
+        };
+        this.overlay.setPointerCapture(e.pointerId);
+        return;
+      }
+    }
+
     // A corner handle of the selected node resizes it.
     if (this.tool === 'select' && !additive) {
       const handle = this.resizeHandleAt(p);
@@ -5774,16 +6025,20 @@ export class Editor {
               ? links.filter((id) => id !== link)
               : [...links, link],
           });
-        } else this.setSelection({ links: [link] });
+        } else {
+          this.setSelection({ links: [link] });
+          this.grabLinkBody(link, p);
+        }
         this.fireSelect();
         this.overlay.setPointerCapture(e.pointerId);
         this.renderOverlay();
         return;
       }
       // No node/anchor/link. Zones are always the bottom layer: a press on a
-      // zone's empty space starts a marquee like bare canvas does (so nodes
-      // inside a zone can be rubber-banded), and a click released without
-      // dragging selects the zone (see finishUp).
+      // zone's empty space selects the zone when it is released in place (see
+      // finishUp) and moves it when it is dragged (see dragZone). With Shift
+      // it starts a marquee like bare canvas does, so nodes inside a zone can
+      // be rubber-banded.
       this.zonePress = additive ? null : this.zoneAt(p);
       // An additive marquee extends the node + anchor selection (and keeps the
       // links in it); a plain one starts from nothing. Either way a selection
@@ -5911,6 +6166,10 @@ export class Editor {
       this.applyResize(e);
       return;
     }
+    if (this.zoneResize) {
+      this.applyZoneResize(e);
+      return;
+    }
     if (this.endDrag) {
       const pp = clientToUser(this.overlay, e.clientX, e.clientY);
       this.endDrag.cursor = pp;
@@ -5973,9 +6232,19 @@ export class Editor {
       ) {
         const hp = clientToUser(this.overlay, e.clientX, e.clientY);
         const over = this.hoverNodeAt(hp);
+        const badge = this.hitTestBadge(hp);
         if (over !== this.hoverNode) {
           this.hoverNode = over;
+          this.hoverBadge = badge;
           this.renderOverlay();
+        } else if (badge !== this.hoverBadge) {
+          this.hoverBadge = badge;
+          this.syncHoverTitle();
+        }
+        const edge = this.zoneEdgeAt(hp);
+        if (edge) {
+          this.overlay.style.cursor = zoneEdgeCursor(edge);
+          return;
         }
         const handle = this.resizeHandleAt(hp);
         const grab = handle ? null : this.connectAffordanceAt(hp);
@@ -6012,8 +6281,27 @@ export class Editor {
     } else if (this.marquee) {
       this.marquee.x1 = p.x;
       this.marquee.y1 = p.y;
+      if (this.zonePress) this.dragZone(this.zonePress);
     }
     this.renderOverlay();
+  }
+
+  /**
+   * A press inside a zone that has become a drag moves the zone with all it
+   * holds, zones inside it included. (With Shift the press never was the
+   * zone's: it draws a marquee.) A zone with nothing to move, because its
+   * nodes are locked, leaves the marquee.
+   */
+  private dragZone(id: string): void {
+    const m = this.marquee!;
+    const from = { x: m.x0, y: m.y0 };
+    if (dist(from, { x: m.x1, y: m.y1 }) <= this.dragSlop()) return;
+    this.zonePress = null;
+    const members = zoneMemberIds(this.page, id);
+    this.beginGroupDrag(null, from, { nodes: members, anchors: members });
+    if (!this.drag) return;
+    this.marquee = null;
+    this.setSelection({ zone: id });
   }
 
   private onUp(e: PointerEvent): void {
@@ -6095,6 +6383,7 @@ export class Editor {
       this.pan ||
       this.drag ||
       this.resize ||
+      this.zoneResize ||
       this.marquee ||
       this.wpDrag ||
       this.labelDrag ||
@@ -6161,6 +6450,7 @@ export class Editor {
     this.pan = null;
     this.drag = null;
     this.resize = null;
+    this.zoneResize = null;
     this.marquee = null;
     this.zonePress = null;
     this.wpDrag = null;
@@ -6217,6 +6507,25 @@ export class Editor {
           );
         this.renderArt();
         this.onChange();
+      }
+      this.renderOverlay();
+      return;
+    }
+    if (this.zoneResize) {
+      const zr = this.zoneResize;
+      this.zoneResize = null;
+      this.overlay.style.cursor = '';
+      const zone = this.page.zones.find((z) => z.id === zr.id);
+      if (zr.moved && zone) {
+        const rec = zone as unknown as Record<string, unknown>;
+        this.emitPatch('zones', zone.id, {
+          set: Object.fromEntries(
+            zoneSides(zr.edge).map((side) => [side, rec[side]]),
+          ),
+        });
+        this.renderArt();
+        this.onChange();
+        this.fireZoneSelect();
       }
       this.renderOverlay();
       return;

@@ -496,10 +496,17 @@ describe('link crossings on drawn geometry (#258)', () => {
 describe('wire-label pills (#261)', () => {
   it('reports a flow-path pill the renderer cannot slide clear of a node', () => {
     // a→b label pill at (450, 312) × 'HA' is 25px wide; node n's hit box
-    // (418–482 × 318–352) covers it and no ≤1-width slide clears it.
+    // (418–482 × 318–352) covers it, and its neighbours stand wherever a
+    // slide of up to two widths would take it.
     const r = inspectPage(
       page({
-        nodes: [node('a', 200, 300), node('b', 700, 300), node('n', 450, 335)],
+        nodes: [
+          node('a', 200, 300),
+          node('b', 700, 300),
+          node('n1', 390, 335),
+          node('n', 450, 335),
+          node('n2', 510, 335),
+        ],
         flowPaths: [{ id: 'fp', waypoints: ['a', 'b'], label: 'HA' }],
       }),
     );
@@ -526,7 +533,10 @@ describe('wire-label pills (#261)', () => {
     );
     expect(messages(cleared)).not.toMatch(/label of link "l1" sits on node/);
     const stuck = inspectPage(
-      page({ nodes, links: [{ ...link('l1', 'a', 'b'), label: 'HA' }] }),
+      page({
+        nodes: [...nodes, node('n1', 390, 335), node('n2', 510, 335)],
+        links: [{ ...link('l1', 'a', 'b'), label: 'HA' }],
+      }),
     );
     expect(messages(stuck)).toMatch(/label of link "l1" sits on node "n"/);
   });
@@ -534,22 +544,23 @@ describe('wire-label pills (#261)', () => {
   it('anchors a link pill on the drawn (silhouette-trimmed) endpoints (#301)', () => {
     // ec (rx 32) at x=100 and cloud (rx 64) at x=500 draw the wire from
     // x=135 to x=433, so the engine's label sits at x=284 — 16px left of the
-    // raw centre midpoint (300). A node under the real pill must be reported;
-    // one under the raw midpoint only must not.
-    const at = (x: number): InspectReport =>
+    // raw centre midpoint (300), and may slide 50px either way. Nodes that
+    // cover all of that must be reported; ones that leave it a way out at the
+    // left must not, though a pill around the raw midpoint would be stuck.
+    const at = (...xs: number[]): InspectReport =>
       inspectPage(
         page({
           nodes: [
             node('a', 100, 300),
             { id: 'b', type: 'cloud', x: 500, y: 300 },
-            node('n', x, 335),
+            ...xs.map((x, i) => node(`n${i}`, x, 335)),
           ],
           links: [{ ...link('l1', 'a', 'b'), label: 'HA' }],
         }),
       );
-    expect(messages(at(272))).toMatch(/label of link "l1" sits on node "n"/);
-    expect(messages(at(312))).not.toMatch(
-      /label of link "l1" sits on node "n"/,
+    expect(messages(at(234, 298))).toMatch(/label of link "l1" sits on node/);
+    expect(messages(at(287, 351))).not.toMatch(
+      /label of link "l1" sits on node/,
     );
   });
 

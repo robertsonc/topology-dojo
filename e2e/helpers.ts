@@ -79,6 +79,34 @@ export async function clickNode(page: Page, id: string): Promise<void> {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
+/**
+ * Put a node of the library's first type on the canvas and a copy of it on
+ * top: the editor itself places neither there, so the copy is dragged.
+ */
+export async function overlapTwoNodes(page: Page): Promise<void> {
+  const ids = () =>
+    page
+      .locator('#page-canvas [data-tds-node]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-tds-node')!));
+  const before = await ids();
+  await page.locator('.pitem').first().click();
+  await expect.poll(async () => (await ids()).length).toBe(before.length + 1);
+  const original = (await ids()).find((id) => !before.includes(id))!;
+  await page.keyboard.press('Control+d');
+  await expect.poll(async () => (await ids()).length).toBe(before.length + 2);
+  const copy = (await ids()).find(
+    (id) => id !== original && !before.includes(id),
+  )!;
+  const at = await nodeBox(page, original);
+  const from = await nodeBox(page, copy);
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 2 + 20, at.y + at.height / 2 + 20, {
+    steps: 6,
+  });
+  await page.mouse.up();
+}
+
 /** A point on the drawn route of a link, by its id (`at` of the way along). */
 export async function linkPoint(
   page: Page,

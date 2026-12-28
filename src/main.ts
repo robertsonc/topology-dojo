@@ -10,7 +10,8 @@
 // Latin-only subset: the UI is latin, and the aggregate weight CSS ships six
 // @font-face subsets (cyrillic/greek/vietnamese/…) per weight, bloating the
 // deployed bundle 6x for glyphs this app never draws.
-import { pageFramedForExport } from './render/content-bounds.js';
+import { pageFramedForExport, presentFrame } from './render/content-bounds.js';
+import { portTablesSVG } from './render/port-table.js';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
@@ -30,6 +31,7 @@ import {
 } from './vendor/topology-ds.js';
 import {
   blankPage,
+  copyName,
   duplicatePage,
   pageHasContent,
   sampleDocument,
@@ -70,7 +72,11 @@ import { drawnBounds } from './api/geometry.js';
 import { documentOverlaySVG } from './render/overlays.js';
 import { sheetPaperPt } from './api/sheet.js';
 import { captionSVG } from './editor/caption.js';
-import { applyRenderTheme, type RenderTheme } from './render/theme.js';
+import {
+  applyRenderTheme,
+  themeBackground,
+  type RenderTheme,
+} from './render/theme.js';
 import { buildTemplate, listTemplates } from './api/templates.js';
 import { openSdwanWizard } from './ui/sdwan-wizard.js';
 import { openTemplateWizard } from './ui/template-wizard.js';
@@ -147,11 +153,20 @@ import { boundsAttrs, findField, numberBounds } from './ui/number-field.js';
 import { isImeKey } from './ui/ime.js';
 import type { SelectionCounts } from './ui/inspector-tabs.js';
 import {
-  SWATCHES,
   closeColourPopover,
   colourRowHtml,
+  currentPalette,
+  openColourPanel,
   wireColourControls,
 } from './ui/inspector/color-control.js';
+import { barColours } from './ui/palettes.js';
+import {
+  layerOptions,
+  linkFieldHtml,
+  parentZoneOptions,
+  refSelectHtml,
+  wireLinkFields,
+} from './ui/inspector/ref-fields.js';
 import type { InspectorContext } from './ui/inspector/context.js';
 import { adoptSharedControls } from './ui/inspector/controls.js';
 import { markFocus, restoreFocus } from './ui/inspector/focus-keep.js';
@@ -185,7 +200,11 @@ import {
   wireSelectionHeader,
   type SelectionHeader,
 } from './ui/inspector/selection-header.js';
-import { browserStorage } from './ui/inspector/storage.js';
+import {
+  browserStorage,
+  readStored,
+  writeStored,
+} from './ui/inspector/storage.js';
 import { mountInspectorTabs } from './ui/inspector/tabs.js';
 import {
   commandArg,
@@ -234,7 +253,7 @@ import { exportRenderOptions } from './ui/export-options.js';
 import { exportReport, type ExportState } from './ui/export-status.js';
 import { classifyOpenedFile } from './import/open.js';
 import { validateDocument, type Problem } from './api/validate.js';
-import { analyzeLayout } from './api/layout.js';
+import { analyzeLayout, zoneStrays } from './api/layout.js';
 import { DEFAULT_LINK_ATTACH, genId } from './api/builder.js';
 import {
   analyzePath,
@@ -1084,11 +1103,22 @@ miniBar.className = 'mini-bar';
 miniBar.hidden = true;
 document.querySelector('.canvas-host')?.appendChild(miniBar);
 
+/** Colour what is selected; `undefined` gives back the type's own colour. */
+function colourSelection(color: string | undefined, commit = true): void {
+  if (editor.getSelectedLink()) editor.updateLink({ color }, commit);
+  else editor.colorSelection(color, commit);
+}
+
 function miniBarHtml(kind: 'node' | 'link'): string {
-  const swatches = SWATCHES.map(
-    (c) =>
-      `<button class="mb-sw" data-mbcolor="${c}" style="background:${c}" title="${c}" aria-label="Color ${c}"></button>`,
-  ).join('');
+  const swatches =
+    `<span class="mb-swatches">` +
+    barColours(currentPalette())
+      .map(
+        (c) =>
+          `<button class="mb-sw" data-mbcolor="${c.hex}" style="background:${c.hex}" title="${esc(c.name)}" aria-label="Color ${esc(c.name)}"></button>`,
+      )
+      .join('') +
+    `</span><button type="button" class="icon-btn mb-btn" id="mbColour" title="More colors" aria-label="More colors" aria-haspopup="dialog" aria-expanded="false">${icon('chevron-down')}</button>`;
   const emph = `<button type="button" class="icon-btn mb-btn" id="mbEmph" title="Emphasize on this page" aria-label="Emphasize on this page" aria-pressed="false">${icon('star')}</button>`;
   if (kind === 'link') {
     const info = editor.selectedLinkInfo();
@@ -1384,10 +1414,30 @@ miniBar.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   const sw = t.closest<HTMLButtonElement>('[data-mbcolor]');
   if (sw) {
-    const color = sw.dataset.mbcolor!;
-    if (editor.getSelectedLink()) editor.updateLink({ color });
-    else editor.colorSelection(color);
+    colourSelection(sw.dataset.mbcolor!);
     renderInspector();
+    return;
+  }
+  const more = t.closest<HTMLButtonElement>('#mbColour');
+  if (more) {
+    // One undo step for the whole visit, however far a slider travels.
+    let stored = false;
+    const el = editor.getSelectedLink() ?? editor.getSelectedNode();
+    openColourPanel(document.body, more, {
+      name: 'Selection color',
+      current: el?.color as string | undefined,
+      onPick: (colour) => {
+        colourSelection(colour, !stored);
+        stored = true;
+      },
+      onClose: () =>
+        setTimeout(() => {
+          renderInspector();
+          // A palette chosen there is the bar's too.
+          miniBar.dataset.layout = '';
+          updateMiniBar();
+        }, 0),
+    });
     return;
   }
   const cmd = t.closest<HTMLButtonElement>('.mb-cmd');
@@ -2312,6 +2362,8 @@ function toolHint(): string {
     return 'now click the node to link to · Esc to cancel';
   if (editor.tool === 'link')
     return 'drag from one node to another, or click one then the other · Esc when done';
+  if (editor.getSelectedLink())
+    return 'drag the link to bend it · double-click to name it · ? shortcuts';
   return 'drag move · wheel zoom · space/middle-drag pan · ? shortcuts';
 }
 function renderStatus(): void {
@@ -2754,6 +2806,15 @@ editor.setOnBadgeClick((kind, id) => {
 // The dock's collapse: `applyProblemsCollapsed` is the visual-only toggle used
 // during render; `setProblemsCollapsed` also records the user's preference.
 // `problemsPref` is null until the user explicitly toggles.
+/** Whether the dock lists every page's problems, or this page's only. */
+const PROBLEM_SCOPE_KEY = 'tds-problems-scope';
+let allPagesProblems = readStored(PROBLEM_SCOPE_KEY) === 'all';
+/** The page a problem is on, or null for one about the document. */
+function problemPage(p: Problem): number | null {
+  const at = /^page\[(\d+)\]/.exec(p.where);
+  return at ? Number(at[1]) : null;
+}
+
 let problemsPref: boolean | null =
   localStorage.getItem('tds-problems-collapsed') === null
     ? null
@@ -2786,13 +2847,22 @@ function renderProblems(): void {
       pruned = true;
     }
   if (pruned) saveHiddenProblems();
-  const problems = all.filter((p) => !hiddenProblems.has(problemKey(p)));
-  const hiddenCount = all.length - problems.length;
+  // A duplicated page repeats its original's problems, so the list and its
+  // count are this page's (and the document's) unless every page is asked for.
+  const scoped =
+    allPagesProblems || doc.pages.length < 2
+      ? all
+      : all.filter((p) => (problemPage(p) ?? current) === current);
+  const shown = (p: Problem): boolean => !hiddenProblems.has(problemKey(p));
+  const problems = scoped.filter(shown);
+  const hiddenCount = scoped.length - problems.length;
+  const elsewhere = all.filter(shown).length - problems.length;
   const errors = problems.filter((p) => p.level === 'error').length;
   problemsView = problemsDockView({
     visible: problems.length,
     errors,
     hidden: hiddenCount,
+    elsewhere,
     collapsedPref: problemsPref,
   });
 
@@ -2816,7 +2886,10 @@ function renderProblems(): void {
     return els;
   };
 
-  const listed = showHiddenProblems ? all : problems;
+  const listed = showHiddenProblems ? scoped : problems;
+  if (allPagesProblems)
+    listed.sort((a, b) => (problemPage(a) ?? -1) - (problemPage(b) ?? -1));
+  let headed: number | null = null;
   const rows = listed
     .map((p, i) => {
       const loc = problemLocateGlobal(p, elementsOf);
@@ -2825,18 +2898,25 @@ function renderProblems(): void {
       // Where it is fixed: the element's tab, or the Page or Document tab,
       // and the field at fault when there is one.
       const fix = problemField(p);
-      const pageAt = /^page\[(\d+)\]/.exec(p.where);
+      const onPage = problemPage(p);
+      // With every page listed, each page's problems stand under its name.
+      const head =
+        allPagesProblems && onPage !== null && onPage !== headed
+          ? `<div class="prob-page">${esc(doc.pages[onPage]?.name ?? '')}</div>`
+          : '';
+      headed = onPage;
       const tabOnly = !loc && fix && fix.tab !== 'selection';
       const attrs =
         (loc
           ? ` data-prob-page="${loc.pageIndex}" data-prob-kind="${loc.kind}" data-prob-id="${esc(loc.id)}"`
           : tabOnly
-            ? ` data-prob-tab="${fix.tab}"${pageAt ? ` data-prob-page="${pageAt[1]}"` : ''}`
+            ? ` data-prob-tab="${fix.tab}"${onPage === null ? '' : ` data-prob-page="${onPage}"`}`
             : '') +
         ((loc || tabOnly) && fix?.field
           ? ` data-prob-field="${esc(fix.field)}"`
           : '');
       return (
+        head +
         `<div class="prob prob-${p.level}${isHidden ? ' prob-hidden' : ''}">` +
         `<button type="button" class="prob-go${loc || tabOnly ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${p.message} — ${p.where}`)}">` +
         `<span class="prob-dot"></span>` +
@@ -2852,14 +2932,32 @@ function renderProblems(): void {
       `<button type="button" class="btn btn-sm btn-ghost prob-link" id="prob-show-hidden">${showHiddenProblems ? 'Hide them' : 'Show them'}</button>` +
       `<button type="button" class="btn btn-sm btn-ghost prob-link" id="prob-restore">Restore all</button></div>`
     : '';
+  const scope =
+    doc.pages.length > 1 && all.length
+      ? `<label class="prob-scope"><span>Show</span><select id="prob-scope">` +
+        `<option value="page"${allPagesProblems ? '' : ' selected'}>This page</option>` +
+        `<option value="all"${allPagesProblems ? ' selected' : ''}>All pages</option></select></label>`
+      : '';
   problemsPanel.innerHTML =
+    scope +
     (rows ||
       `<div class="hint prob-empty">${
         hiddenCount
           ? 'No other problems.'
-          : 'No problems — validation and layout are clean.'
-      }</div>`) + footer;
+          : elsewhere
+            ? 'No problems on this page.'
+            : 'No problems — validation and layout are clean.'
+      }</div>`) +
+    footer;
 
+  problemsPanel
+    .querySelector<HTMLSelectElement>('#prob-scope')
+    ?.addEventListener('change', (e) => {
+      allPagesProblems = (e.target as HTMLSelectElement).value === 'all';
+      writeStored(PROBLEM_SCOPE_KEY, allPagesProblems ? 'all' : 'page');
+      renderProblems();
+      problemsPanel.querySelector<HTMLElement>('#prob-scope')?.focus();
+    });
   problemsPanel
     .querySelectorAll<HTMLButtonElement>('.prob-go[data-prob-id]')
     .forEach((b) =>
@@ -2910,8 +3008,12 @@ function renderProblems(): void {
   const onPage = indexPageElements(editor.page);
   editor.setBadges(
     badgesVisible
-      ? computeBadgePlacements(problems, editor.page, (p) =>
-          problemLocate(p, onPage),
+      ? computeBadgePlacements(
+          // Ids repeat on a duplicated page: only this page's problems.
+          problems.filter((p) => problemPage(p) === current),
+          editor.page,
+          (p) => problemLocate(p, onPage),
+          (p) => problemText(p, elementsOf).message,
         )
       : [],
   );
@@ -3433,6 +3535,30 @@ function switchRowClass(f: FieldSpec, nested = false): string {
   return length > 16 ? 'insp-row wide' : 'insp-row';
 }
 
+/** The Link field: a web address or a page of the document, by its name. */
+function linkField(
+  f: FieldSpec,
+  v: unknown,
+  attr: 'data-key' | 'data-akey',
+): string {
+  return linkFieldHtml(attr, f.key, v, doc.pages, editor.page.id);
+}
+/** The Layer field: the document's layers by name. */
+function layerField(
+  f: FieldSpec,
+  v: unknown,
+  attr: 'data-key' | 'data-akey',
+): string {
+  const options = layerOptions(doc.layers);
+  return refSelectHtml(
+    attr,
+    f,
+    v,
+    options.length ? 'None' : 'None (add layers on the Document tab)',
+    options,
+  );
+}
+
 /**
  * A control for one catalog field, bound to the element's current value.
  * `nested` marks a sub-field of an object field, shown under its parent.
@@ -3444,6 +3570,8 @@ function fieldControl(
 ): string {
   const v = cfg[f.key];
   if (f.widget === 'compass') return compassControl(f, v, 'data-key');
+  if (f.key === 'href') return linkField(f, v, 'data-key');
+  if (f.key === 'layer') return layerField(f, v, 'data-key');
   const row = rowClass(f, nested);
   const label = nested ? `${labelMark('nested')} ${f.label}` : f.label;
   switch (f.kind) {
@@ -4164,6 +4292,7 @@ function renderInspector(): void {
   wireSelectionHeader(inspector, commands, renderInspector);
   wireSections(inspector, inspectorSections);
   wireAnnotations();
+  wireLinkFields(inspector, () => doc.pages);
   wireColourControls(inspector);
   restoreFocus(inspector, focusMark, () =>
     document.querySelector<HTMLElement>(
@@ -4295,7 +4424,14 @@ function wireFields(
     .forEach((el) => {
       const key = el.dataset.key!;
       if (el instanceof HTMLSelectElement) {
-        el.addEventListener('change', () => set(key, el.value, true));
+        // "None" of a reference clears it; an empty id would name nothing.
+        el.addEventListener('change', () =>
+          set(
+            key,
+            el.dataset.ref === undefined ? el.value : enumFieldValue(el.value),
+            true,
+          ),
+        );
       } else if (el.type === 'checkbox') {
         el.addEventListener('change', () => set(key, el.checked, true));
       } else if (el.dataset.kind === 'number') {
@@ -4317,12 +4453,13 @@ function wireFields(
     });
   inspector.querySelectorAll<HTMLElement>('[data-swatch]').forEach((group) => {
     const key = group.dataset.swatch!;
-    group.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) =>
-      b.addEventListener('click', () => {
-        set(key, b.dataset.color!, true);
-        renderInspector();
-      }),
-    );
+    // On the group: choosing another palette replaces its swatches.
+    group.addEventListener('click', (e) => {
+      const sw = (e.target as HTMLElement).closest<HTMLElement>('[data-color]');
+      if (!sw) return;
+      set(key, sw.dataset.color!, true);
+      renderInspector();
+    });
   });
   inspector
     .querySelectorAll<HTMLElement>('.compass[data-key]')
@@ -4478,6 +4615,16 @@ function annoFieldControl(f: FieldSpec, cfg: Record<string, unknown>): string {
   // A point field with the compass widget (flow-path labelOffset) gets the
   // same 3×3 placement picker a link label has; wired in renderAnnotations.
   if (f.widget === 'compass') return compassControl(f, v, 'data-akey');
+  if (f.key === 'href') return linkField(f, v, 'data-akey');
+  if (f.key === 'layer') return layerField(f, v, 'data-akey');
+  if (f.key === 'parentZone')
+    return refSelectHtml(
+      'data-akey',
+      f,
+      v,
+      'None',
+      parentZoneOptions(editor.page.zones, String(cfg.id)),
+    );
   switch (f.kind) {
     case 'boolean':
       // A real checkbox: typed into a text box, "false" is stored as a string,
@@ -4549,12 +4696,24 @@ function readOnlyFieldRow(f: FieldSpec, v: unknown): string {
 function zoneEditorHtml(zone: { id: string }): string {
   const info = getAnnotationType('zone')!;
   const cfg = zone as Record<string, unknown>;
+  // Standing inside a zone is not belonging to it: say so, and offer it.
+  const strays = zoneStrays(editor.page, zone as Page['zones'][number]);
+  const names = strays.map((n) => String(n.label || n.id));
+  const strayRow = strays.length
+    ? `<div class="insp-hint zone-strays" role="status"><span>${esc(
+        names.length > 3
+          ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
+          : names.join(', '),
+      )} ${strays.length === 1 ? 'stands' : 'stand'} inside but ${strays.length === 1 ? 'is not a member' : 'are not members'} (dashed amber), so moving the zone leaves ${strays.length === 1 ? 'it' : 'them'} behind.</span>` +
+      `<button type="button" class="btn btn-sm" data-azadopt>Add to zone</button></div>`
+    : '';
   return (
     `<div class="insp-rows insp-top anno-solo" data-acol="zones" data-aid="${esc(zone.id)}">` +
     `<div class="insp-row"><span>Zone</span><span class="arrange">` +
     `<button type="button" class="icon-btn" data-azmove title="Select members (then drag to move the zone)" aria-label="Select zone members">${icon('select-members')}</button>` +
     `<button type="button" class="icon-btn" data-azdup title="Duplicate zone with its contents" aria-label="Duplicate zone with its contents">${icon('duplicate')}</button>` +
     `<button type="button" class="icon-btn" data-adel title="Delete" aria-label="Delete zone">${icon('delete')}</button></span></div>` +
+    strayRow +
     info.fields.map((f) => annoFieldControl(f, cfg)).join('') +
     `</div>`
   );
@@ -4580,9 +4739,13 @@ function annotationsHtml(): string {
     `<button type="button" class="btn btn-sm" data-add="zone" title="Group selected nodes into a zone" aria-label="Add zone">${icon('plus')} zone</button>` +
     `<button type="button" class="btn btn-sm" data-add="flowPath" title="Route a flow path through selected nodes" aria-label="Add flow path">${icon('plus')} flow</button>` +
     `<button type="button" class="btn btn-sm" data-add="policyMarker" title="Badge the selected node" aria-label="Add marker">${icon('plus')} marker</button>` +
+    `<button type="button" class="btn btn-sm" data-add="text" title="Free text anywhere on the page" aria-label="Add text">${icon('plus')} text</button>` +
+    `<button type="button" class="btn btn-sm" data-add="note" title="A sticky note anywhere on the page" aria-label="Add sticky note">${icon('plus')} note</button>` +
     `</div>`;
-  if (counts === 0)
-    html += `<div class="insp-hint anno-empty">Select node(s), then add a zone, flow path, or marker.</div>`;
+  if (markerNeedsNode)
+    html += `<div class="insp-hint anno-need" role="status">A marker sits on a node. Select a node on the canvas, then add the marker.</div>`;
+  else if (counts === 0)
+    html += `<div class="insp-hint anno-empty">Select node(s), then add a zone, flow path, or marker. Text and notes go anywhere.</div>`;
   // Group by type into collapsible sections with counts, so a frame with many
   // zones/flows/markers stays scannable instead of one long flat list.
   for (const g of ANNO_GROUPS) {
@@ -4617,8 +4780,32 @@ function annotationsHtml(): string {
   return html;
 }
 
+/** Set while the last "+ marker" had no node to go on; the hint shows then. */
+let markerNeedsNode = false;
+
+/** How a new sticky note looks: a text node, so all of it can be changed. */
+const NOTE_STYLE: Partial<NodeConfig> = {
+  width: 180,
+  padding: 12,
+  align: 'left',
+  fontSize: 13,
+  fontWeight: '500',
+  color: '#2f2a14',
+  fill: '#fff1a6',
+  borderColor: '#d9bd4e',
+};
+
+/** Put free text or a sticky note on the page, ready to be typed into. */
+function addWriting(kind: 'text' | 'note'): void {
+  if (kind === 'note') editor.addNode('text', 'Note', NOTE_STYLE);
+  else editor.addNode('text', 'Text');
+  renderInspector();
+  commands.run('edit.rename');
+}
+
 function addAnnotation(kind: AnnotationKind): void {
   const sel = editor.selectedNodeIds();
+  markerNeedsNode = false;
   if (kind === 'zone') {
     editor.addZone({
       id: genId('z'),
@@ -4638,7 +4825,12 @@ function addAnnotation(kind: AnnotationKind): void {
   } else {
     const nodeId = sel[0];
     if (!nodeId) {
-      alert('Select a node first to attach a policy marker.');
+      markerNeedsNode = true;
+      setInspectorCollapsed(false);
+      inspectorTabs.reveal('page');
+      renderInspector();
+      // Wherever the command came from, the hint is in sight.
+      revealProblemField('[data-add="policyMarker"]');
       return;
     }
     editor.addPolicyMarker({
@@ -4653,7 +4845,11 @@ function addAnnotation(kind: AnnotationKind): void {
 }
 
 /** The command behind each "add" button of the Annotations section. */
-const ADD_ANNOTATION: Readonly<Record<AnnotationKind, CommandId>> = {
+const ADD_ANNOTATION: Readonly<
+  Record<AnnotationKind | 'text' | 'note', CommandId>
+> = {
+  text: 'insert.text',
+  note: 'insert.note',
   zone: 'selection.groupIntoZone',
   flowPath: 'selection.addFlow',
   policyMarker: 'selection.addPolicyMarker',
@@ -4665,7 +4861,7 @@ function wireAnnotations(): void {
       const kind = b.dataset.add;
       if (!kind || !Object.hasOwn(ADD_ANNOTATION, kind))
         throw new Error(`no "add" command for "${kind}"`);
-      commands.run(ADD_ANNOTATION[kind as AnnotationKind]);
+      commands.run(ADD_ANNOTATION[kind as keyof typeof ADD_ANNOTATION]);
     }),
   );
   inspector.querySelectorAll<HTMLButtonElement>('[data-adel]').forEach((b) =>
@@ -4685,6 +4881,19 @@ function wireAnnotations(): void {
       );
     }),
   );
+  inspector
+    .querySelector<HTMLButtonElement>('[data-azadopt]')
+    ?.addEventListener('click', (e) => {
+      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-aid]')!
+        .dataset.aid!;
+      const zone = editor.page.zones.find((z) => z.id === id);
+      if (!zone) return;
+      const inside = zoneStrays(editor.page, zone).map((n) => n.id);
+      editor.updateAnnotation('zones', id, {
+        nodes: [...(zone.nodes ?? []), ...inside],
+      });
+      renderInspector();
+    });
   inspector.querySelectorAll<HTMLButtonElement>('[data-azdup]').forEach((b) =>
     b.addEventListener('click', (e) => {
       e.preventDefault();
@@ -4773,12 +4982,14 @@ function wireAnnotations(): void {
         });
       host.querySelectorAll<HTMLElement>('[data-aswatch]').forEach((group) => {
         const key = group.dataset.aswatch!;
-        group.querySelectorAll<HTMLButtonElement>('[data-color]').forEach((b) =>
-          b.addEventListener('click', () => {
-            setA(key, b.dataset.color!, true);
-            renderInspector();
-          }),
-        );
+        group.addEventListener('click', (e) => {
+          const sw = (e.target as HTMLElement).closest<HTMLElement>(
+            '[data-color]',
+          );
+          if (!sw) return;
+          setA(key, sw.dataset.color!, true);
+          renderInspector();
+        });
       });
       // Refs editor (flow waypoints / zone members): add by node picker, reorder
       // with the arrows, remove with the x — all by chip position so duplicates
@@ -5394,7 +5605,13 @@ function duplicateCurrentPage(): void {
   doc.pages.splice(
     current + 1,
     0,
-    duplicatePage(doc.pages[current]!, `Frame ${doc.pages.length + 1}`),
+    duplicatePage(
+      doc.pages[current]!,
+      copyName(
+        doc.pages[current]!.name,
+        doc.pages.map((p) => p.name),
+      ),
+    ),
   );
   gotoPage(current + 1);
   markDirty();
@@ -6068,14 +6285,54 @@ function openPresent(): void {
   const count = root.querySelector<HTMLElement>('#presentCount')!;
   const name = root.querySelector<HTMLElement>('#presentName')!;
   const playBtn = root.querySelector<HTMLButtonElement>('#presentPlay')!;
+  stage.style.background = themeBackground(currentTheme());
+  // Pages drawn on the same sheet share one frame around what is on them. A
+  // sheet border, legend, caption or port table is placed by the page's own
+  // frame, which is kept for it.
+  const framedAs = new Map<string, string>();
+  for (const viewBox of new Set(doc.pages.map((p) => p.viewBox))) {
+    const together = doc.pages.filter((p) => p.viewBox === viewBox);
+    const keep =
+      doc.sheet !== undefined ||
+      doc.legend?.show === true ||
+      together.some((p) => captionSVG(p) || portTablesSVG(doc, p));
+    framedAs.set(viewBox, (keep ? null : presentFrame(together)) ?? viewBox);
+  }
+  /** Mark the elements that lead to another page (`#page=…`). */
+  const markPageLinks = (page: Page): void => {
+    const linked = (
+      attr: string,
+      items: readonly { id: string; href?: unknown }[],
+    ): void => {
+      for (const it of items) {
+        const target =
+          typeof it.href === 'string' ? pageLinkTarget(it.href) : null;
+        const to = doc.pages.findIndex((p) => p.id === target);
+        if (target === null || to < 0) continue;
+        stage
+          .querySelectorAll<SVGElement>(`[${attr}="${CSS.escape(it.id)}"]`)
+          .forEach((el) => {
+            el.dataset.presentPage = String(to);
+            el.setAttribute('role', 'link');
+            el.setAttribute('tabindex', '0');
+            el.setAttribute('aria-label', `Go to page ${doc.pages[to]!.name}`);
+          });
+      }
+    };
+    linked('data-zone-id', page.zones);
+    linked('data-tds-link', page.links);
+    linked('data-tds-node', page.nodes);
+  };
   const show = (i: number, fade = false): void => {
     frame = ((i % doc.pages.length) + doc.pages.length) % doc.pages.length;
-    const page = doc.pages[frame]!;
+    const own = doc.pages[frame]!;
+    const page = { ...own, viewBox: framedAs.get(own.viewBox) ?? own.viewBox };
     stage.innerHTML = pageToSVG(
       page,
       { ...pageOpts(page), calm: editor.calm },
       pageOverlay(page),
     );
+    markPageLinks(page);
     if (fade && page.transition === 'fade') {
       stage.classList.remove('present-fade');
       void stage.offsetWidth; // restart the animation
@@ -6102,12 +6359,25 @@ function openPresent(): void {
     setPlaying(false);
     show(frame + d, true);
   };
+  /** Follow a page link under the pointer or the focus; false when none. */
+  const follow = (target: EventTarget | null): boolean => {
+    const el = (target as Element | null)?.closest<SVGElement>(
+      '[data-present-page]',
+    );
+    if (!el) return false;
+    setPlaying(false);
+    show(Number(el.dataset.presentPage), true);
+    return true;
+  };
+  stage.addEventListener('click', (e) => follow(e.target));
   root.querySelector('#presentPrev')?.addEventListener('click', () => step(-1));
   root.querySelector('#presentNext')?.addEventListener('click', () => step(1));
   playBtn.addEventListener('click', () => setPlaying(!playing));
   root.querySelector('#presentExit')?.addEventListener('click', closePresent);
   root.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+    if (e.key === 'Enter' && follow(e.target)) {
+      e.preventDefault();
+    } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
       e.preventDefault();
       step(1);
     } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
@@ -6807,6 +7077,8 @@ bind('selection.addFlow', { run: () => addAnnotation('flowPath') });
 bind('selection.addPolicyMarker', {
   run: () => addAnnotation('policyMarker'),
 });
+bind('insert.text', { run: () => addWriting('text') });
+bind('insert.note', { run: () => addWriting('note') });
 bind('selection.saveAsStencil', { run: () => saveSelectionAsStencil() });
 bind('link.swapEndpoints', { run: () => editor.swapLink() });
 bind('link.straighten', {

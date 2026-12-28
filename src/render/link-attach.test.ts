@@ -176,6 +176,15 @@ describe('link-attach mirror agrees with the engine', () => {
     expectMirrorAgrees(hubPage());
   });
 
+  it('orthogonal siblings, and one of them drawn wide', () => {
+    const p = hubPage();
+    p.links.push(
+      link('o1', 'hub', 'n1', { lineStyle: 'orthogonal' }),
+      link('o2', 'n1', 'hub', { lineStyle: 'orthogonal', strokeWidth: 8 }),
+    );
+    expectMirrorAgrees(p);
+  });
+
   it('anchor box on (page-level, default pad)', () => {
     expectMirrorAgrees(hubPage({ linkAttach: {} }));
   });

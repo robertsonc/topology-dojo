@@ -32,6 +32,8 @@ export interface BadgePlacement {
   level: 'error' | 'warning';
   /** How many distinct problems are folded into this one badge. */
   count: number;
+  /** What each of them says, for the badge's tooltip. */
+  messages: string[];
   /** Anchor point in page/user-space coordinates (the overlay's own space). */
   x: number;
   y: number;
@@ -51,6 +53,7 @@ export function computeBadgePlacements(
   problems: Problem[],
   page: Page,
   locate: ProblemLocator,
+  textOf: (problem: Problem) => string = (p) => p.message,
 ): BadgePlacement[] {
   const byElement = new Map<
     string,
@@ -59,6 +62,7 @@ export function computeBadgePlacements(
       id: string;
       level: 'error' | 'warning';
       count: number;
+      messages: string[];
     }
   >();
   for (const p of problems) {
@@ -68,6 +72,7 @@ export function computeBadgePlacements(
     const entry = byElement.get(key);
     if (entry) {
       entry.count++;
+      entry.messages.push(textOf(p));
       if (p.level === 'error') entry.level = 'error'; // error always wins
     } else {
       byElement.set(key, {
@@ -75,6 +80,7 @@ export function computeBadgePlacements(
         id: loc.id,
         level: p.level,
         count: 1,
+        messages: [textOf(p)],
       });
     }
   }
@@ -86,6 +92,9 @@ export function computeBadgePlacements(
   }
   return placements;
 }
+
+/** How far a zone's badge stands off its corner, on each axis. */
+const ZONE_BADGE_OFF = 14;
 
 /** The badge's anchor point for one element, or null when it's not on this page. */
 function anchorPoint(
@@ -104,7 +113,8 @@ function anchorPoint(
     if (!z) return null;
     const b = zoneBounds(page, z);
     if (!b) return null; // no present members — nothing to frame
-    return { x: b.x + b.w, y: b.y }; // top-right corner
+    // Off the top-right corner, which is the zone's resize handle.
+    return { x: b.x + b.w + ZONE_BADGE_OFF, y: b.y - ZONE_BADGE_OFF };
   }
   const link = page.links.find((m) => m.id === id);
   if (!link) return null;

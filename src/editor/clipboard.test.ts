@@ -3,6 +3,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Page, TopologyDocument } from '../pages/model.js';
+import { nodeBounds } from '../api/geometry.js';
 import { applyOperations, diffDocuments } from '../workspace/operations.js';
 import {
   blankPage,
@@ -112,10 +113,27 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.duplicateSelection();
     h.editor.duplicateSelection();
     expect(copiesOf(h, 'A')).toEqual([
-      [124, 124],
-      [148, 148],
-      [172, 172],
+      [200, 200],
+      [300, 300],
+      [400, 400],
     ]);
+  });
+
+  it('a duplicate never lies on what it copies', () => {
+    const h = harness(twoNodes());
+    h.editor.selectAll();
+    for (let i = 0; i < 4; i++) h.editor.duplicateSelection();
+    const boxes = h.editor.page.nodes.map((n) => nodeBounds(n));
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        const apart =
+          a.x + a.w <= b.x ||
+          b.x + b.w <= a.x ||
+          a.y + a.h <= b.y ||
+          b.y + b.h <= a.y;
+        expect(apart).toBe(true);
+      }),
+    );
   });
 });
 /* ── anchors travel with the block ───────────────────────────────────────── */

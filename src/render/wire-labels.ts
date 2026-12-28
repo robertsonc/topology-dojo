@@ -48,7 +48,9 @@ export const PERP_NUDGE = 12;
 /** Gap between a marker badge's circle (r=10) and the top of its label pill. */
 export const MARKER_LABEL_GAP = 13;
 /** Collision-nudge trial offsets, as fractions of the pill's own width. */
-export const NUDGE_STEPS: readonly number[] = [0.25, -0.25, 0.5, -0.5, 1, -1];
+export const NUDGE_STEPS: readonly number[] = [
+  0.25, -0.25, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2,
+];
 /** Marker labels longer than this are worth a note (they wrap to 2 lines). */
 export const MARKER_LABEL_NOTE_CHARS = 24;
 

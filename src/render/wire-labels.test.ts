@@ -119,7 +119,7 @@ describe('wire-label metrics (shared module)', () => {
     expect(r.blocked).toBe(false);
     expect(rectsOverlap(r.rect, node)).toBe(false);
     expect(r.dx).toBe(100); // +1 pill width was the first clear trial
-    const tiny = { x: 420, y: 310, w: 20, h: 20 };
+    const tiny = { x: 425, y: 310, w: 14, h: 20 };
     const t = nudgePill(tiny, { x: 1, y: 0 }, [node]);
     expect(t.blocked).toBe(true);
     expect(t.rect).toEqual(tiny); // left where it was
@@ -303,7 +303,14 @@ describe('collision nudge', () => {
   it('leaves a label that cannot be cleared where it was', () => {
     const svg = renderPageToSVG(
       page({
-        nodes: [ec('a', 200, 300), ec('b', 700, 300), ec('n', 450, 335)],
+        nodes: [
+          ec('a', 200, 300),
+          ec('b', 700, 300),
+          // A row of nodes longer than the label may slide.
+          ec('n1', 390, 335),
+          ec('n', 450, 335),
+          ec('n2', 510, 335),
+        ],
         links: [{ id: 'l', type: 'line', from: 'a', to: 'b', label: 'HA' }],
       }),
       [],

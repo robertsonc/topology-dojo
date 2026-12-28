@@ -779,6 +779,31 @@ const ANNOTATION_CATALOG: Record<AnnotationKind, AnnotationTypeInfo> = {
         options: ['dashed', 'solid', 'dotted'],
       },
       { key: 'padding', label: 'Padding', kind: 'number' },
+      // One side's own padding (a drag of the frame's edge sets it).
+      {
+        key: 'paddingTop',
+        label: 'Padding top',
+        kind: 'number',
+        range: [0, 1000],
+      },
+      {
+        key: 'paddingRight',
+        label: 'Padding right',
+        kind: 'number',
+        range: [0, 1000],
+      },
+      {
+        key: 'paddingBottom',
+        label: 'Padding bottom',
+        kind: 'number',
+        range: [0, 1000],
+      },
+      {
+        key: 'paddingLeft',
+        label: 'Padding left',
+        kind: 'number',
+        range: [0, 1000],
+      },
       {
         key: 'labelAlign',
         label: 'Label align',

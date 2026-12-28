@@ -108,7 +108,7 @@ const _PORT_DIRS = {
   ne: [1, -1], nw: [-1, -1], se: [1, 1], sw: [-1, 1],
 };
 /** Collision-nudge trial offsets, as fractions of the pill's own width. */
-const WIRE_LABEL_NUDGE_STEPS = [0.25, -0.25, 0.5, -0.5, 1, -1];
+const WIRE_LABEL_NUDGE_STEPS = [0.25, -0.25, 0.5, -0.5, 1, -1, 1.5, -1.5, 2, -2];
 
 /* ── Node labels ─────────────────────────────────────────────────────
    Metrics + line-count rule for the classic beside-the-glyph node label
@@ -4601,13 +4601,13 @@ ${grid}`;
       : `<g transform="translate(${cx} ${cy}) scale(${s}) translate(${-cx} ${-cy})">${inner}</g>`;
   }
 
-  _renderLinkLabel(from, to, label, color, op, labelOffset, scale = 1, cfg = null) {
+  _renderLinkLabel(from, to, label, color, op, labelOffset, scale = 1, cfg = null, perp = WIRE_LABEL_PERP) {
     const a = Math.atan2(to.y - from.y, to.x - from.x);
     const mx = (from.x + to.x) / 2,
       my = (from.y + to.y) / 2;
     // Default: nudge perpendicular off the wire so it doesn't sit on the line.
-    const lx = mx - Math.sin(a) * WIRE_LABEL_PERP + (labelOffset?.x || 0);
-    const ly = my + Math.cos(a) * WIRE_LABEL_PERP + (labelOffset?.y || 0);
+    const lx = mx - Math.sin(a) * perp + (labelOffset?.x || 0);
+    const ly = my + Math.cos(a) * perp + (labelOffset?.y || 0);
     const pill = this._placePill('link', cfg && cfg.id, label, lx, ly, { x: Math.cos(a), y: Math.sin(a) }, scale, cfg && cfg.labelWidth);
     return this._scaleLabel(
       `<g class="tds-fade" style="opacity:${op}">` + this._pillSVG('link', pill, color, '') + `</g>`,
@@ -4644,11 +4644,12 @@ ${grid}`;
    * adds its centre ±40/±30 (the pre-#271 rule, kept as a floor so sparse
    * zones never shrink), its hit AABB and its classic label rect at the
    * placement actually drawn; the union is padded by `zone.padding`
-   * (default 40). Anchors listed as members add their centre pad only. */
+   * (default 40), or by a side's own `paddingTop` … where set. Anchors listed as members add their centre pad only. */
   _zoneBox(zone) {
     const allNodes = this._getZoneNodesRecursive(zone.id);
     if (allNodes.length === 0) return null;
-    const pad = zone.padding || 40;
+    const all = zone.padding || 40;
+    const side = (v) => (typeof v === 'number' && v >= 0 ? v : all);
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     const grow = (r) => {
       minX = Math.min(minX, r.x);
@@ -4677,7 +4678,8 @@ ${grid}`;
       if (pb) grow({ x: ab.x - (pb.w || 0), y: ab.y - (pb.n || 0), w: ab.w + (pb.w || 0) + (pb.e || 0), h: ab.h + (pb.n || 0) + (pb.s || 0) });
     }
     if (!isFinite(minX)) return null;
-    minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+    minX -= side(zone.paddingLeft); minY -= side(zone.paddingTop);
+    maxX += side(zone.paddingRight); maxY += side(zone.paddingBottom);
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
@@ -4917,6 +4919,20 @@ ${grid}`;
    * custom-routed). Siblings keep insertion order and fan on a canonical axis,
    * so each direction of a bidirectional pair lands on a stable side.
    */
+  /**
+   * Whether another link joins the same two ends. A protocol link over the
+   * physical one (a tunnel, a WireGuard link) then draws the label a line
+   * link does, sized to its text and slid clear, on its own side of the wire:
+   * its usual fixed chip is wide enough to cover the other link's label.
+   * MIRROR OF src/render/link-chips.ts `sharesItsEnds`.
+   */
+  _sharesItsEnds(linkCfg) {
+    for (const o of this._links.values())
+      if (o.id !== linkCfg.id && ((o.from === linkCfg.from && o.to === linkCfg.to) || (o.from === linkCfg.to && o.to === linkCfg.from)))
+        return true;
+    return false;
+  }
+
   _parallelOffset(linkCfg) {
     if (linkCfg.waypoints && linkCfg.waypoints.length) return { dx: 0, dy: 0 };
     const siblings = [];
@@ -4927,11 +4943,18 @@ ${grid}`;
         siblings.push(cfg);
     }
     if (siblings.length < 2) return { dx: 0, dy: 0 };
-    const dist = (siblings.indexOf(linkCfg) - (siblings.length - 1) / 2) * 9;
+    // 9px apart, more when one of them is drawn wide enough to touch the next.
+    const widest = siblings.reduce((w, l) => Math.max(w, _num(l.strokeWidth) || 0), 0);
+    const dist = (siblings.indexOf(linkCfg) - (siblings.length - 1) / 2) * Math.max(9, widest + 5);
     if (!dist) return { dx: 0, dy: 0 };
     const lo = linkCfg.from < linkCfg.to ? linkCfg.from : linkCfg.to;
     const hi = linkCfg.from < linkCfg.to ? linkCfg.to : linkCfg.from;
     const pf = this._pos(lo), pt = this._pos(hi);
+    // An orthogonal link runs along both axes: moved square to the straight
+    // line between its ends, its short leg would all but cover a sibling's.
+    // It moves the full distance on each axis instead, so the lanes nest.
+    if (linkCfg.lineStyle === 'orthogonal' && Math.min(Math.abs(pt.x - pf.x), Math.abs(pt.y - pf.y)) > 1)
+      return { dx: Math.sign(pt.y - pf.y) * dist, dy: -Math.sign(pt.x - pf.x) * dist };
     const ang = Math.atan2(pt.y - pf.y, pt.x - pf.x);
     return { dx: Math.sin(ang) * dist, dy: -Math.cos(ang) * dist };
   }
@@ -5187,16 +5210,21 @@ ${grid}`;
         // down on a left-to-right tunnel moved up.) Same for the other chips.
         const tlx = tmx + Math.sin(ta) * 16 + tloX;
         const tly = tmy - Math.cos(ta) * 16 + tloY;
-        svg = this._renderTunnel(stepId, phaseNum, tunnelPath, color, linkCfg.label, tlx, tly, op, linkCfg.dots !== false, _flow, labelScale);
+        const tShared = this._sharesItsEnds(linkCfg);
+        svg = this._renderTunnel(stepId, phaseNum, tunnelPath, color, tShared ? null : linkCfg.label, tlx, tly, op, linkCfg.dots !== false, _flow, labelScale);
+        if (tShared && linkCfg.label) svg += this._renderLinkLabel(from, to, linkCfg.label, color, op, linkCfg.labelOffset, labelScale, linkCfg, -16);
         break;
       }
       case 'wireguard': {
+        const wShared = this._sharesItsEnds(linkCfg);
+        const wLabel = wShared ? null : linkCfg.label;
         if (waypointPath) {
           const mx = (from.x + to.x) / 2 + (linkCfg.labelOffset?.x || 0), my = (from.y + to.y) / 2 + (linkCfg.labelOffset?.y || 0);
-          svg = this._renderFlow(stepId, phaseNum, waypointPath, '#65aef9', linkCfg.label, mx, my, op, linkCfg.dots !== false, _flow, labelScale);
+          svg = this._renderFlow(stepId, phaseNum, waypointPath, '#65aef9', wLabel, mx, my, op, linkCfg.dots !== false, _flow, labelScale);
         } else {
-          svg = this._renderWG(stepId, phaseNum, from.x, from.y, to.x, to.y, linkCfg.label, op, linkCfg.dots !== false, linkCfg.labelOffset, _flow, labelScale);
+          svg = this._renderWG(stepId, phaseNum, from.x, from.y, to.x, to.y, wLabel, op, linkCfg.dots !== false, linkCfg.labelOffset, _flow, labelScale);
         }
+        if (wShared && linkCfg.label) svg += this._renderLinkLabel(from, to, linkCfg.label, '#65aef9', op, linkCfg.labelOffset, labelScale, linkCfg, -14);
         break;
       }
       case 'flow': {

@@ -1,0 +1,42 @@
+{
+  "title": "Layers and zones",
+  "customNodes": [],
+  "layers": [
+    { "id": "phy", "name": "Physical" },
+    { "id": "proto", "name": "Protocols" }
+  ],
+  "pages": [
+    {
+      "id": "pg-home",
+      "name": "Overview",
+      "viewBox": "0 0 1400 900",
+      "nodes": [
+        { "id": "a", "type": "router", "x": 300, "y": 300, "label": "A" },
+        { "id": "s", "type": "router", "x": 440, "y": 300, "label": "S" },
+        { "id": "b", "type": "router", "x": 580, "y": 300, "label": "B" },
+        { "id": "d", "type": "router", "x": 900, "y": 300, "label": "D" },
+        { "id": "e", "type": "router", "x": 900, "y": 600, "label": "E" }
+      ],
+      "links": [
+        { "id": "phy", "type": "line", "from": "d", "to": "e", "label": "10G" }
+      ],
+      "anchors": [],
+      "zones": [{ "id": "z", "label": "DC", "nodes": ["a", "b"] }],
+      "flowPaths": [],
+      "policyMarkers": []
+    },
+    {
+      "id": "pg-region",
+      "name": "Region A",
+      "viewBox": "0 0 1400 900",
+      "nodes": [
+        { "id": "x", "type": "router", "x": 500, "y": 400, "label": "X" }
+      ],
+      "links": [],
+      "anchors": [],
+      "zones": [],
+      "flowPaths": [],
+      "policyMarkers": []
+    }
+  ]
+}

@@ -35,6 +35,32 @@ const CHIPS: Readonly<Record<string, Chip>> = {
   optical: { perp: 22, w: 90, h: 18 },
 };
 
+/**
+ * How far off the wire a tunnel's or WireGuard link's label sits when another
+ * link joins the same two ends: it is then a pill like a `line` link's, on the
+ * chip's side of the wire. Null for the other types and for a link alone.
+ */
+export function sharedLabelPerp(
+  link: { id: string; type: string; from: string; to: string },
+  links: readonly { id: string; from: string; to: string }[],
+): number | null {
+  if (link.type !== 'tunnel' && link.type !== 'wireguard') return null;
+  return sharesItsEnds(link, links) ? CHIPS[link.type]!.perp : null;
+}
+
+/** Whether another link joins the same two ends (engine `_sharesItsEnds`). */
+function sharesItsEnds(
+  link: { id: string; from: string; to: string },
+  links: readonly { id: string; from: string; to: string }[],
+): boolean {
+  return links.some(
+    (o) =>
+      o.id !== link.id &&
+      ((o.from === link.from && o.to === link.to) ||
+        (o.from === link.to && o.to === link.from)),
+  );
+}
+
 /** The packet chip: wider, taller with a sublabel, and not centred on its anchor. */
 const PACKET = { perp: 20, w: 138, h: 22, hSub: 32, top: 13, topSub: 19 };
 

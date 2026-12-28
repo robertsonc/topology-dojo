@@ -414,7 +414,10 @@ describe('selecting never reaches a hidden layer (CODE-06)', () => {
     const h = layered(true);
     h.editor.selectAll();
     expect(selected(h.editor).nodes).toEqual(['a', 'b', 'c', 'hid1', 'hid2']);
-    h.drag({ x: 380, y: 450 }, { x: 540, y: 600 });
+    // The zone reaches down to its shown member now, and a plain drag from
+    // inside it would move it: Shift draws the marquee there.
+    h.editor.clearSelection();
+    h.drag({ x: 380, y: 450 }, { x: 540, y: 600 }, { shiftKey: true });
     expect(selected(h.editor).nodes).toEqual(['c', 'hid1', 'hid2']);
   });
 });

@@ -52,7 +52,7 @@
  */
 import type { WiresheetLayout } from './wiresheet.js';
 import { nodeLabelRect } from './label-placement.js';
-import { linkChipRect } from './link-chips.js';
+import { linkChipRect, sharedLabelPerp } from './link-chips.js';
 import { NODE_LABEL, nodeLabelLines } from './node-labels.js';
 import { zoneBox } from './zone-box.js';
 import { portPills } from './port-pills.js';
@@ -75,6 +75,7 @@ import { LAYOUT_RULES, parseViewBox, rectGap } from '../api/layout.js';
 import {
   MARKER_LABEL_GAP,
   MARKER_LABEL_NOTE_CHARS,
+  PERP_NUDGE,
   engineNodeAABB,
   labelLines,
   longestSegment,
@@ -630,8 +631,11 @@ function placePills(
     // (#301).
     const e = attach.endpoints(l);
     // Every type but `line` draws a fixed chip of its own size, beside the
-    // wire on the engine's side, and is never slid clear (`link-chips.ts`).
-    const chip = linkChipRect(l, e ? e.from : a, e ? e.to : b);
+    // wire on the engine's side, and is never slid clear (`link-chips.ts`),
+    // save a tunnel or WireGuard link over another link: a pill as below.
+    const perp = sharedLabelPerp(l, page.links);
+    const chip =
+      perp === null ? linkChipRect(l, e ? e.from : a, e ? e.to : b) : undefined;
     if (chip === null) continue; // this type draws no centre label
     if (chip) {
       place('link', l.id, chip, null, new Set([l.from, l.to]));
@@ -639,6 +643,11 @@ function placePills(
     }
     const seg = polylineSegments(e ? [e.from, e.to] : [a, b])[0]!;
     const anchor = segmentLabelAnchor(seg);
+    if (perp !== null) {
+      // On the chip's side of the wire, at the chip's distance.
+      anchor.x += anchor.dir.y * (PERP_NUDGE + perp);
+      anchor.y -= anchor.dir.x * (PERP_NUDGE + perp);
+    }
     const s =
       typeof l.labelScale === 'number' && Number.isFinite(l.labelScale)
         ? Math.min(4, Math.max(0.25, l.labelScale))

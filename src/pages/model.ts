@@ -174,6 +174,16 @@ export function newPageId(): string {
   return `p${Date.now().toString(36)}${(_seq++).toString(36)}`;
 }
 
+/** What a copy of `name` is called: "X copy", then "X copy 2" and so on. A
+ * copy of a copy counts on instead of piling up the word. */
+export function copyName(name: string, taken: readonly string[]): string {
+  const stem = name.replace(/ copy(?: \d+)?$/, '') || name;
+  const used = new Set(taken);
+  let out = `${stem} copy`;
+  for (let n = 2; used.has(out); n++) out = `${stem} copy ${n}`;
+  return out;
+}
+
 /**
  * Deep, independent copy of a page (the flipbook duplicate). The copy gets a new
  * id and an optional new name; nothing is shared with the source.

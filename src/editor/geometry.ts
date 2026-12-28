@@ -155,7 +155,7 @@ export function linkPolyline(
   return [a, ...(link.waypoints ?? []), b];
 }
 
-function distToSegment(
+export function distToSegment(
   px: number,
   py: number,
   ax: number,

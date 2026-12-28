@@ -296,7 +296,8 @@ The editor is organized into six areas and a status bar.
      vertical link's bar goes beside the link or past the node above it. It
      keeps clear of the box and, for a node, of the four
      quick-connect arrows around it. It appears for nodes and links, not for anchors or
-     zones. For a node it holds the nine colour swatches, the page-emphasis
+     zones. For a node it holds the swatches of the chosen colour palette, a
+     **More colors** arrow that opens the whole colour picker, the page-emphasis
      star, **Bring to front**, **Send to back** and **Lock**. With two or more
      nodes selected it also has the six align buttons and the two distribute
      buttons (distribute needs three nodes). For a link it starts with the
@@ -533,6 +534,13 @@ There are two link gestures:
 - In **select** mode, hover a node and drag from one of its connection dots to
   another endpoint.
 
+Two nodes can have any number of links: a cable and the tunnel or routing
+session that runs over it, say. Draw the next one the same way, or select the
+link and press **Ctrl/Cmd+D**. It takes the routing, the pinned sides and the
+bends of the one that is there and runs beside it. Then give it its own type,
+colour, label and **Layer**, so the physical and the logical view can be shown
+one at a time.
+
 Select a link to edit its type, labels, endpoint/interface labels, VLAN, subnet,
 bandwidth, transport, line color and opacity, routing style, corner radius,
 ports, animation, direction, speed, lock state, and layer in the properties
@@ -627,7 +635,8 @@ document's cascade rules.
 
 1. Select a link. Its waypoint handles and midpoint **＋** handles appear.
 2. Drag an existing waypoint to move a bend.
-3. Drag a segment midpoint **＋** handle to insert a new waypoint.
+3. Drag a segment midpoint **＋** handle, or the selected link itself, to insert
+   a new waypoint.
 4. Double-click a waypoint to remove that bend.
 5. Choose **Straighten (clear bends)** to remove every bend.
 
@@ -659,7 +668,8 @@ positions around its auto position; the center cell restores auto placement.
   page of a flipbook.
 - Right-click empty canvas and choose **Paste here** to place the copy,
   centred as a block, at that point.
-- Use **Ctrl/Cmd+D** to duplicate.
+- Use **Ctrl/Cmd+D** to duplicate. Copies go to the nearest clear place. With only
+  links selected, each gets a second link beside it, between the same two ends.
 - Copy only appearance with **Ctrl/Cmd+Alt+C**, then select compatible targets
   and use **Ctrl/Cmd+Alt+V**. **Copy format** and **Paste format** are also in
   the **More actions** menu at the right of the properties panel's header, and
@@ -895,8 +905,8 @@ The **Page** tab edits the page on show:
 - **Story**: the **Caption** and the **Emphasis** (see
   [Captions and emphasis](#captions-and-emphasis)).
 - **Playback** (closed at first): **Hold (ms)** and **Transition**.
-- **Annotations** (closed at first, with a count): the **zone**, **flow** and
-  **marker** buttons and the editors for the page's zones, flow paths and
+- **Annotations** (closed at first, with a count): the **zone**, **flow**,
+  **marker**, **text** and **note** buttons and the editors for the page's zones, flow paths and
   policy markers (see [section 7](#7-zones-flows-markers-layers-and-legend)).
 
 The **Document** tab edits the whole document:
@@ -947,11 +957,14 @@ anchor or zone has **More actions** and no lock button.
   **Bring to front**.
 - **Data** (closed): **IP address** on devices (stored as the metadata key `ip`),
   **Metadata** (key and value, with a plus button to add
-  an entry), **Link** (`href` — Ctrl/Cmd+click follows it in the editor, and SVG
-  exports and public share views render it as a real clickable link; a link of
-  the form `#page=<page id>` jumps to another page of the same document
-  instead, and draw.io export keeps it as a draw.io page link), **Tooltip**
-  (shown on hover) and **Layer**.
+  an entry), **Link** (`href`), **Tooltip** (shown on hover) and **Layer** (a
+  list of the layers the document declares). **Link** is a list too: none, a
+  **Web address**, or a page of the document by its name. Ctrl/Cmd+click
+  follows it in the editor. A web address is a real clickable link in SVG
+  exports and public share views. A page link jumps to that page in the editor
+  and in **Present**, and draw.io export keeps it as a draw.io page link. It is
+  stored as `#page=<page id>`; the id is on the Page tab (**Page ID**), and a
+  page's number or name typed as an address (`#page=2`) is turned into it.
 
 Under the sections are the **Group into zone** and **Add policy marker**
 buttons.
@@ -968,9 +981,20 @@ to cover it), so `validate_topology` and `inspect_render` agree with the
 drawn rectangle.
 
 **Colour.** Every colour field is one button showing a swatch and the value
-("Auto" while unset). It opens a small popover with the nine palette swatches,
-a hex field and an **Auto** button that clears the colour. Typing a hex value
-updates the swatches as you go. Escape, or a click outside, closes the popover
+("Auto" while unset). It opens a popover with:
+
+- a list of palettes and the swatches of the chosen one. **TIA-598 fiber
+  colors** has the twelve fiber and buffer tube colours in order, **Fiber
+  jackets** the usual jacket colours by fibre type, and **Color-blind safe**,
+  **Spectrum** and **Greys** are there besides the editor's own. TIA-598 fixes
+  its colours by Munsell notation, so the swatches are screen approximations;
+- the colours of your own you used last, in this browser;
+- **Hue**, **Saturation** and **Lightness** sliders, the system's colour picker
+  and a hex field, for any colour at all;
+- an **Auto** button that clears the colour.
+
+The palette is a choice of this browser. The document stores the colour's hex
+value. Escape, or a click outside, closes the popover
 and focus goes back to the button.
 
 **Link attachment.** The section opens with a line saying what applies to this
@@ -1028,12 +1052,16 @@ sections holds the **Analyze path** button (see
 
 ### Add annotations
 
-The **Annotations** section of the Page tab has three buttons, each a plus icon
+The **Annotations** section of the Page tab has five buttons, each a plus icon
 and a word:
 
 - **zone** — seeds a zone from all currently selected nodes;
 - **flow** — seeds an ordered flow path from the selected nodes;
-- **marker** — attaches a policy marker to the first selected node.
+- **marker** — attaches a policy marker to the first selected node;
+- **text** — puts free text on the page, ready to be typed into;
+- **note** — puts a sticky note on the page, ready to be typed into. It is a
+  text node with a fill and a border, so its colours, width and body text are
+  edited like any other's.
 
 Select the nodes before creating the annotation. A marker requires a selected
 node. With nodes selected the Selection tab has the same actions: **Group into
@@ -1058,8 +1086,15 @@ Visio and PowerPoint exports leave it out.
 
 Zones are always the bottom layer — behind nodes, links, and anchors, for
 drawing and for clicks. Anything inside a zone (including a node's label) wins
-the click. Dragging from a zone's empty space rubber-bands the nodes inside it;
-a plain click there selects the zone.
+the click. Dragging from a zone's empty space moves the zone with everything in
+it; **Shift**+drag there rubber-bands the nodes inside instead. A plain click
+selects the zone. The selected zone shows a frame around each of its members,
+and a dashed amber one around a node that stands inside without belonging to
+it, which would be left behind; **Add to zone** in the panel takes it in.
+
+Drag an edge or a corner of the selected zone to resize it. A zone always
+encloses its members, so what changes is the space around them on that side:
+**Padding top**, **right**, **bottom** and **left**, over the zone's **Padding**.
 
 The membership editor uses chips. Zone membership is node-only:
 
@@ -1090,8 +1125,8 @@ in a glass pill that word-wraps at about 26 characters (set **Label width**
 in px, 40–600, to wrap narrower or wider — explicit newlines are kept). The
 **Label placement** compass shifts it off that spot (`labelOffset` in the
 API, the same `{x, y}` a link label takes). A label that would cover a node,
-a zone title or another label slides along its segment by up to one pill
-width to find clear space; link centre labels and marker labels do the same.
+a zone title or another label slides along its segment by up to two pill
+widths to find clear space; link centre labels and marker labels do the same.
 
 Each hop rides the link that joins its two waypoints, so the flow stays on a
 curved, bused (waypointed), orthogonal or ported link; a pair with no
@@ -1173,8 +1208,9 @@ properties panel; nothing is drawn that the document does not say.
    (`tierZones`; zones gain **Label edge** top / bottom). Problems warns on
    an undeclared tier and on a link that skips a tier.
 4. **Port pills** (Page tab → _Links_ → **Port labels → pill on the node edge**).
-   Each endpoint label (the link's Port A / Port Z) draws as a dark pill on
-   the node edge at the attach point, rotated to the side, instead of a
+   Each endpoint label (the link's Port A / Port Z) draws as a pill on
+   the node edge at the attach point, upright while there is room and rotated
+   to the side when the pills of a top or bottom edge would collide, instead of a
    glass chip beside the wire. Pair it with the link anchor box's
    **Distribute ends** so pills take even slots; a node's own **Port
    labels** overrides the page. Problems warns on pills that overlap or land
@@ -1214,14 +1250,17 @@ agents. It evaluates all pages and classifies findings as errors or warnings.
 Typical findings include missing references, duplicate identifiers, invalid
 values, overlap, crowding, and off-page content.
 
-- Expand **Problems** to see details.
+- Expand **Problems** to see details. With several pages it lists this page's
+  problems and those of the document, and says how many are on other pages;
+  **Show → All pages** lists them all, under each page's name.
 - Select a problem to switch to its page and focus the related element when one
   is available. The properties panel shows the tab where it is fixed, opens the
   section that holds the field at fault and puts the focus on that field; for a
   problem about a page or the document it shows the **Page** or **Document**
   tab.
 - Turn on-canvas problem badges on or off with **View → Problem badges**.
-- Click a badge to open the related problem.
+- Rest the pointer on a badge to read the problem; click it to open the problem
+  in the list.
 
 Rendering is intentionally tolerant of many warnings so a diagram can remain
 viewable while the author fixes it. Treat errors as document defects and review
@@ -1260,7 +1299,8 @@ The pages bar under the canvas shows the current page number and total.
 
 - Choose **Add page** (the button with a plus icon; its tooltip reads "Add
   blank page") to add a blank page.
-- Choose **Duplicate page** to deep-copy the current page.
+- Choose **Duplicate page** to deep-copy the current page. The copy is named after
+  it ("Overview copy").
 - Click a page chip, or Tab to it and press Enter, to go to that page.
 - Double-click a page name, or press F2 on its chip, to rename it.
 - Drag a page chip to reorder pages.
@@ -1294,8 +1334,12 @@ renders exactly as exports do (caption, legend, emphasis, fade transitions),
 looping on each page's hold time. Use **←/→** (or **PageUp/PageDown**) to step manually, **Space** to
 pause/resume autoplay, and **Escape** to exit. The bar at the foot of the
 screen has **Previous page**, **Play or pause**, **Next page** and **Exit**
-buttons, and its stage is dark in both themes, so the bar reads the same in the
-light theme.
+buttons, dark in both themes; the stage has the page's own background. Pages are
+framed by what is drawn on them, one frame for all pages of the same size, so a
+small diagram fills the screen and nothing jumps from page to page. A page with
+a sheet frame, a key, a caption or port tables keeps its own frame. An element
+whose **Link** is a page (see [The properties panel](#the-properties-panel)) shows a
+pointer; click it, or Tab to it and press **Enter**, to go there.
 
 ### Captions and emphasis
 

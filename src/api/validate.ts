@@ -7,7 +7,7 @@
  * `parseDoc` (persist) guarantees structural shape; this checks meaning.
  */
 import { BACKDROP_NAMES, isBackdropName } from '../render/backdrops.js';
-import { pageLinkTarget } from './page-link.js';
+import { pageLinkHref, pageLinkTarget } from './page-link.js';
 import { PANEL_SCALE_MAX, PANEL_SCALE_MIN } from '../render/wiresheet-scale.js';
 import type { TopologyDocument } from '../pages/model.js';
 import { isBuiltinNodeType, isLinkType } from './builtins.js';
@@ -245,11 +245,19 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
         err(where, 'href must not use the javascript: scheme');
       else if (pageLinkTarget(h) !== null) {
         const target = pageLinkTarget(h)!;
-        if (!linkablePages.has(target))
+        if (!linkablePages.has(target)) {
+          // A page's number is the natural guess; say what would work.
+          const meant = /^\d+$/.test(target)
+            ? doc.pages[Number(target) - 1]
+            : doc.pages.find((p) => p.name === target);
           warn(
             where,
-            `page link "${h.slice(0, 60)}" points at no page in this document`,
+            `page link "${h.slice(0, 60)}" points at no page in this document` +
+              (meant
+                ? ` (page "${meant.name}" is ${pageLinkHref(meant.id)})`
+                : ''),
           );
+        }
       } else if (!/^https?:\/\//i.test(h.trim()))
         warn(
           where,

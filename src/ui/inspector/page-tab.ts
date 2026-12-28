@@ -45,6 +45,7 @@ function pageRows(ctx: InspectorContext): string {
   const [, , w, h] = page.viewBox.split(/\s+/).map(Number);
   return (
     `<label class="insp-row"><span>Name</span><input id="p-name" value="${esc(page.name)}"/></label>` +
+    `<label class="insp-row" title="What links to this page use (#page=${esc(page.id)}), here and through the API"><span>Page ID</span><input id="p-id" class="data" value="${esc(page.id)}" readonly/></label>` +
     `<div class="insp-row"><span>Canvas</span><span class="insp-pair">` +
     `<input type="number" id="p-w" min="1" value="${w || 0}" aria-label="Canvas width" title="Width"/>` +
     `<input type="number" id="p-h" min="1" value="${h || 0}" aria-label="Canvas height" title="Height"/></span></div>` +

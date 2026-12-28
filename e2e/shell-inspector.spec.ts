@@ -688,8 +688,8 @@ test('keyboard focus stays on the control after the panel redraws', async ({
   const colour = page.locator('#inspector .colour-btn').first();
   await colour.focus();
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Shift+Tab');
-  await page.keyboard.press('Shift+Tab');
+  // Back from the hex field: the colour picker, the three sliders, the swatches.
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+Tab');
   await expect(page.locator('#inspector .colour-pop .sw:focus')).toHaveCount(1);
   await page.keyboard.press('Enter');
   await expect(page.locator('#inspector .colour-btn').first()).toBeFocused();

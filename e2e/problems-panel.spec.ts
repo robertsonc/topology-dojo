@@ -4,6 +4,7 @@ import {
   clickNode,
   inspectorSection,
   inspectorTab,
+  overlapTwoNodes,
 } from './helpers.js';
 
 /**
@@ -14,12 +15,9 @@ test('a problem names its elements, rings them on click, and can be hidden', asy
   page,
 }) => {
   await bootEditor(page);
-  // A node from the palette and a duplicate of it: unconnected, and one grid
-  // step apart, so they overlap. That raises a validation warning about each
-  // and a layout warning about the pair. (A second palette click no longer
-  // lands on the first node, so the overlap comes from a duplicate.)
-  await page.locator('.pitem').first().click();
-  await page.keyboard.press('Control+d');
+  // Two unconnected nodes that overlap: a validation warning about each and a
+  // layout warning about the pair.
+  await overlapTwoNodes(page);
 
   const count = page.locator('#prob-count');
   await expect(count).not.toHaveText('0');
@@ -71,6 +69,7 @@ test('a jump to a problem about a field opens its section and focuses it', async
   await clickNode(page, 'fw');
   await inspectorSection(page, 'Data');
   const href = page.locator('#inspector [data-key="href"]');
+  await page.locator('#inspector [data-link-kind]').selectOption('web');
   await href.fill('ftp://example.com/fw');
   await href.press('Enter');
   await expect(page.locator('#saved')).toHaveText('✓ saved');

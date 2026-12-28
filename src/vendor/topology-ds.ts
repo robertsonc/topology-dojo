@@ -245,7 +245,13 @@ export interface ZoneConfig {
   description?: string;
   color?: string;
   borderStyle?: 'dashed' | 'solid' | 'dotted';
+  /** Space between the members and the frame, px (absent or 0 = 40). */
   padding?: number;
+  /** The same for one side; wins over `padding` there. 0 is allowed. */
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
   labelAlign?: 'left' | 'center' | 'right';
   /** Caption at the top edge (default) or the bottom edge (a tier band). */
   labelPosition?: 'top' | 'bottom';
