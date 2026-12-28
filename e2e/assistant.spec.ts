@@ -37,6 +37,9 @@ class Server {
   turn: Turn = () => [];
   refuse: AgentRefusal | null = null;
   conflict = false;
+  /** The change log cannot be reached; counts who tried. */
+  logDown = false;
+  logMissed = 0;
   /** Set to hold the canvas's saves until it resolves. */
   saving: Promise<void> | null = null;
   /** Set to hold a turn until it resolves. */
@@ -178,6 +181,15 @@ class Server {
     if (path.endsWith('/operations')) {
       const commit = body() as unknown as CommitRequest;
       await this.saving;
+      // Sent again after a lost answer: it is known by its id.
+      const done = this.log.find((c) => c.operationId === commit.operationId);
+      if (done)
+        return json({
+          ok: true,
+          revision: done.revision,
+          rebased: done.revision > commit.baseRevision + 1,
+          summary: {},
+        });
       const rebased = commit.baseRevision !== this.revision;
       const revision = this.commit(commit.operations, 'ui', commit.operationId);
       return json({ ok: true, revision, rebased, summary: {} });
@@ -185,6 +197,10 @@ class Server {
     if (path.endsWith('/manifest'))
       return json({ id: 'ws_e2e', revision: this.revision, pages: [] });
     if (path.endsWith('/changes')) {
+      if (this.logDown) {
+        this.logMissed += 1;
+        return route.abort('connectionreset');
+      }
       // As the coordinator does: a page at a time, short with operations.
       const since = Number(url.searchParams.get('since') ?? 0);
       const detailed = url.searchParams.get('detail') === 'operations';
@@ -536,6 +552,39 @@ for (const [others, still] of [
     expect(at('user').label).toBe(`User ${others}`);
     expect(at('ec').x).toBe(moved);
   });
+
+test('a save that cannot read the change log keeps the undo history', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  const x = () =>
+    server.document.pages[1]!.nodes.find((node) => node.id === 'ec')!.x;
+  const start = x();
+  await clickNode(page, 'ec');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(x).toBeGreaterThan(start);
+
+  // The next save meets someone else's change just as the connection goes.
+  const moved = x();
+  server.logDown = true;
+  server.commit(rename('Theirs', [0])(server.document), 'ui', 'op_theirs');
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => server.logMissed).toBeGreaterThan(0);
+  server.logDown = false;
+  await expect(page.locator('#workspaceLabel')).toHaveText(
+    `Cloud · r${server.revision}`,
+    { timeout: 15_000 },
+  );
+  expect(server.log.filter((change) => change.source === 'ui')).toHaveLength(3);
+
+  await page.locator('#page-canvas').focus();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(x).toBe(start);
+  expect(moved).toBeGreaterThan(start);
+  expect(label(server, 0)).toBe('Theirs');
+});
 
 test('Escape closes the drawer and leaves the turn running; Stop ends it', async ({
   page,

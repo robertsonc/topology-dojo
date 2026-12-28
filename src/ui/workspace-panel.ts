@@ -1557,7 +1557,8 @@ export function mountWorkspacePanel(
   /**
    * The revisions between the canvas and `revision`, when an assistant turn is
    * among them; otherwise nothing. Null when one is, or may be, but they cannot
-   * be followed one by one. Only a help for undo, so it never fails.
+   * be followed one by one. Fails when the log cannot be read, as reading the
+   * snapshot does: whoever asks tries both again later.
    */
   async function changesWithTurns(
     workspace: ActiveWorkspace,
@@ -1566,27 +1567,22 @@ export function mountWorkspacePanel(
   ): Promise<ChangesResult['changes'] | null> {
     const since = workspace.revision;
     if (revision <= since) return [];
-    try {
-      const log =
-        known &&
-        known.revision >= revision &&
-        known.changes.some((change) => change.revision === since + 1)
-          ? known.changes
-          : await readLog(workspace.id, since, revision, 'summary');
-      if (!log) return null;
-      if (
-        !log.some(
-          (change) =>
-            change.revision > since && change.source === 'in-ui-agent',
-        )
+    const log =
+      known &&
+      known.revision >= revision &&
+      known.changes.some((change) => change.revision === since + 1)
+        ? known.changes
+        : await readLog(workspace.id, since, revision, 'summary');
+    if (!log) return null;
+    if (
+      !log.some(
+        (change) => change.revision > since && change.source === 'in-ui-agent',
       )
-        return [];
-      return revision - since > MAX_STEP_REVISIONS
-        ? null
-        : await readLog(workspace.id, since, revision, 'operations');
-    } catch {
-      return null;
-    }
+    )
+      return [];
+    return revision - since > MAX_STEP_REVISIONS
+      ? null
+      : readLog(workspace.id, since, revision, 'operations');
   }
 
   function adoptWorkspaceSnapshot(
