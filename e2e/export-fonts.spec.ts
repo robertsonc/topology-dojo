@@ -70,8 +70,11 @@ test('the PNG export draws labels in a fixed-width face', async ({ page }) => {
   // fixed-width face 16 "M" and 16 "i" span the same width; in the default
   // serif the "i" run is about a third of the "M" run.
   const widths = await page.evaluate(async (b64) => {
-    const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
-    const bitmap = await createImageBitmap(blob);
+    // Decoded here: the page's policy does not let it fetch a data: URL.
+    const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bitmap = await createImageBitmap(
+      new Blob([raw], { type: 'image/png' }),
+    );
     const canvas = document.createElement('canvas');
     canvas.width = bitmap.width;
     canvas.height = bitmap.height;
