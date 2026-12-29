@@ -125,6 +125,11 @@ export function linkFieldHtml(
   );
 }
 
+/** What to store for the text of a link field: a blank one is no link. */
+export function linkFieldValue(text: string): string | undefined {
+  return text.trim() ? text : undefined;
+}
+
 /** Wire the link fields under `root`. The panel's wiring stores the text. */
 export function wireLinkFields(
   root: ParentNode,

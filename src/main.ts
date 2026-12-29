@@ -175,6 +175,7 @@ import { barColours } from './ui/palettes.js';
 import {
   layerOptions,
   linkFieldHtml,
+  linkFieldValue,
   parentZoneOptions,
   type RefOption,
   refSelectHtml,
@@ -4758,7 +4759,11 @@ function wireFields(
         );
       } else {
         el.addEventListener('input', () => {
-          set(key, el.value, !editing);
+          set(
+            key,
+            key === 'href' ? linkFieldValue(el.value) : el.value,
+            !editing,
+          );
           editing = true;
         });
       }
@@ -5292,7 +5297,8 @@ function wireAnnotations(): void {
           } else {
             const kind = el.dataset.akind;
             el.addEventListener('input', () => {
-              let val: unknown = el.value;
+              let val: unknown =
+                key === 'href' ? linkFieldValue(el.value) : el.value;
               if (kind === 'refs')
                 val = el.value.split(/[\s,]+/).filter(Boolean);
               setA(key, val, !editing);
@@ -6100,6 +6106,7 @@ function deletePage(i: number): void {
   else if (i < current) current -= 1;
   showPage(doc.pages[current]!);
   renderFilmstrip();
+  renderProblems(); // the pages after it have new numbers
   markDirty();
 }
 
@@ -6111,6 +6118,7 @@ function reorderPage(from: number, to: number): void {
   doc.pages.splice(to, 0, moved!);
   current = doc.pages.indexOf(cur);
   renderFilmstrip();
+  renderProblems(); // the pages it passed have new numbers
   markDirty();
 }
 
@@ -6141,6 +6149,8 @@ function selectPage(i: number): void {
   });
   updateFramesIndicator();
   scrollActiveFrameIntoView();
+  // The list, its count and the badges are those of the page on show.
+  renderProblems();
 }
 
 /* Toolbar */

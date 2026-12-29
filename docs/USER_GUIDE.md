@@ -1304,8 +1304,8 @@ The top bar's **Tidy** button runs tidy; the menu beside it, and
   zones, each zone is arranged and moved as one block, nested zones inside
   their parent, so zones do not overlap or enclose nodes that are not theirs.
   Members of a zone with a **Map backdrop** keep their places on the map, and
-  zones that share a node are laid out around it. If the zones do not fit, the
-  page grows.
+  zones that share a node are laid out around it. If the nodes or the zones do
+  not fit without crowding, the page grows: a long chain makes a tall page.
 - Locked nodes are never moved by tidy, balance or arrange. Balance lines a
   row or column up on its locked member, and skips re-centring the page.
 - **Fit page to content**: resize the page around its current content, including

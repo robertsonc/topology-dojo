@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   linkFieldHtml,
+  linkFieldValue,
   parentZoneOptions,
   refSelectHtml,
   resolveTypedLink,
@@ -39,6 +40,14 @@ describe('the Link field', () => {
     expect(page).toContain('data-link-text hidden');
     const gone = linkFieldHtml('data-key', 'href', '#page=x', PAGES, 'pg-a');
     expect(gone).not.toContain('data-link-text hidden');
+  });
+});
+
+describe('the text of a link field', () => {
+  it('is no link when it is blank', () => {
+    expect(linkFieldValue('')).toBeUndefined();
+    expect(linkFieldValue('  ')).toBeUndefined();
+    expect(linkFieldValue('https://example.com')).toBe('https://example.com');
   });
 });
 

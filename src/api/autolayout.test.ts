@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { Page } from '../pages/model.js';
 import { createDocument } from './builder.js';
-import { analyzeLayout } from './layout.js';
+import { analyzeLayout, nodeFootprint } from './layout.js';
 import { autoLayout, layoutPage } from './autolayout.js';
 
 const overlaps = (doc: Parameters<typeof analyzeLayout>[0]): number =>
@@ -226,5 +226,84 @@ describe('arrange respects locks and the chosen algorithm inside zones', () => {
         algorithm,
       ).toEqual([]);
     }
+  });
+});
+
+describe('a page too small for its nodes', () => {
+  const ALGORITHMS = ['hierarchical', 'grid', 'circular', 'force'] as const;
+  const chain = (n: number): Page => {
+    const d = createDocument().page();
+    for (let i = 0; i < n; i++)
+      d.node({ id: `n${i}`, type: 'router', x: 100, y: 100, label: `R${i}` });
+    for (let i = 1; i < n; i++)
+      d.link({ id: `l${i}`, type: 'line', from: `n${i - 1}`, to: `n${i}` });
+    return d.build().pages[0]!;
+  };
+  const crowded = (page: Page): number =>
+    overlaps({ title: 't', customNodes: [], pages: [page] });
+  const hangsOver = (page: Page): string[] => {
+    const [x, y, w, h] = page.viewBox.split(' ').map(Number) as number[];
+    return page.nodes
+      .filter((n) => {
+        const f = nodeFootprint(n);
+        return (
+          f.x < x! || f.y < y! || f.x + f.w > x! + w! || f.y + f.h > y! + h!
+        );
+      })
+      .map((n) => n.id);
+  };
+
+  it.each(ALGORITHMS)('%s grows it instead of piling them up', (algorithm) => {
+    for (const n of [8, 20, 100]) {
+      const page = chain(n);
+      layoutPage(page, { algorithm });
+      expect(crowded(page), `${n} nodes`).toBe(0);
+      expect(hangsOver(page), `${n} nodes`).toEqual([]);
+      const again = chain(n);
+      layoutPage(again, { algorithm });
+      expect(again.nodes).toEqual(page.nodes);
+      expect(again.viewBox).toBe(page.viewBox);
+    }
+  });
+
+  it('tiered grows it for a long row', () => {
+    const page = chain(40);
+    for (const n of page.nodes) n.tier = 'core';
+    layoutPage(page, {
+      algorithm: 'tiered',
+      tiers: [{ id: 'core' }],
+      reserveRight: 200,
+    });
+    expect(crowded(page)).toBe(0);
+    expect(hangsOver(page)).toEqual([]);
+    // What a port table needs at the edge stays free.
+    const width = Number(page.viewBox.split(' ')[2]);
+    const ends = page.nodes.map((n) => nodeFootprint(n)).map((f) => f.x + f.w);
+    expect(width - Math.max(...ends)).toBeGreaterThanOrEqual(200);
+  });
+
+  it.each(['TB', 'LR'] as const)(
+    'hierarchical keeps a deep chain in order, %s',
+    (direction) => {
+      const page = chain(30);
+      layoutPage(page, { algorithm: 'hierarchical', direction });
+      const at = page.nodes.map((n) => (direction === 'TB' ? n.y : n.x));
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(new Set(at).size).toBe(30);
+    },
+  );
+
+  it.each(ALGORITHMS)('%s leaves one alone that has room', (algorithm) => {
+    const page = chain(6);
+    layoutPage(page, { algorithm });
+    expect(page.viewBox).toBe(chain(6).viewBox);
+  });
+
+  it.each(ALGORITHMS)('%s makes room round a locked node', (algorithm) => {
+    const page = chain(40);
+    Object.assign(page.nodes[7]!, { x: 525, y: 350, locked: true });
+    layoutPage(page, { algorithm });
+    expect(page.nodes[7]).toMatchObject({ x: 525, y: 350 });
+    expect(crowded(page)).toBe(0);
   });
 });

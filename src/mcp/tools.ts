@@ -2211,7 +2211,7 @@ export function createTools(store: TopologyStore, deps: ToolDeps): ToolDef[] {
     {
       name: 'layout_topology',
       description:
-        'Arrange from scratch with a layout algorithm (tidy only de-overlaps existing positions). Links inform structure; zone members stay together; locked nodes stay put. In place; returns how many nodes moved.',
+        'Arrange from scratch with a layout algorithm (tidy only de-overlaps existing positions). Links inform structure; zone members stay together; locked nodes stay put. A page too small for the result grows (its viewBox) rather than overlap nodes. In place; returns how many nodes moved.',
       inputShape: {
         topologyId,
         pageIndex: pageScope,
@@ -2344,7 +2344,8 @@ export function createTools(store: TopologyStore, deps: ToolDeps): ToolDef[] {
                   wiresheet: {
                     scale: scaleLabel(ws.scale),
                     panels: ws.panels.length,
-                    cables: ws.ends.length,
+                    // A cable has two ends; one plugged in makes it a cable.
+                    cables: new Set(ws.ends.map((e) => e.linkId)).size,
                     notes: ws.notes,
                   },
                 }

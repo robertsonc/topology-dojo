@@ -11,7 +11,12 @@
  */
 import type { Page, TopologyDocument } from '../pages/model.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
-import { LAYOUT_RULES, nodeFootprint, parseViewBox } from './layout.js';
+import {
+  LAYOUT_RULES,
+  nodeFootprint,
+  parseViewBox,
+  rectGap,
+} from './layout.js';
 import {
   carryAttachments,
   isLocked,
@@ -47,8 +52,8 @@ export interface AutoLayoutOptions {
   spacing?: number;
   /**
    * Run the tidy finisher (de-overlap + keep-in-bounds) after (default true).
-   * On a page with zones it only separates nodes, within their own zone, and
-   * the page grows instead of squeezing them in.
+   * On a page with zones it only separates nodes, within their own zone. With
+   * or without zones, a page too small to hold the nodes apart grows.
    */
   tidy?: boolean;
   /**
@@ -107,17 +112,25 @@ function gridLayout(page: Page, vb: number[], spacing: number): void {
   });
 }
 
-function circularLayout(page: Page, vb: number[], spacing: number): void {
+/** Nodes on a circle inside the page; with `roomy`, on as wide a one as holds
+ * them apart, clear of the page's left and top edges. */
+function circularLayout(
+  page: Page,
+  vb: number[],
+  spacing: number,
+  roomy = false,
+): void {
   const [vx, vy, vw, vh] = vb as [number, number, number, number];
   const n = page.nodes.length;
-  const cx = vx + vw / 2;
-  const cy = vy + vh / 2;
+  const m = LAYOUT_RULES.edgeMargin;
   const { cw, ch } = cell(page, spacing);
   // radius from circumference need (n cells) and the page bounds.
   const need = (n * Math.max(cw, ch)) / (2 * Math.PI);
-  const bound =
-    Math.min(vw, vh) / 2 - LAYOUT_RULES.edgeMargin - Math.max(cw, ch) / 2;
-  const r = n <= 1 ? 0 : Math.max(Math.min(need, bound), Math.max(cw, ch));
+  const bound = Math.min(vw, vh) / 2 - m - Math.max(cw, ch) / 2;
+  const within = roomy ? need : Math.min(need, bound);
+  const r = n <= 1 ? 0 : Math.max(within, Math.max(cw, ch));
+  const cx = vx + (roomy ? Math.max(vw / 2, m + r + cw / 2) : vw / 2);
+  const cy = vy + (roomy ? Math.max(vh / 2, m + r + ch / 2) : vh / 2);
   page.nodes.forEach((node, i) => {
     const a = (i / n) * 2 * Math.PI - Math.PI / 2;
     node.x = cx + r * Math.cos(a);
@@ -191,15 +204,31 @@ function hierarchicalLayout(
   });
 }
 
-function forceLayout(page: Page, vb: number[], spacing: number): void {
-  const [vx, vy, vw, vh] = vb as [number, number, number, number];
+/** How many cells' sides apart a roomy force layout aims to keep its nodes. */
+const FORCE_ROOM = 1.25;
+
+/** Force-directed inside the page; with `roomy`, inside one of the same shape
+ * that is large enough for every node. */
+function forceLayout(
+  page: Page,
+  vb: number[],
+  spacing: number,
+  roomy = false,
+): void {
+  const [vx, vy, pw, ph] = vb as [number, number, number, number];
   const m = LAYOUT_RULES.edgeMargin;
   const nodes = page.nodes;
   const n = nodes.length;
+  const { cw, ch } = cell(page, spacing);
+  const scale = roomy
+    ? Math.max(1, FORCE_ROOM * Math.sqrt((n * cw * ch) / (pw * ph)))
+    : 1;
+  const vw = pw * scale;
+  const vh = ph * scale;
   const ids = new Set(nodes.map((x) => x.id));
   const edges = page.links.filter((l) => ids.has(l.from) && ids.has(l.to));
   // Deterministic seed: a circle.
-  circularLayout(page, vb, spacing);
+  circularLayout(page, [vx, vy, vw, vh], spacing);
   const k = Math.sqrt(((vw - 2 * m) * (vh - 2 * m)) / Math.max(1, n)) * 0.8;
   const idx = new Map(nodes.map((x, i) => [x.id, i]));
   let temp = Math.min(vw, vh) / 8;
@@ -477,11 +506,13 @@ function applyAlgorithm(
   vb: number[],
   spacing: number,
   opts: AutoLayoutOptions,
+  roomy = false,
 ): void {
   if (opts.algorithm === 'tiered') tieredLayout(page, vb, { ...opts, spacing });
   else if (opts.algorithm === 'grid') gridLayout(page, vb, spacing);
-  else if (opts.algorithm === 'circular') circularLayout(page, vb, spacing);
-  else if (opts.algorithm === 'force') forceLayout(page, vb, spacing);
+  else if (opts.algorithm === 'circular')
+    circularLayout(page, vb, spacing, roomy);
+  else if (opts.algorithm === 'force') forceLayout(page, vb, spacing, roomy);
   else hierarchicalLayout(page, vb, spacing, opts.direction ?? 'TB');
 }
 
@@ -601,6 +632,88 @@ function zoneAwareLayout(
   return carried;
 }
 
+/* ── pages without zones ─────────────────────────────────────────────── */
+
+/** Run the algorithm. A locked node stays exactly where it was: the others are
+ * arranged, and the finisher moves them clear of it. */
+function arrangeNodes(
+  page: Page,
+  vb: number[],
+  spacing: number,
+  opts: AutoLayoutOptions,
+  roomy: boolean,
+): void {
+  const locked = page.nodes
+    .filter(isLocked)
+    .map((node) => ({ node, x: node.x, y: node.y }));
+  applyAlgorithm(page, vb, spacing, opts, roomy);
+  for (const { node, x, y } of locked) Object.assign(node, { x, y });
+}
+
+/**
+ * Whether the page is too small: arranged and tidied inside it, some of the
+ * nodes would end up on top of each other, or nearly.
+ */
+function needsRoom(
+  page: Page,
+  vb: number[],
+  spacing: number,
+  opts: AutoLayoutOptions,
+): boolean {
+  const [, , vw, vh] = vb as [number, number, number, number];
+  let area = 0;
+  for (const n of page.nodes) {
+    const f = nodeFootprint(n);
+    area += f.w * f.h;
+  }
+  if (area > vw * vh) return true;
+  const trial: Page = {
+    ...page,
+    nodes: page.nodes.map((n) => ({ ...n })),
+    links: structuredClone(page.links),
+    anchors: [],
+    // A tiered row keeps the members of a zone together.
+    zones: structuredClone(page.zones ?? []),
+  };
+  arrangeNodes(trial, vb, spacing, opts, false);
+  tidyPage(trial, { snapToGrid: false });
+  return crowded(trial);
+}
+
+/** Whether two nodes that could be moved apart are closer than they should be. */
+function crowded(page: Page): boolean {
+  const boxes = page.nodes.map(nodeFootprint);
+  return page.nodes.some((a, i) =>
+    page.nodes.some(
+      (b, j) =>
+        j > i &&
+        !(isLocked(a) && isLocked(b)) &&
+        rectGap(boxes[i]!, boxes[j]!) < LAYOUT_RULES.minNodeGap,
+    ),
+  );
+}
+
+/**
+ * Grow the page to hold its nodes with a margin; it never shrinks. A locked
+ * node is where its owner put it, on the page or off it, and does not count.
+ * `reserveRight` stays free at that edge too (a tiered page's port table).
+ */
+function growPage(page: Page, reserveRight = 0): void {
+  const m = LAYOUT_RULES.edgeMargin;
+  const [vx, vy, vw, vh] = parseViewBox(page.viewBox);
+  let [left, top, right, bottom] = [vx, vy, vx + vw, vy + vh];
+  for (const n of page.nodes) {
+    if (isLocked(n)) continue;
+    const f = nodeFootprint(n);
+    left = Math.min(left, Math.floor(f.x - m));
+    top = Math.min(top, Math.floor(f.y - m));
+    right = Math.max(right, Math.ceil(f.x + f.w + m + reserveRight));
+    bottom = Math.max(bottom, Math.ceil(f.y + f.h + m));
+  }
+  if (left < vx || top < vy || right > vx + vw || bottom > vy + vh)
+    page.viewBox = `${left} ${top} ${right - left} ${bottom - top}`;
+}
+
 /** Arrange a page with the given algorithm (mutates); returns count moved. */
 export function layoutPage(page: Page, opts: AutoLayoutOptions): number {
   if (page.nodes.length < 2) return 0;
@@ -611,21 +724,18 @@ export function layoutPage(page: Page, opts: AutoLayoutOptions): number {
   // Tiered rows are the structure a wiring sheet's zones follow (tier
   // bands), so the zone-aware packer must not override them.
   const zoned = opts.algorithm !== 'tiered' && (page.zones?.length ?? 0) > 0;
-  const carried = zoned
-    ? zoneAwareLayout(page, vb, spacing, opts)
-    : new Set<string>();
-  if (!zoned) applyAlgorithm(page, vb, spacing, opts);
-
-  // A locked node stays exactly where it was: the algorithm arranged the
-  // others, and the tidy pass below moves them clear of it.
-  const origById = new Map(orig.map((o) => [o.id, o]));
-  for (const n of page.nodes) {
-    const o = origById.get(n.id);
-    if (o && isLocked(n)) {
-      n.x = o.x;
-      n.y = o.y;
+  const roomy =
+    !zoned && opts.tidy !== false && needsRoom(page, vb, spacing, opts);
+  let carried = new Set<string>();
+  if (zoned) {
+    carried = zoneAwareLayout(page, vb, spacing, opts);
+    // As in `arrangeNodes`: what is locked stays exactly where it was.
+    const origById = new Map(orig.map((o) => [o.id, o]));
+    for (const n of page.nodes) {
+      const o = origById.get(n.id);
+      if (o && isLocked(n)) Object.assign(n, { x: o.x, y: o.y });
     }
-  }
+  } else arrangeNodes(page, vb, spacing, opts, roomy);
 
   // Anchors and manual waypoints must follow the algorithm's wholesale node
   // movement, keyed by the positions captured before it ran — the tidy
@@ -633,9 +743,23 @@ export function layoutPage(page: Page, opts: AutoLayoutOptions): number {
   // attachment is shifted once per pass, never twice.
   carryAttachments(page, orig, carried);
 
-  // With zones everything is in place already; the finisher knows nothing of
-  // them and would push nodes across their borders.
-  if (opts.tidy !== false && !zoned) tidyPage(page, { snapToGrid: false });
+  // With zones everything is in place already, on a page that holds it; the
+  // finisher knows nothing of zones and would push nodes across their borders.
+  if (!zoned) {
+    if (roomy) growPage(page, opts.reserveRight);
+    else if (opts.tidy === false) growPage(page);
+    if (opts.tidy !== false) tidyPage(page, { snapToGrid: false });
+    if (roomy && crowded(page)) {
+      // Something locked is in the way: make room outside the page. A pixel
+      // more than the rule, as rounding the positions may take one.
+      tidyPage(page, {
+        snapToGrid: false,
+        keepInBounds: false,
+        minGap: LAYOUT_RULES.minNodeGap + 1,
+      });
+      growPage(page);
+    }
+  }
 
   // Moved-count resolves by id, like carryAttachments — an algorithm that
   // reorders page.nodes must not mis-count (or worse, mis-carry) movement.
