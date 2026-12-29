@@ -682,6 +682,8 @@ positions around its auto position; the center cell restores auto placement.
 - A link can be cut or copied on its own. Paste puts it between the same two
   ends, beside the original if that is still there, so it only works on a page
   that has both ends.
+- A note over the canvas says when a paste had to leave out a link you had
+  selected, because what it was connected to is not on that page.
 - **Ctrl/Cmd+Shift+V** pastes **in place**: at the exact coordinates it was
   copied from. Use it to put the same device at the same position on another
   page of a flipbook.

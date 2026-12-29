@@ -355,8 +355,8 @@ interface Clip extends Block {
    */
   loose: LinkConfig[];
   /**
-   * The zones the nodes are in, each with those of its members that were
-   * taken. `whole`: that is all of them.
+   * The zones the block is in, each with those of its own members that were
+   * taken. `whole`: everything in it was, the zones inside it included.
    */
   zones: { zone: ZoneConfig; whole: boolean }[];
   /** What was cut out of the frame's emphasis. `all`: nothing was left in it. */
@@ -2047,7 +2047,9 @@ export class Editor {
     if (!link || link.locked) return null;
     const ends = this.linkEnds(link);
     if (!ends) return null;
-    const tol = this.handleSize() * 1.6;
+    // Forgiving, except on a port pill: there only the handle as it is drawn
+    // counts, and the rest of the pill is the port's name.
+    const tol = this.handleSize() * (this.pillAt(p) ? 0.75 : 1.6);
     const df = dist(p, ends.from),
       dt = dist(p, ends.to);
     if (Math.min(df, dt) > tol) return null;
@@ -3979,6 +3981,10 @@ export class Editor {
       [...nodes, ...links, ...anchors, ...loose].map((el) => el.id),
     );
     const lit = this.page.emphasis ?? [];
+    const points = new Set([...nodes, ...anchors].map((el) => el.id));
+    const here = new Set(
+      [...this.page.nodes, ...this.page.anchors].map((el) => el.id),
+    );
     return structuredClone({
       nodes,
       links,
@@ -3987,15 +3993,15 @@ export class Editor {
       policyMarkers: block?.policyMarkers ?? [],
       loose,
       zones: this.page.zones.flatMap((zone) => {
-        const members = this.zoneMemberIds(zone.id);
-        const inside = members.filter((id) => this.sel.has(id));
-        if (inside.length === 0) return [];
-        return [
-          {
-            zone: { ...zone, nodes: inside },
-            whole: inside.length === members.length,
-          },
-        ];
+        const inside = (zone.nodes ?? []).filter((id) => points.has(id));
+        // What a zone holds is also what the zones inside it hold.
+        const all = zoneMemberIds(this.page, zone.id).filter((id) =>
+          here.has(id),
+        );
+        const whole = all.length > 0 && all.every((id) => points.has(id));
+        return inside.length || whole
+          ? [{ zone: { ...zone, nodes: inside }, whole }]
+          : [];
       }),
       emphasis: {
         ids: lit.filter((id) => taken.has(id)),
@@ -4088,15 +4094,19 @@ export class Editor {
    *
    * Links without a block have no place of their own: they go between the two
    * things they joined, wherever those are now.
+   *
+   * Returns how many links that were cut or copied had to be left out because
+   * something they joined is not on this page: the shell says so.
    */
-  paste(opts: { at?: { x: number; y: number }; inPlace?: boolean } = {}): void {
+  paste(
+    opts: { at?: { x: number; y: number }; inPlace?: boolean } = {},
+  ): number {
     const clip = this.clipboard;
-    if (!clip) return;
+    if (!clip) return 0;
     const lead = clip.nodes[0] ?? clip.anchors[0];
     if (!lead) return this.placeLoose(clip);
     if (opts.inPlace) {
-      this.placeClones(clip, 0, 0, clip);
-      return;
+      return this.placeClones(clip, 0, 0, clip);
     }
     const taken = (x: number, y: number): boolean =>
       this.page.nodes.some((n) => n.x === x && n.y === y) ||
@@ -4120,8 +4130,7 @@ export class Editor {
       const x = lead.x + dx;
       const y = lead.y + dy;
       if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) {
-        this.placeClones(clip, dx, dy, clip);
-        return;
+        return this.placeClones(clip, dx, dy, clip);
       }
       target = { x: v.x + v.w / 2, y: v.y + v.h / 2 };
     }
@@ -4132,7 +4141,7 @@ export class Editor {
       this.snapVal(target.x - (Math.min(...xs) + Math.max(...xs)) / 2),
       this.snapVal(target.y - (Math.min(...ys) + Math.max(...ys)) / 2),
     );
-    this.placeClones(clip, dx, dy, clip);
+    return this.placeClones(clip, dx, dy, clip);
   }
 
   /**
@@ -4154,7 +4163,7 @@ export class Editor {
     const used = new Set([...here, ...this.page.links.map((l) => l.id)]);
     const at = (id: string): string | undefined =>
       points.get(id) ?? (here.has(id) ? id : undefined);
-    return clip.loose.flatMap((l) => {
+    const copies = clip.loose.flatMap((l) => {
       const from = at(l.from);
       const to = at(l.to);
       if (from === undefined || to === undefined) return [];
@@ -4172,12 +4181,17 @@ export class Editor {
         );
       return [copy];
     });
+    // Another page can show the same tunnel under another id.
+    dropTakenSource(copies, this.page.links);
+    return copies;
   }
 
-  /** Paste links that were taken without any block, and select them. */
-  private placeLoose(clip: Clip): void {
+  /** Paste links that were taken without any block, and select them. Returns
+   * how many had to be left out. */
+  private placeLoose(clip: Clip): number {
     const links = this.looseCopies(clip);
-    if (links.length === 0) return;
+    const left = clip.loose.length - links.length;
+    if (links.length === 0) return left;
     this.snapshot();
     this.page.links.push(...links);
     this.emitAdds('links', links);
@@ -4186,6 +4200,7 @@ export class Editor {
     this.onChange();
     this.setSelection({ links: links.map((l) => l.id) });
     this.renderOverlay();
+    return left;
   }
 
   /**
@@ -4206,6 +4221,7 @@ export class Editor {
           ? undefined
           : this.page.zones.find((z) => z.id === zone.id);
       if (same) {
+        if (nodes.length === 0) continue;
         same.nodes = [...(same.nodes ?? []), ...nodes];
         this.emitPatch('zones', same.id, { set: { nodes: [...same.nodes] } });
       } else if (whole && !atHome) {
@@ -4363,10 +4379,11 @@ export class Editor {
   /**
    * Add copies of the elements, moved by (dx, dy) from where the originals
    * are, and select them. `clip` is the clipboard when it is a paste: what the
-   * block was part of (links out of it, zones, the emphasis) is put back.
+   * block was part of (links out of it, zones, the emphasis) is put back, and
+   * the return value is how many of those links had to be left out.
    */
-  private placeClones(src: Block, dx: number, dy: number, clip?: Clip): void {
-    if (src.nodes.length === 0 && src.anchors.length === 0) return;
+  private placeClones(src: Block, dx: number, dy: number, clip?: Clip): number {
+    if (src.nodes.length === 0 && src.anchors.length === 0) return 0;
     this.snapshot();
     const { nodes, links, anchors, ids } = cloneElements(
       src.nodes,
@@ -4441,6 +4458,7 @@ export class Editor {
       anchors: anchors.map((a) => a.id),
     });
     this.renderOverlay();
+    return (clip?.loose.length ?? 0) - loose.length;
   }
 
   /* ── stencils / reusable groups (C.3) ─────────────────────────── */

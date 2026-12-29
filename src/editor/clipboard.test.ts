@@ -528,6 +528,49 @@ describe('cut and paste loses nothing that is drawn on the block (B10)', () => {
     expect(errors(p2)).toEqual([]);
   });
 
+  it('on another page, zones inside a zone keep their place in it', () => {
+    const page = annotatedPage();
+    page.zones[0]!.nodes = []; // "Campus" holds only "Branch"
+    const h = harness(page);
+    const p2 = blankPage('p2');
+    h.editor.selectAll();
+    h.editor.cut();
+    h.editor.setPage(p2);
+    expectPublished(h.editor, () => h.editor.paste());
+    expect(p2.zones.map((z) => [z.label, z.nodes.length])).toEqual([
+      ['Campus', 0],
+      ['Branch', 3],
+    ]);
+    expect(p2.zones[1]!.parentZone).toBe(p2.zones[0]!.id);
+  });
+
+  it('a zone whose inner zone stays behind does not come along', () => {
+    const page = annotatedPage();
+    page.zones[0]!.nodes = ['d']; // "Campus": d itself, and all of "Branch"
+    const h = harness(page);
+    const p2 = blankPage('p2');
+    pick(h, 'd');
+    h.editor.copySelection();
+    h.editor.setPage(p2);
+    h.editor.paste();
+    expect(p2.nodes).toHaveLength(1);
+    expect(p2.zones).toEqual([]);
+  });
+
+  it('an anchor that was cut goes back into its zone too', () => {
+    const page = annotatedPage();
+    page.anchors.push({ id: 'an', x: 100, y: 300 });
+    page.zones[1]!.nodes.push('an');
+    const h = harness(page);
+    h.editor.selectAll();
+    h.editor.cut();
+    h.editor.paste();
+    expect(h.editor.page.zones[1]!.nodes).toHaveLength(4);
+    expect(h.editor.page.zones[1]!.nodes).toContain(
+      h.editor.page.anchors[0]!.id,
+    );
+  });
+
   it('on another page that has the same zone, the nodes join it', () => {
     const h = harness(annotatedPage());
     const p2 = blankPage('p2');
@@ -631,6 +674,40 @@ describe('a link can be cut, copied and pasted on its own (B10)', () => {
     h.editor.paste();
     expect(p2.links).toEqual([]);
     expect(h.editor.canUndo()).toBe(false);
+  });
+
+  it('says how many links it had to leave out of a block', () => {
+    const h = harness(annotatedPage());
+    const select = h.editor as unknown as { setSelection(s: object): void };
+    select.setSelection({ nodes: ['a'], links: ['ab', 'cd'] });
+    h.editor.cut();
+    const p2 = blankPage('p2');
+    h.editor.setPage(p2);
+    expect(h.editor.paste()).toBe(2);
+    expect([p2.nodes.length, p2.links.length]).toEqual([1, 0]);
+    // They are still on the clipboard, and fit where they came from.
+    const home = annotatedPage();
+    home.links = home.links.filter((l) => l.id === 'bc');
+    h.editor.setPage(home);
+    expect(h.editor.paste()).toBe(0);
+    expect(home.links.map((l) => l.id)).toEqual(['bc', 'ab', 'cd']);
+  });
+
+  it('gives up its source identity to a link that already has it', () => {
+    const source = { system: 'x', kind: 'tunnel', id: '7' };
+    const page = annotatedPage();
+    page.links[0]!.source = source;
+    const h = harness(page);
+    pickLink(h, 'ab');
+    h.editor.copySelection();
+    const p2 = annotatedPage('p2');
+    p2.links = [{ id: 'other', type: 'line', from: 'a', to: 'b', source }];
+    h.editor.setPage(p2);
+    h.editor.paste();
+    expect(p2.links.map((l) => [l.id, !!l.source])).toEqual([
+      ['other', true],
+      ['ab', false],
+    ]);
   });
 
   it('cut together with one of its ends, it is joined to the copy', () => {

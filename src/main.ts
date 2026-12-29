@@ -7512,17 +7512,27 @@ bind('edit.redo', {
 });
 bind('edit.cut', { run: () => editor.cut() });
 bind('edit.copy', { run: () => editor.copySelection() });
+/** Paste, and say so when a link that was cut or copied could not be placed. */
+function paste(at?: Parameters<typeof editor.paste>[0]): void {
+  const left = editor.paste(at);
+  if (left > 0)
+    showCanvasNote(
+      left === 1
+        ? 'One link was not pasted: what it was connected to is not on this page.'
+        : `${left} links were not pasted: what they were connected to is not on this page.`,
+    );
+}
 bind('edit.paste', {
-  run: () => editor.paste(),
+  run: () => paste(),
   enabled: () => editor.canPaste(),
 });
 bind('edit.pasteHere', {
   // Run with the page point to paste at, centred on it.
-  run: (at) => editor.paste({ at: commandArg('edit.pasteHere', at, isPoint) }),
+  run: (at) => paste({ at: commandArg('edit.pasteHere', at, isPoint) }),
   enabled: () => editor.canPaste(),
 });
 bind('edit.pasteInPlace', {
-  run: () => editor.paste({ inPlace: true }),
+  run: () => paste({ inPlace: true }),
   enabled: () => editor.canPaste(),
 });
 bind('edit.duplicate', { run: () => editor.duplicateSelection() });

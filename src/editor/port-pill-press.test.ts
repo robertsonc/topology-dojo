@@ -82,13 +82,28 @@ describe('a port pill is a label, not empty canvas', () => {
     expect(h.editor.page.nodes).toHaveLength(5);
   });
 
-  it('dragging it moves nothing: a pill stays where the link meets the node', () => {
+  it('dragging it onto another node changes nothing, selected or not', () => {
+    for (const side of SIDES) {
+      const h = harness(pillPage());
+      const before = structuredClone(h.editor.page);
+      const pill = pillOf(h, `b${side}`);
+      const other = side === 'n' ? { x: 200, y: 350 } : { x: 500, y: 100 };
+      h.drag({ x: pill.x, y: pill.y }, other);
+      expect(h.editor.getSelectedLink()?.id).toBe(`b${side}`);
+      h.drag({ x: pill.x, y: pill.y }, other); // its end handles show now
+      expect(h.editor.page).toEqual(before);
+      expect(h.editor.canUndo()).toBe(false);
+    }
+  });
+
+  it('the end handle beside it still moves the link to another node', () => {
     const h = harness(pillPage());
-    const before = structuredClone(h.editor.page);
-    const pill = pillOf(h, 'be');
-    h.drag({ x: pill.x, y: pill.y }, { x: pill.x + 60, y: pill.y + 40 });
-    expect(h.editor.page).toEqual(before);
-    expect(h.editor.canUndo()).toBe(false);
+    h.editor.selectElement('link', 'bn');
+    const m = /data-link-end="from" cx="([\d.]+)" cy="([\d.]+)"/.exec(
+      h.overlay.innerHTML,
+    )!;
+    h.drag({ x: Number(m[1]), y: Number(m[2]) }, { x: 200, y: 350 });
+    expect(h.editor.page.links[0]).toMatchObject({ from: 'w', to: 'n' });
   });
 
   it('the chevron moves out past the pill and still adds a node', () => {

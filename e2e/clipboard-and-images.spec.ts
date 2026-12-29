@@ -1,6 +1,6 @@
 import { deflateSync, crc32 } from 'node:zlib';
 import { test, expect, type Page } from '@playwright/test';
-import { bootEditor, savedDocument } from './helpers.js';
+import { bootEditor, clickNode, savedDocument } from './helpers.js';
 
 /**
  * What the browser QA pass of December 29 found in the Library and history
@@ -107,6 +107,22 @@ test('a link on its own can be cut and pasted back', async ({ page }) => {
   await expect.poll(async () => (await counts(page)).links).toBe(1);
   await page.keyboard.press('Control+v');
   await expect.poll(() => counts(page)).toEqual(WHOLE);
+});
+
+test('a paste says when a selected link had to be left out', async ({
+  page,
+}) => {
+  await open(page);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.down('Shift');
+  await clickNode(page, 'c');
+  await page.keyboard.up('Shift');
+  await page.keyboard.press('Control+x'); // a, b and both links
+  await page.locator('#addPage').click();
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('#canvas-note')).toContainText(
+    'One link was not pasted',
+  );
 });
 
 /** A small, valid PNG in one colour. */
