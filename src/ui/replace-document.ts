@@ -7,8 +7,12 @@
  * it?" never said that loading means the current diagram is replaced.
  */
 
-/** As many warnings as are listed before the rest are only counted. */
-const MAX_WARNINGS_SHOWN = 8;
+/** As many lines as a browser message lists before the rest are counted: it
+ * cannot scroll. */
+const MAX_SHOWN = 8;
+/** The same for the import question, whose dialog scrolls: what is listed is
+ * how someone finds the rows to correct, so only a flood is cut short. */
+const MAX_WARNINGS_SHOWN = 200;
 
 /** "1 node", "2 nodes" — and "1 link", "0 links". */
 function counted(n: number, noun: string): string {
@@ -21,6 +25,36 @@ export interface ImportedPages {
     nodes: readonly unknown[];
     links: readonly unknown[];
   }[];
+}
+
+/** `items` as a list, the ones past the first `max` only counted. */
+function listed(items: readonly string[], max = MAX_SHOWN): string {
+  const shown = items.slice(0, max);
+  const rest = items.length - shown.length;
+  return (
+    shown.map((item) => `- ${item}`).join('\n') +
+    (rest > 0 ? `\n+ ${rest} more` : '')
+  );
+}
+
+/**
+ * What to say about a Topology Dojo file that opens, but not as it was
+ * written: what of it was left out (`lost`), and the errors in what is there.
+ * Null when there is nothing to say.
+ */
+export function openedFileText(
+  lost: readonly string[],
+  errors: readonly { where: string; message: string }[],
+): string | null {
+  const parts: string[] = [];
+  if (lost.length)
+    parts.push(`Some of this file was not opened:\n${listed(lost)}`);
+  if (errors.length)
+    parts.push(
+      `Loaded with ${counted(errors.length, 'issue')}:\n` +
+        listed(errors.map((e) => `${e.where}: ${e.message}`)),
+    );
+  return parts.length ? parts.join('\n\n') : null;
 }
 
 /**
@@ -44,13 +78,9 @@ export function importConfirmText(
   let text =
     `Replace the current diagram with this ${source}?\n\n` +
     `It has ${contents}.`;
-  if (warnings.length) {
-    const shown = warnings.slice(0, MAX_WARNINGS_SHOWN);
+  if (warnings.length)
     text +=
       `\n\n${counted(warnings.length, 'warning')} from the import:\n` +
-      shown.map((w) => `- ${w}`).join('\n');
-    if (warnings.length > shown.length)
-      text += `\n+ ${warnings.length - shown.length} more`;
-  }
+      listed(warnings, MAX_WARNINGS_SHOWN);
   return text;
 }

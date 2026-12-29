@@ -372,6 +372,30 @@ async function readEvents(res: {
   return events;
 }
 
+/** Read a turn as it streams, up to the first event of `type`; the function
+ * returned reads the rest and gives all of it. */
+async function readUntil(
+  res: Response,
+  type: TurnEvent['type'],
+): Promise<() => Promise<TurnEvent[]>> {
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  const more = async (): Promise<boolean> => {
+    const { done, value } = await reader.read();
+    if (!done) text += decoder.decode(value, { stream: true });
+    return !done;
+  };
+  while (!decodeTurnEvents(text).events.some((e) => e.type === type))
+    if (!(await more())) throw new Error(`no "${type}" event in: ${text}`);
+  return async () => {
+    while (await more());
+    const { events, rest } = decodeTurnEvents(text);
+    expect(rest).toBe('');
+    return events;
+  };
+}
+
 async function modelCalls() {
   return (await (await handle.fetch('/__calls')).json()) as {
     model: string;
@@ -877,6 +901,8 @@ describe('while one runs', () => {
     const me = await Person.create('300');
     const turnId = crypto.randomUUID();
     const res = await me.chat('#hang', turnId);
+    // Stopped any earlier, it would have changed nothing for want of a change.
+    const rest = await readUntil(res as unknown as Response, 'staged');
 
     const second = await me.chat('#question');
     expect(second.status).toBe(409);
@@ -885,8 +911,7 @@ describe('while one runs', () => {
 
     const stop = await me.post('stop', { turnId });
     expect(await stop.json()).toEqual({ stopped: true });
-    const events = await readEvents(res);
-    expect(events.map((e) => e.type)).toContain('staged');
+    const events = await rest();
     expect(events.at(-1)).toMatchObject({
       type: 'done',
       turn: {

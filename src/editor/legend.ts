@@ -36,7 +36,8 @@ function escXml(s: string): string {
 /** Node types that carry prose rather than a symbol worth a legend row. */
 const ANNOTATION_TYPES = new Set(['text', 'callout']);
 
-/** The distinct in-use symbols for a page, in a stable display order. */
+/** The distinct in-use symbols for a page, in a stable display order. Give it
+ * the page as it is drawn (`drawnPage`) to leave out what a layer hides. */
 export function buildLegendItems(
   doc: TopologyDocument,
   page: Page,

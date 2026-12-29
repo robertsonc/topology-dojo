@@ -58,6 +58,7 @@ import { zoneBox } from './zone-box.js';
 import { portPills } from './port-pills.js';
 import { withDocumentHitBoxes } from './hit-boxes.js';
 import type { Page } from '../pages/model.js';
+import { flowGaps } from '../pages/flow-gaps.js';
 import type { CustomNodeSpec } from '../nodes/spec.js';
 import type {
   FlowPathConfig,
@@ -705,7 +706,7 @@ function placePills(
  * polyline of the link joining its two waypoints (the flow's own layer
  * preferred, else the first declared; reversed when declared the other way),
  * or is the straight centre→centre hop when no link joins them or
- * `followLinks` is false.
+ * `followLinks` is false. A leg a delete broke (`flowGaps`) is no site.
  */
 function flowSegments(
   page: Page,
@@ -715,9 +716,12 @@ function flowSegments(
 ): PathSegment[] {
   const wps = f.waypoints ?? [];
   const segs: PathSegment[] = [];
+  const gaps = flowGaps(page, f);
   for (let i = 0; i + 1 < wps.length; i++) {
     const aId = wps[i]!,
       bId = wps[i + 1]!;
+    if (gaps.some((g) => g.includes(aId) && g.includes(bId) && aId !== bId))
+      continue;
     const a = pos.get(aId),
       b = pos.get(bId);
     if (!a || !b) continue;

@@ -44,6 +44,8 @@ sit on white and draw links, flows, zone borders and labels solid: the
 engine's dark-tuned translucent strokes and glows are themed per paint role,
 and a render-level test holds primary strokes to ≥ 3:1 and labels to ≥
 4.5:1 as composited ([`futures/light-theme-contrast.md`](futures/light-theme-contrast.md)).
+A color of your own is kept on lines, badges and zone borders; a label that
+borrows it is darkened when it is too pale to read.
 Fill washes (cloud fills, zone tints) stay translucent.
 
 ## PNG and PDF — print-true raster

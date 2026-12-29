@@ -31,6 +31,7 @@ import type {
 } from '../vendor/topology-ds.js';
 import type { BoundsRect } from '../api/geometry.js';
 import { nodeLabelRect } from './label-placement.js';
+import { sizedShapeHalf } from './cloud-size.js';
 import { engineNodeAABB } from './wire-labels.js';
 
 export type Pt = { x: number; y: number };
@@ -84,6 +85,10 @@ function nodeShape(n: NodeConfig): 'circle' | 'ellipse' | 'rect' {
   if (sh) return 'rect';
   if (n.type === 'cloud' || n.type === 'overlayCloud') return 'ellipse';
   if (n.type === 'router' || n.type === 'ap') return 'circle';
+  if (sizedShapeHalf(n)) {
+    if (n.type === 'shape:circle') return 'circle';
+    if (n.type === 'shape:ellipse') return 'ellipse';
+  }
   return 'rect';
 }
 

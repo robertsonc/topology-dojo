@@ -15,7 +15,7 @@ test('SD-WAN wizard previews vendor-aware counts and creates the diagram', async
   await expect(card).toBeVisible();
   // Defaults: EdgeConnect, 1 region, 2 hubs, 4 branches, 1 Internet link.
   await expect(page.locator('.sdw-stats')).toHaveText(
-    '6 devices · 9 overlay tunnels · 9 underlay (hidden layer) · 6 cables',
+    '6 devices · 9 overlay tunnels · 9 underlay tunnels on a hidden layer · 6 cables',
   );
   await expect(page.locator('.sdw-preview svg')).toBeVisible();
 
@@ -85,7 +85,6 @@ test('overview mode: named regions, drill down to a region page and back', async
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.keyboard.up('Control');
   };
-  // The page opens at a zoom its names can be read at; fit both regions in.
   await menuCommand(page, 'view.fit');
   await ctrlClick('#page-canvas [data-tds-node="ne_emea-br01"]');
   await expect(frames.nth(2)).toHaveClass(/\bon\b/);
@@ -114,7 +113,7 @@ test('cloud hub and SSE on-ramp land on the canvas with their counts', async ({
   // Defaults: 1 region, 2 hubs + 1 cloud hub, 4 single branches on INET.
   // Overlay: 4 branches × 3 hubs + 3 hub pairs = 15; SSE: one per branch.
   await expect(page.locator('.sdw-stats')).toHaveText(
-    '7 devices · 15 overlay tunnels · 15 underlay (hidden layer) (4 to SSE) · 8 cables',
+    '7 devices · 15 overlay tunnels · 15 underlay tunnels on a hidden layer · 4 SSE tunnels · 8 cables',
   );
   await page.getByRole('button', { name: 'Create diagram' }).click();
   await expect(

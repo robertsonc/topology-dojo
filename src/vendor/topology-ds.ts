@@ -340,6 +340,7 @@ import {
   pillBands,
   stripPillLabels,
 } from '../render/port-pills.js';
+import { withOpenGaps } from '../pages/flow-gaps.js';
 import type { Page } from '../pages/model.js';
 import type { SourceRef } from '../api/source.js';
 import {
@@ -752,7 +753,7 @@ export function renderPageSVG(
     topo.zone(id, faded(cfg));
   }
   for (const f of flows) {
-    const { id, ...cfg } = f;
+    const { id, ...cfg } = withOpenGaps(page, f);
     topo.flowPath(id, faded(cfg));
   }
   for (const m of markers) {

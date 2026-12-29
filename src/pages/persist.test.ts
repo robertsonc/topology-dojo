@@ -11,6 +11,7 @@ import {
 } from './persist.js';
 import { sampleDocument, blankPage, type TopologyDocument } from './model.js';
 import { TEXT_LIMITS } from '../api/text.js';
+import { buildTemplate, listTemplates } from '../api/templates.js';
 
 describe('persist', () => {
   it('round-trips a document through serialize → parse', () => {
@@ -469,5 +470,109 @@ describe('isStillBlank (whether replacing a document loses anything)', () => {
       change(doc);
       expect(isStillBlank(doc, blank()), String(change)).toBe(false);
     }
+  });
+});
+
+describe('what a document loses on the way in', () => {
+  const lostFrom = (raw: unknown): string[] => {
+    const lost: string[] = [];
+    expect(parseDoc(raw, lost)).not.toBeNull();
+    return lost;
+  };
+  const page = (more: object = {}) => ({
+    ...blankPage('HQ'),
+    id: 'p1',
+    ...more,
+  });
+
+  it('is nothing for the documents we make ourselves', () => {
+    const made: unknown[] = [
+      sampleDocument(),
+      ...listTemplates().map((t) => buildTemplate(t.id)),
+      ...['EdgeHA_after.json', 'venue-distribution-leaf.json'].map((name) =>
+        JSON.parse(
+          readFileSync(
+            fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url)),
+            'utf8',
+          ),
+        ),
+      ),
+      {
+        title: 'All settings',
+        pages: [page({ view: 'logical', duration: 0, emphasis: [] })],
+        customNodes: [],
+        layers: [{ id: 'overlay', name: 'Overlay' }],
+        legend: { show: false },
+        palette: { accent: '#ff8800' },
+        linkStyles: [{ id: 'wan', color: '#ff8800', dash: 'solid' }],
+        sheet: { size: 'A3', border: true },
+        tiers: [{ id: 'core' }],
+        bundles: [{ id: 'po1', kind: 'lag' }],
+        catalogVersion: '0123456789ab',
+        stencils: null,
+      },
+    ];
+    expect(made.length).toBeGreaterThan(5);
+    for (const doc of made) {
+      expect(lostFrom(doc)).toEqual([]);
+      expect(lostFrom(serializeDoc(parseDoc(doc)!))).toEqual([]);
+    }
+  });
+
+  it('names fields it does not know, on the document and on a page', () => {
+    expect(
+      lostFrom({ title: 'T', futureSetting: { a: 1 }, pages: [page()] }),
+    ).toEqual([
+      '"futureSetting" is not a field Topology Dojo knows, so it was left out',
+    ]);
+    expect(
+      lostFrom({
+        title: 'T',
+        pages: [page({ grid: 5 }), page({ id: 'p2', name: 'DC', grid: 5 })],
+      }),
+    ).toEqual([
+      'page "HQ": "grid" is not a field Topology Dojo knows, so it was left out',
+      'page "DC": "grid" is not a field Topology Dojo knows, so it was left out',
+    ]);
+  });
+
+  it('keeps unknown fields of an element, and does not mention them', () => {
+    const raw = {
+      title: 'T',
+      pages: [
+        page({ nodes: [{ id: 'a', type: 'router', x: 1, y: 2, rack: 'R1' }] }),
+      ],
+    };
+    expect(lostFrom(raw)).toEqual([]);
+    expect(parseDoc(raw)!.pages[0]!.nodes[0]).toMatchObject({ rack: 'R1' });
+  });
+
+  it('counts the entries it could not read, and names what they are', () => {
+    expect(
+      lostFrom({
+        title: 7,
+        layers: 'overlay',
+        palette: { secondary: '#fff' },
+        tiers: [{ id: 'core' }, null],
+        pages: [
+          page({
+            nodes: [
+              { id: 'a', x: 0, y: 0 },
+              { x: 1, y: 1 },
+            ],
+            links: [{ id: 'l1', from: 'a' }, null, 5],
+            zones: [{ id: 'z', label: 'DMZ', nodes: ['a', 'gone'] }],
+          }),
+        ],
+      }),
+    ).toEqual([
+      'the layers are not a list, so they were left out',
+      '1 of 2 tiers could not be read, so it was left out',
+      'the value of "title" could not be read, so it was left out',
+      'the value of "palette" could not be read, so it was left out',
+      '1 of 2 nodes could not be read, so it was left out',
+      '3 of 3 links could not be read, so they were left out',
+      'zone "DMZ" lists 1 member that is not on the page, so it was left out',
+    ]);
   });
 });

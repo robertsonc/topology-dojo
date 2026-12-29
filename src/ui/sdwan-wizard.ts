@@ -54,9 +54,9 @@ const TRANSPORT_CHOICES: Choice<Transport>[] = [
 
 const VENDOR_NOTE: Record<SdwanVendor, string> = {
   edgeconnect:
-    'Underlay tunnels per matching WAN label (hidden layer) plus one bonded overlay per appliance pair. Both HA members build tunnels.',
+    'Appliances that share a WAN get an underlay tunnel over each one, and one overlay tunnel that bonds them. The underlay is on a layer that starts hidden. In an HA pair, both appliances build tunnels.',
   juniper:
-    'SRX with Mist WAN Assurance: one IPsec overlay per WAN path to each hub. A chassis cluster terminates tunnels once (node0).',
+    'SRX with Mist WAN Assurance: each branch builds one IPsec tunnel to every hub over each WAN they share. A chassis cluster builds them once, from node0.',
 };
 
 function escapeHtml(s: string): string {
@@ -407,14 +407,15 @@ export function openSdwanWizard(host: SdwanWizardHost): void {
     const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
     const tunnels =
       s.underlayTunnels > 0
-        ? `${plural(s.overlayTunnels, 'overlay tunnel')} · ${s.underlayTunnels} underlay (hidden layer)`
+        ? `${plural(s.overlayTunnels, 'overlay tunnel')} · ${plural(s.underlayTunnels, 'underlay tunnel')} on a hidden layer`
         : plural(s.tunnels - s.sseTunnels, 'tunnel');
     const pages = s.pages > 1 ? ` · ${s.pages} pages` : '';
-    const sse = s.sseTunnels > 0 ? ` (${s.sseTunnels} to SSE)` : '';
+    const sse =
+      s.sseTunnels > 0 ? ` · ${plural(s.sseTunnels, 'SSE tunnel')}` : '';
     stats.textContent = `${plural(s.devices, 'device')} · ${tunnels}${sse} · ${plural(s.links, 'cable')}${pages}`;
     note.textContent =
       intent.detail === 'device' && s.overlayTunnels > DENSE_TUNNELS
-        ? `Dense: ${s.overlayTunnels} visible tunnels. "One box per site" or "Overview + region pages" reads better at this size.`
+        ? `This page shows ${s.overlayTunnels} tunnels at once. “One box per site” or “Overview + region pages” is easier to read at this size.`
         : intent.detail === 'overview'
           ? `Preview shows the overview page. Ctrl/Cmd+click a site to open its region's device page; each region page links back. ${VENDOR_NOTE[intent.vendor]}`
           : VENDOR_NOTE[intent.vendor];

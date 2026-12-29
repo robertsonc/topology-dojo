@@ -34,7 +34,7 @@ import {
 import { builtinNodeLabel, isBuiltinNodeType } from '../api/builtins.js';
 import { nodeLabelLines } from '../render/node-labels.js';
 import { nodeLabelRect } from '../render/label-placement.js';
-import { cloneElements } from './clone.js';
+import { cloneAnnotations, cloneElements } from './clone.js';
 import { courseBeside } from './parallel-links.js';
 import {
   zoneEdgeAt,
@@ -62,6 +62,9 @@ import type {
   DocumentStep,
   StepDirection,
 } from '../workspace/document-step.js';
+import { endPortLabel, withInterfaceLabels } from '../api/hardware.js';
+import { portPills, type PortPill } from '../render/port-pills.js';
+import { sameSource, type Sourced } from '../api/source.js';
 import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
 import { captionBounds } from '../render/caption.js';
 import {
@@ -152,6 +155,8 @@ interface PageEntry {
    * otherwise edited outside history (`setViewBox`, the sheet size).
    */
   resized: boolean;
+  /** What was selected then, for a step that brings it back. */
+  selected?: { nodes: string[]; anchors: string[]; links: string[] };
 }
 
 /**
@@ -333,6 +338,37 @@ const CENTRE_LABEL_KEYS: ReadonlySet<string> = new Set([
 /** How far (x and y) a pasted or duplicated copy lands from its original. */
 const CLONE_STEP = 24;
 
+/** Elements copied as one block: whatever belongs to it travels with it. */
+interface Block {
+  nodes: NodeConfig[];
+  links: LinkConfig[];
+  anchors: AnchorConfig[];
+  /** The flows that run inside the block from their first stop to the last. */
+  flowPaths: FlowPathConfig[];
+  /** The badges on the block's nodes. */
+  policyMarkers: PolicyMarkerConfig[];
+}
+
+/** What copy and cut leave for paste. */
+interface Clip extends Block {
+  /**
+   * Links that lead out of the block, or were taken without any block: a
+   * paste joins them to the things they joined, where those are on the page.
+   */
+  loose: LinkConfig[];
+  /**
+   * The zones the block is in, each with those of its own members that were
+   * taken. `whole`: everything in it was, the zones inside it included.
+   */
+  zones: { zone: ZoneConfig; whole: boolean }[];
+  /** What was cut out of the frame's emphasis. `all`: nothing was left in it. */
+  emphasis: { ids: string[]; all: boolean };
+  /** Taken off the page (cut), so a paste puts it back where it belonged. */
+  cut: boolean;
+  /** The page it was taken from; null once another document is open. */
+  home: string | null;
+}
+
 /** How much room `quickConnect` keeps from the glyphs already on the page:
  * enough that neither covers the other's caption. */
 const SPOT_CLEARANCE = 40;
@@ -370,6 +406,24 @@ type Selection =
       links?: Iterable<string>;
     }
   | { zone: string };
+
+/** Whether zone `id` is inside zone `outer`, going by who is in whom. */
+function isWithin(
+  id: string,
+  outer: string,
+  parents: ReadonlyMap<string, string | undefined>,
+): boolean {
+  const seen = new Set<string>();
+  for (
+    let up = parents.get(id);
+    up !== undefined && !seen.has(up);
+    up = parents.get(up)
+  ) {
+    if (up === outer) return true;
+    seen.add(up);
+  }
+  return false;
+}
 
 export class Editor {
   /**
@@ -563,6 +617,8 @@ export class Editor {
   private selAnchors: ReadonlySet<string> = new Set<string>();
   private anchorSeq = 0;
   private zoneSeq = 0;
+  private flowSeq = 0;
+  private markerSeq = 0;
   /** The selected zone region (clicked on canvas), or null. */
   private zoneSel: string | null = null;
   /**
@@ -599,11 +655,7 @@ export class Editor {
     moved: boolean;
   } | null = null;
   /** Copy/paste buffer (cloned elements, page-independent). */
-  private clipboard: {
-    nodes: NodeConfig[];
-    links: LinkConfig[];
-    anchors: AnchorConfig[];
-  } | null = null;
+  private clipboard: Clip | null = null;
   /** Format-painter buffer: a copied node/link style to brush onto others. */
   private formatClip: {
     kind: 'node' | 'link';
@@ -1264,6 +1316,7 @@ export class Editor {
     }
     this.linkShapes.clear();
     this.linkGroupIndex = null;
+    this.pills = null;
     renderPageInto(this.art, this.page, this.artOptions());
     // renderPageInto resets the art viewBox to the page's; re-apply the view.
     this.applyView();
@@ -2014,7 +2067,9 @@ export class Editor {
     if (!link || link.locked) return null;
     const ends = this.linkEnds(link);
     if (!ends) return null;
-    const tol = this.handleSize() * 1.6;
+    // Forgiving, except on a port pill: there only the handle as it is drawn
+    // counts, and the rest of the pill is the port's name.
+    const tol = this.handleSize() * (this.pillAt(p) ? 0.75 : 1.6);
     const df = dist(p, ends.from),
       dt = dist(p, ends.to);
     if (Math.min(df, dt) > tol) return null;
@@ -2201,6 +2256,9 @@ export class Editor {
   private hoverNodeAt(p: { x: number; y: number }): string | null {
     const direct = this.nodeAt(p);
     if (direct) return direct;
+    // On the way to a chevron that a pill pushed out.
+    const pill = this.pillAt(p);
+    if (pill) return pill.nodeId;
     const r = this.dotRadius() * 1.8;
     const { nodes } = this.hitPage();
     for (let i = nodes.length - 1; i >= 0; i--) {
@@ -2214,6 +2272,32 @@ export class Editor {
       }
     }
     return null;
+  }
+
+  /**
+   * The port pills drawn on the page (the port labels of an end in pill mode),
+   * by the node they sit on. The shell draws them over the art, so they are
+   * not among the art's label texts (see `linkLabelBoxes`). Kept from one
+   * paint to the next: the pointer asks for them on every move.
+   */
+  private pills: ReadonlyMap<string, readonly PortPill[]> | null = null;
+  private drawnPills(): ReadonlyMap<string, readonly PortPill[]> {
+    if (this.pills) return this.pills;
+    const byNode = new Map<string, PortPill[]>();
+    for (const pill of portPills(this.hitPage())) {
+      const list = byNode.get(pill.nodeId);
+      if (list) list.push(pill);
+      else byNode.set(pill.nodeId, [pill]);
+    }
+    return (this.pills = byNode);
+  }
+
+  /** The port pill drawn under `p`, the one on top first, or null. */
+  private pillAt(p: { x: number; y: number }): PortPill | null {
+    const under = [...this.drawnPills().values()]
+      .flat()
+      .filter((pill) => rectHolds(pill.rect, p));
+    return under.at(-1) ?? null;
   }
 
   /* ── quick-connect chevrons (create + connect the next node) ─────── */
@@ -2259,6 +2343,22 @@ export class Editor {
         else c.x = caption.x + caption.w + r;
       }
     }
+    // The same for the port pills on the node's edges: a click on a port name
+    // is not a click on the arrow.
+    const r = this.chevronGrab();
+    for (const { side, rect } of this.drawnPills().get(id) ?? [])
+      for (const c of out) {
+        if (c.dir !== side) continue;
+        const upright = side === 'n' || side === 's';
+        const beside = upright
+          ? c.x + r <= rect.x || c.x - r >= rect.x + rect.w
+          : c.y + r <= rect.y || c.y - r >= rect.y + rect.h;
+        if (beside) continue;
+        if (side === 'n') c.y = Math.min(c.y, rect.y - r);
+        else if (side === 's') c.y = Math.max(c.y, rect.y + rect.h + r);
+        else if (side === 'w') c.x = Math.min(c.x, rect.x - r);
+        else c.x = Math.max(c.x, rect.x + rect.w + r);
+      }
     return out;
   }
 
@@ -2284,10 +2384,11 @@ export class Editor {
 
   /**
    * The connect affordance a press at `p` would grab: a quick-connect chevron
-   * (`dir` set) or a connection dot, on a hovered or selected node. Two
+   * (`dir` set) or a connection dot, on a hovered or selected node. Three
    * things under the pointer win over both, because they are what the user
    * is pointing at: a node caption (the press selects, drags or renames that
-   * node) and the glyph of a different node than the affordance belongs to
+   * node), a port pill (the press selects its link, a double-click edits the
+   * port) and the glyph of a different node than the affordance belongs to
    * (a neighbour's dot or chevron reaching over a node must not swallow a
    * press on it).
    */
@@ -2297,6 +2398,7 @@ export class Editor {
   }): { id: string; dir?: 'n' | 'e' | 's' | 'w' } | null {
     const page = this.hitPage();
     if (hitTestNodeLabel(page, p.x, p.y) !== null) return null;
+    if (this.pillAt(p)) return null;
     const body = hitTestNode(page, p.x, p.y, 0);
     const chevron = this.chevronHit(p);
     if (chevron && (body === null || body === chevron.id)) return chevron;
@@ -2583,6 +2685,7 @@ export class Editor {
   }
 
   private renderOverlay(): void {
+    this.pills = null;
     this.overlay.innerHTML =
       this.backdropSvg() +
       this.gridSvg() +
@@ -2619,9 +2722,9 @@ export class Editor {
 
   /**
    * The browser tooltip over the canvas: what the problem badge under the
-   * pointer is about, or the whole name of the node there when its caption is
-   * cut short, else nothing. It sits on the
-   * canvas's host because the overlay's own children are rebuilt all the time.
+   * pointer is about, or in full what the caption of the node there cuts short
+   * (its name, its second line), else nothing. It sits on the canvas's host
+   * because the overlay's own children are rebuilt all the time.
    */
   private syncHoverTitle(): void {
     const host = this.overlay.parentElement;
@@ -2629,9 +2732,12 @@ export class Editor {
     const n = this.hoverNode
       ? this.page.nodes.find((m) => m.id === this.hoverNode)
       : undefined;
-    const cut = !!n && !!nodeLabelRect(n) && nodeLabelLines(n).labelCut;
-    const title =
-      this.hoverBadge?.messages.join('\n') ?? (cut ? String(n.label) : '');
+    const cut = n && nodeLabelRect(n) ? nodeLabelLines(n) : null;
+    const whole = [
+      ...(cut?.labelCut ? [n!.label] : []),
+      ...(cut?.sublabelCut ? [n!.sublabel] : []),
+    ];
+    const title = this.hoverBadge?.messages.join('\n') ?? whole.join('\n');
     if (host.title !== title) host.title = title;
   }
 
@@ -2653,6 +2759,11 @@ export class Editor {
   private snapshot(): PageEntry {
     this.nudgeActive = false; // any new snapshot ends a nudge-coalescing run
     const entry = this.capture(false);
+    entry.selected = {
+      nodes: [...this.sel],
+      anchors: [...this.selAnchors],
+      links: this.selectedLinkIds(),
+    };
     this.undoStack.push(entry);
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.redoStack = [];
@@ -2727,6 +2838,17 @@ export class Editor {
     this.histories.clear();
     this.nudgeActive = false;
     clearTimeout(this.nudgeTimer);
+  }
+
+  /**
+   * Call before `setPage` when another document takes the place of this one:
+   * its history goes, and what is on the clipboard no longer has a page to go
+   * back to. Ids repeat across documents (see `resetHistory`), so a zone or a
+   * node here with the same id is not the one it was taken from.
+   */
+  leaveDocument(): void {
+    this.resetHistory();
+    if (this.clipboard) this.clipboard.home = null;
   }
 
   /**
@@ -2994,6 +3116,12 @@ export class Editor {
   private newZoneId(): string {
     return `z${Date.now().toString(36)}${(this.zoneSeq++).toString(36)}`;
   }
+  private newFlowPathId(): string {
+    return `fp${Date.now().toString(36)}${(this.flowSeq++).toString(36)}`;
+  }
+  private newMarkerId(): string {
+    return `pm${Date.now().toString(36)}${(this.markerSeq++).toString(36)}`;
+  }
   private newAnchorId(): string {
     return `a${Date.now().toString(36)}${(this.anchorSeq++).toString(36)}`;
   }
@@ -3036,11 +3164,30 @@ export class Editor {
     // worth the risk, so we drop any buffered intent and let the sync fall back
     // to the snapshot diff, which computes the correct net delta.
     this.pendingOps = [];
-    this.redoStack.push(this.capture(prev.resized));
+    const redo = this.capture(prev.resized);
+    // Kept through a redo, for the next undo of the same step.
+    if (prev.selected) redo.selected = prev.selected;
+    this.redoStack.push(redo);
+    const before = this.elementIds();
     this.restore(prev);
+    // What was deleted while selected comes back selected.
+    const back = prev.selected && this.elementIds();
+    if (
+      back &&
+      [prev.selected!.nodes, prev.selected!.anchors, prev.selected!.links].some(
+        (ids) => ids.some((id) => back.has(id) && !before.has(id)),
+      )
+    )
+      this.setSelection(prev.selected!, true);
     this.renderArt();
     this.onChange();
     this.afterHistoryStep();
+  }
+
+  /** The ids of everything on the page that can be selected as a block. */
+  private elementIds(): Set<string> {
+    const { nodes, anchors, links } = this.page;
+    return new Set([...nodes, ...anchors, ...links].map((el) => el.id));
   }
 
   redo(): void {
@@ -3054,7 +3201,9 @@ export class Editor {
     }
     this.redoStack.pop();
     this.pendingOps = [];
-    this.undoStack.push(this.capture(next.resized));
+    const undo = this.capture(next.resized);
+    if (next.selected) undo.selected = next.selected;
+    this.undoStack.push(undo);
     this.restore(next);
     this.renderArt();
     this.onChange();
@@ -3823,17 +3972,14 @@ export class Editor {
 
   /**
    * What copy, cut and duplicate take with them: the selected nodes and
-   * anchors, the links that stay whole inside that block, and the anchors
-   * those links end on. An anchor is a wire's loose end: a link from a
+   * anchors, the links that stay whole inside that block, the anchors those
+   * links end on, the flows that stay whole inside it, and the policy markers
+   * on its nodes. An anchor is a wire's loose end: a link from a
    * selected element to an anchor travels with the element, and takes the
    * anchor along whether or not it was selected itself. A link to a node
    * that is not selected is left behind, as before.
    */
-  private carried(): {
-    nodes: NodeConfig[];
-    links: LinkConfig[];
-    anchors: AnchorConfig[];
-  } | null {
+  private carried(): Block | null {
     if (this.sel.size === 0 && this.selAnchors.size === 0) return null;
     const picked = (id: string): boolean =>
       this.sel.has(id) || this.selAnchors.has(id);
@@ -3851,36 +3997,112 @@ export class Editor {
           if (anchorIds.has(end)) taken.add(end);
       return whole;
     });
+    const nodes = this.page.nodes.filter((n) => this.sel.has(n.id));
+    const anchors = this.page.anchors.filter((a) => taken.has(a.id));
+    const inside = new Set([...nodes, ...anchors].map((el) => el.id));
     return {
-      nodes: this.page.nodes.filter((n) => this.sel.has(n.id)),
+      nodes,
       links,
-      anchors: this.page.anchors.filter((a) => taken.has(a.id)),
+      anchors,
+      flowPaths: this.page.flowPaths.filter(
+        (f) =>
+          f.waypoints?.length > 0 && f.waypoints.every((id) => inside.has(id)),
+      ),
+      policyMarkers: this.page.policyMarkers.filter((m) =>
+        this.sel.has(m.nodeId),
+      ),
     };
   }
 
-  /** Copy the selection (see `carried`) into the clipboard. */
-  copySelection(): void {
-    const block = this.carried();
-    if (block) this.clipboard = structuredClone(block);
+  /** The clipboard for `block` and the `loose` links; null when both are empty. */
+  private clip(
+    block: Block | null,
+    loose: LinkConfig[],
+    cut: boolean,
+  ): Clip | null {
+    if (!block && loose.length === 0) return null;
+    const { nodes, links, anchors } = block ?? {
+      nodes: [],
+      links: [],
+      anchors: [],
+    };
+    const taken = new Set(
+      [...nodes, ...links, ...anchors, ...loose].map((el) => el.id),
+    );
+    const lit = this.page.emphasis ?? [];
+    // Nodes only: an anchor is not a zone member, also where one is listed.
+    const picked = new Set(nodes.map((n) => n.id));
+    const here = new Set(this.page.nodes.map((n) => n.id));
+    return structuredClone({
+      nodes,
+      links,
+      anchors,
+      flowPaths: block?.flowPaths ?? [],
+      policyMarkers: block?.policyMarkers ?? [],
+      loose,
+      zones: this.page.zones.flatMap((zone) => {
+        const inside = (zone.nodes ?? []).filter((id) => picked.has(id));
+        // What a zone holds is also what the zones inside it hold.
+        const all = zoneMemberIds(this.page, zone.id).filter((id) =>
+          here.has(id),
+        );
+        const whole = all.length > 0 && all.every((id) => picked.has(id));
+        return inside.length || whole
+          ? [{ zone: { ...zone, nodes: inside }, whole }]
+          : [];
+      }),
+      emphasis: {
+        ids: lit.filter((id) => taken.has(id)),
+        all: lit.every((id) => taken.has(id)),
+      },
+      cut,
+      home: this.page.id,
+    });
   }
 
   /**
-   * Copy then delete the selection. What went to the clipboard leaves the
-   * page: besides the selection, an anchor that was only carried along goes
+   * Copy the selection (see `carried`) into the clipboard, every selected
+   * link included (see `loosePicked`).
+   */
+  copySelection(): void {
+    const block = this.carried();
+    const clip = this.clip(block, this.loosePicked(block), false);
+    if (clip) this.clipboard = clip;
+  }
+
+  /** The selected links, in page order. */
+  private pickedLinks(): LinkConfig[] {
+    const ids = new Set(this.selectedLinkIds());
+    return this.page.links.filter((l) => ids.has(l.id));
+  }
+
+  /** The selected links that are not in the block: they lead out of it, or
+   * have nothing to do with it. */
+  private loosePicked(block: Block | null): LinkConfig[] {
+    const whole = new Set(block?.links);
+    return this.pickedLinks().filter((l) => !whole.has(l));
+  }
+
+  /**
+   * Copy then delete the selection, every selected link included: one that
+   * leads out of the block, or is selected on its own, is kept as a loose link
+   * (see `Clip`). What went to the clipboard leaves the page: besides the
+   * selection, an anchor that was only carried along goes
    * too when the cut leaves it without any link (it would stay behind as a
    * stray point, and the paste brings back its copy). Locked elements are
    * copied but stay where they are (see `deleteSelected`).
    */
   cut(): void {
     const block = this.carried();
-    if (!block) return;
-    this.clipboard = structuredClone(block);
+    const clip = this.clip(block, this.loosePicked(block), true);
+    if (!clip) return;
+    this.clipboard = clip;
     // The links the delete below takes with it: those with an end that goes
     // (a locked node stays, and so do its links).
     const doomed = this.deletable();
     const goes = (id: string): boolean =>
       doomed.nodes.has(id) || doomed.anchors.has(id);
-    const orphaned = block.anchors
+    const orphaned = (block?.anchors ?? [])
       .filter((a) => !this.selAnchors.has(a.id))
       .filter((a) =>
         this.page.links.every(
@@ -3889,20 +4111,21 @@ export class Editor {
             goes(l.from === a.id ? l.to : l.from),
         ),
       );
-    // Links selected with the block go only as part of it: one the clipboard
-    // did not take (it leads out of the block) stays on the page.
     this.setSelection({
       nodes: this.sel,
       anchors: [...this.selAnchors, ...orphaned.map((a) => a.id)],
+      links: this.selectedLinkIds(),
     });
     this.deleteSelected();
   }
 
   /** Whether the clipboard holds something that `paste()` would place. */
   canPaste(): boolean {
+    const clip = this.clipboard;
+    if (!clip) return false;
     return (
-      !!this.clipboard &&
-      this.clipboard.nodes.length + this.clipboard.anchors.length > 0
+      clip.nodes.length + clip.anchors.length > 0 ||
+      this.looseCopies(clip).length > 0
     );
   }
 
@@ -3911,24 +4134,32 @@ export class Editor {
    * - `inPlace`: at the coordinates they were copied from, exactly (it wins
    *   over `at`);
    * - `at`: as a block centred on that page point ("Paste here");
-   * - neither: one step down and to the right of where they were copied
-   *   from, while that is in view; when it is not (the view was panned
-   *   away, or this is another, larger page) the middle of the view, so a
-   *   paste never lands out of sight.
+   * - neither: beside where they were copied from, at the nearest place where
+   *   they crowd nothing, as Duplicate does (see `cloneShift`), while that is
+   *   in view; when it is not (the view was panned away, or this is another,
+   *   larger page) near the middle of the view, so a paste never lands out of
+   *   sight.
    * A block placed at a point moves by whole grid steps while snapping is
    * on, so what was on the grid stays on it. While an element already sits
    * exactly where the copy would go (an earlier paste at the same spot) the
-   * copy steps on, down and to the right, so repeated pastes fan out instead
-   * of stacking on one spot where they look like a single node.
+   * copy steps on, down and to the right, so repeated pastes there fan out
+   * instead of stacking on one spot where they look like a single node.
+   *
+   * Links without a block have no place of their own: they go between the two
+   * things they joined, wherever those are now.
+   *
+   * Returns how many links that were cut or copied had to be left out because
+   * something they joined is not on this page: the shell says so.
    */
-  paste(opts: { at?: { x: number; y: number }; inPlace?: boolean } = {}): void {
+  paste(
+    opts: { at?: { x: number; y: number }; inPlace?: boolean } = {},
+  ): number {
     const clip = this.clipboard;
-    if (!clip) return;
+    if (!clip) return 0;
     const lead = clip.nodes[0] ?? clip.anchors[0];
-    if (!lead) return;
+    if (!lead) return this.placeLoose(clip);
     if (opts.inPlace) {
-      this.placeClones(clip, 0, 0);
-      return;
+      return this.placeClones(clip, 0, 0, clip);
     }
     const taken = (x: number, y: number): boolean =>
       this.page.nodes.some((n) => n.x === x && n.y === y) ||
@@ -3946,16 +4177,31 @@ export class Editor {
       return [dx, dy];
     };
     const v = this.view;
+    const inView = (x: number, y: number): boolean =>
+      x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h;
     let target = opts.at;
     if (!target) {
-      const [dx, dy] = free(CLONE_STEP, CLONE_STEP);
-      const x = lead.x + dx;
-      const y = lead.y + dy;
-      if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) {
-        this.placeClones(clip, dx, dy);
-        return;
-      }
+      const near = this.cloneShift(clip.nodes);
+      const [dx, dy] = free(near.dx, near.dy);
+      if (inView(lead.x + dx, lead.y + dy))
+        return this.placeClones(clip, dx, dy, clip);
       target = { x: v.x + v.w / 2, y: v.y + v.h / 2 };
+      // The block's nodes as offsets from its centre, which goes there.
+      const all = [...clip.nodes, ...clip.anchors];
+      const mid = (ks: number[]): number =>
+        (Math.min(...ks) + Math.max(...ks)) / 2;
+      const cx = mid(all.map((p) => p.x));
+      const cy = mid(all.map((p) => p.y));
+      if (clip.nodes.length > 0) {
+        const clear = this.clearSpot(
+          target.x,
+          target.y,
+          clip.nodes.map((n) => ({ ...n, x: n.x - cx, y: n.y - cy })),
+        );
+        // Zoomed in, there may be no clear place in view: seeing the copy
+        // matters more.
+        if (inView(clear.x, clear.y)) target = clear;
+      }
     }
     const points = [...clip.nodes, ...clip.anchors];
     const xs = points.map((p) => p.x);
@@ -3964,7 +4210,151 @@ export class Editor {
       this.snapVal(target.x - (Math.min(...xs) + Math.max(...xs)) / 2),
       this.snapVal(target.y - (Math.min(...ys) + Math.max(...ys)) / 2),
     );
-    this.placeClones(clip, dx, dy);
+    return this.placeClones(clip, dx, dy, clip);
+  }
+
+  /**
+   * The clipboard's loose links as they would be pasted on this page now. An
+   * end that was copied too (`points`: original → copy) moves to the copy; the
+   * other must be on the page, or the link is left out. A link that was cut
+   * comes back as itself, which keeps what refers to it (a flow's hop) right.
+   * While the original is still there this is a second link beside it, as
+   * Duplicate makes one.
+   */
+  private looseCopies(
+    clip: Clip,
+    points: ReadonlyMap<string, string> = new Map(),
+  ): LinkConfig[] {
+    if (clip.home === null) return [];
+    const here = new Set(
+      [...this.page.nodes, ...this.page.anchors].map((el) => el.id),
+    );
+    const used = new Set([...here, ...this.page.links.map((l) => l.id)]);
+    const at = (id: string): string | undefined =>
+      points.get(id) ?? (here.has(id) ? id : undefined);
+    const copies = clip.loose.flatMap((l) => {
+      const from = at(l.from);
+      const to = at(l.to);
+      if (from === undefined || to === undefined) return [];
+      const copy: LinkConfig = { ...structuredClone(l), from, to };
+      if (!used.has(l.id)) return [copy];
+      copy.id = this.newLinkId();
+      delete copy.source;
+      delete copy.locked;
+      if (from === l.from && to === l.to)
+        Object.assign(
+          copy,
+          courseBeside(l, this.page.links, from, to, (end) =>
+            resolvePos(this.page, end),
+          ),
+        );
+      return [copy];
+    });
+    // Another page can show the same tunnel under another id.
+    dropTakenSource(copies, this.page.links);
+    return copies;
+  }
+
+  /** Paste links that were taken without any block, and select them. Returns
+   * how many had to be left out. */
+  private placeLoose(clip: Clip): number {
+    const links = this.looseCopies(clip);
+    const left = clip.loose.length - links.length;
+    if (links.length === 0) return left;
+    this.snapshot();
+    this.page.links.push(...links);
+    this.emitAdds('links', links);
+    this.restoreEmphasis(clip, new Map(links.map((l) => [l.id, l.id])));
+    this.renderArt();
+    this.onChange();
+    this.setSelection({ links: links.map((l) => l.id) });
+    this.renderOverlay();
+    return left;
+  }
+
+  /**
+   * Put pasted nodes (`points`: original → copy) into the zones their
+   * originals were in. Something cut goes back into its zones, the way a drag
+   * leaves it in them; a copy on the page it was copied from does not join. On
+   * another page the same zone (ids carry over from page to page) takes them,
+   * and one that is not there comes along if the block holds all of it.
+   */
+  private pasteZones(clip: Clip, points: ReadonlyMap<string, string>): void {
+    const atHome = clip.home === this.page.id;
+    if (atHome && !clip.cut) return;
+    const made = new Map<string, ZoneConfig>();
+    const joined: { zone: ZoneConfig; parent: string }[] = [];
+    for (const { zone, whole } of clip.zones) {
+      const nodes = zone.nodes.flatMap((id) => points.get(id) ?? []);
+      const same =
+        clip.home === null
+          ? undefined
+          : this.page.zones.find((z) => z.id === zone.id);
+      if (same) {
+        if (zone.parentZone !== undefined)
+          joined.push({ zone: same, parent: zone.parentZone });
+        if (nodes.length === 0) continue;
+        same.nodes = [...(same.nodes ?? []), ...nodes];
+        this.emitPatch('zones', same.id, { set: { nodes: [...same.nodes] } });
+      } else if (whole && !atHome) {
+        made.set(zone.id, {
+          ...structuredClone(zone),
+          id: this.newZoneId(),
+          nodes,
+        });
+      }
+    }
+    if (made.size === 0) return;
+    const here = new Set(this.page.zones.map((z) => z.id));
+    for (const zone of made.values()) {
+      if (zone.parentZone === undefined) continue;
+      const parent = made.get(zone.parentZone);
+      if (parent) zone.parentZone = parent.id;
+      else if (clip.home === null || !here.has(zone.parentZone))
+        delete zone.parentZone;
+    }
+    // A zone that was here already goes into the outer zone that came along,
+    // unless it is inside another one on this page. Each of these is checked
+    // against the new zones and the ones before it: two zones inside each
+    // other cannot be drawn.
+    const parents = new Map(
+      [...this.page.zones, ...made.values()].map((z) => [z.id, z.parentZone]),
+    );
+    const inner: { zone: ZoneConfig; outer: ZoneConfig }[] = [];
+    for (const { zone, parent } of joined) {
+      const outer = made.get(parent);
+      const free = zone.parentZone === undefined || !here.has(zone.parentZone);
+      if (!outer || !free || isWithin(outer.id, zone.id, parents)) continue;
+      parents.set(zone.id, outer.id);
+      inner.push({ zone, outer });
+    }
+    // An outer zone left with nothing in it would be there but never drawn.
+    const add = new Set(made.values());
+    const holds = (zone: ZoneConfig): boolean =>
+      zone.nodes.length > 0 ||
+      inner.some((i) => i.outer === zone) ||
+      [...add].some((z) => z.parentZone === zone.id);
+    for (let empty; (empty = [...add].find((z) => !holds(z))); )
+      add.delete(empty);
+    if (add.size === 0) return;
+    this.page.zones.push(...add);
+    this.emitAdds('zones', [...add]);
+    for (const { zone, outer } of inner) {
+      zone.parentZone = outer.id;
+      this.emitPatch('zones', zone.id, { set: { parentZone: outer.id } });
+    }
+  }
+
+  /** Spotlight what a cut took out of this frame's emphasis again. */
+  private restoreEmphasis(clip: Clip, ids: ReadonlyMap<string, string>): void {
+    if (!clip.cut || clip.home !== this.page.id) return;
+    // The list is gone though the cut left something in it: it was cleared
+    // since, and stays cleared.
+    if (!this.page.emphasis && !clip.emphasis.all) return;
+    const back = clip.emphasis.ids.flatMap((id) => ids.get(id) ?? []);
+    if (back.length === 0) return;
+    this.page.emphasis = [...new Set([...(this.page.emphasis ?? []), ...back])];
+    this.emitPagePatch({ set: { emphasis: [...this.page.emphasis] } });
   }
 
   /* ── format painter ───────────────────────────────────────────────
@@ -4031,14 +4421,15 @@ export class Editor {
 
   /**
    * Duplicate the current selection, selecting the copies: beside the
-   * originals, where they crowd no node (see `cloneShift`). Links on their own
-   * are copied between the same two ends.
+   * originals, where they crowd no node (see `cloneShift`). A selected link
+   * runs between the same two ends, or from the copy of one it leads out of.
    */
   duplicateSelection(): void {
     const block = this.carried();
     if (!block) return this.duplicateLinks(this.selectedLinkIds());
     const { dx, dy } = this.cloneShift(block.nodes);
-    this.placeClones(block, dx, dy);
+    const clip = this.clip(block, this.loosePicked(block), false);
+    this.placeClones(block, dx, dy, clip ?? undefined);
   }
 
   /**
@@ -4056,6 +4447,8 @@ export class Editor {
       y: n.y - lead.y,
     }));
     const from = { x: lead.x + CLONE_STEP, y: lead.y + CLONE_STEP };
+    // Nothing near it, the originals included (they were cut).
+    if (!this.crowded(block, from)) return step;
     const spot = this.clearSpot(from.x, from.y, block);
     if (!this.crowded(block, spot))
       return { dx: spot.x - lead.x, dy: spot.y - lead.y };
@@ -4088,16 +4481,15 @@ export class Editor {
 
   /**
    * Add copies of the elements, moved by (dx, dy) from where the originals
-   * are (one step down and to the right by default), and select them.
+   * are, and select them. `clip` is what was taken with the block: the links
+   * selected with it come along, what a cut block was part of (zones, the
+   * emphasis) is put back, and the return value is how many of those links had
+   * to be left out.
    */
-  private placeClones(
-    src: { nodes: NodeConfig[]; links: LinkConfig[]; anchors: AnchorConfig[] },
-    dx = CLONE_STEP,
-    dy = dx,
-  ): void {
-    if (src.nodes.length === 0 && src.anchors.length === 0) return;
+  private placeClones(src: Block, dx: number, dy: number, clip?: Clip): number {
+    if (src.nodes.length === 0 && src.anchors.length === 0) return 0;
     this.snapshot();
-    const { nodes, links, anchors } = cloneElements(
+    const { nodes, links, anchors, ids } = cloneElements(
       src.nodes,
       src.links,
       {
@@ -4118,19 +4510,60 @@ export class Editor {
       ),
     );
     dropStrayCalloutTargets(nodes, here);
+    const { flowPaths, policyMarkers } = cloneAnnotations(
+      src.flowPaths,
+      src.policyMarkers,
+      ids,
+      {
+        flowId: () => this.newFlowPathId(),
+        markerId: () => this.newMarkerId(),
+      },
+    );
+    // The same for a marker's flow that did not come along.
+    const flows = new Set(
+      [...(clip?.home === null ? [] : this.page.flowPaths), ...flowPaths].map(
+        (f) => f.id,
+      ),
+    );
+    for (const m of policyMarkers)
+      if (m.flowPathId !== undefined && !flows.has(m.flowPathId))
+        delete m.flowPathId;
+    // An identity from a source system stays with the original while that is
+    // on the page: the next import would merge two elements that share one.
+    dropTakenSource(flowPaths, this.page.flowPaths);
+    dropTakenSource(policyMarkers, this.page.policyMarkers);
+    const loose = clip ? this.looseCopies(clip, ids.points) : [];
+    links.push(...loose);
     this.page.nodes.push(...nodes);
     this.page.links.push(...links);
     this.page.anchors.push(...anchors);
+    this.page.flowPaths.push(...flowPaths);
+    this.page.policyMarkers.push(...policyMarkers);
     this.emitAdds('nodes', nodes);
     this.emitAdds('links', links);
     this.emitAdds('anchors', anchors);
+    this.emitAdds('flowPaths', flowPaths);
+    this.emitAdds('policyMarkers', policyMarkers);
+    if (clip) {
+      this.pasteZones(clip, ids.points);
+      this.restoreEmphasis(
+        clip,
+        new Map([
+          ...loose.map((l): [string, string] => [l.id, l.id]),
+          ...ids.points,
+          ...ids.links,
+        ]),
+      );
+    }
     this.renderArt();
     this.onChange();
     this.setSelection({
       nodes: nodes.map((n) => n.id),
       anchors: anchors.map((a) => a.id),
+      links: loose.map((l) => l.id),
     });
     this.renderOverlay();
+    return (clip?.loose.length ?? 0) - loose.length;
   }
 
   /* ── stencils / reusable groups (C.3) ─────────────────────────── */
@@ -5546,11 +5979,7 @@ export class Editor {
             ? 'link-from'
             : 'link-to';
       const text =
-        lab.which === 'centre'
-          ? link.label
-          : lab.which === 'from'
-            ? link.fromLabel
-            : link.toLabel;
+        lab.which === 'centre' ? link.label : endPortLabel(link, lab.which);
       const c = userToClient(this.overlay, lab.x, lab.y);
       this.onInlineEdit({
         kind,
@@ -5869,14 +6298,16 @@ export class Editor {
       const a = pts[0]!;
       const b = pts[pts.length - 1]!;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // An empty port label shows the end's interface name.
+      const shown = withInterfaceLabels(link);
       const probes: [
         string | undefined,
         'centre' | 'from' | 'to',
         { x: number; y: number },
       ][] = [
         [link.label, 'centre', mid],
-        [link.fromLabel, 'from', a],
-        [link.toLabel, 'to', b],
+        [shown.fromLabel, 'from', a],
+        [shown.toLabel, 'to', b],
       ];
       for (const [txt, which, region] of probes) {
         if (!txt) continue;
@@ -5921,7 +6352,18 @@ export class Editor {
     /** Centre of the label as drawn (page coordinates). */
     x: number;
     y: number;
+    /** A port pill: it sits where the link meets the node, and stays there. */
+    pill?: true;
   } | null {
+    const pill = this.pillAt(p); // drawn over the art, so over any label in it
+    if (pill)
+      return {
+        lid: pill.linkId,
+        which: pill.end,
+        x: pill.rect.x + pill.rect.w / 2,
+        y: pill.rect.y + pill.rect.h / 2,
+        pill: true,
+      };
     const PAD = 6;
     const boxes = this.linkLabelBoxes();
     // Last link drawn sits on top, so test in reverse paint order.
@@ -6149,7 +6591,14 @@ export class Editor {
     // before nodes so a label resting over a node body is still draggable.
     if (this.tool === 'select' && !this.spaceHeld && !e.shiftKey) {
       const lab = this.hitLabel(p);
-      if (lab) {
+      if (lab?.pill && !additive) {
+        this.setSelection({ links: [lab.lid] });
+        this.overlay.setPointerCapture(e.pointerId);
+        this.fireSelect();
+        this.renderOverlay();
+        return;
+      }
+      if (lab && !lab.pill) {
         const link = this.page.links.find((l) => l.id === lab.lid);
         if (link && !link.locked) {
           const off =
@@ -6238,13 +6687,13 @@ export class Editor {
 
     if (hit) {
       if (additive) {
-        // Toggle the node in the node + anchor selection.
+        // Toggle the node in the selection; links in it stay.
         const nodes = new Set(this.sel);
         if (!nodes.delete(hit)) nodes.add(hit);
         this.setSelection({
           nodes,
           anchors: this.selAnchors,
-          links: this.selBlockLinks,
+          links: this.selectedLinkIds(),
         });
       } else if (!this.sel.has(hit)) {
         // Plain click on a fresh node replaces the whole selection.
@@ -6267,7 +6716,7 @@ export class Editor {
           this.setSelection({
             nodes: this.sel,
             anchors,
-            links: this.selBlockLinks,
+            links: this.selectedLinkIds(),
           });
         } else if (!this.selAnchors.has(anchorHit)) {
           // Plain click on a fresh anchor replaces the whole selection.
@@ -6281,11 +6730,14 @@ export class Editor {
       }
       const link = this.linkAt(p);
       if (link) {
-        if (additive && this.selectedLinkIds().length > 0) {
-          // Toggle the link among the selected links; nodes and anchors
-          // selected with them stay. Dropping the primary promotes the next
-          // selected link.
-          const links = this.selectedLinkIds();
+        const links = this.selectedLinkIds();
+        if (
+          additive &&
+          links.length + this.sel.size + this.selAnchors.size > 0
+        ) {
+          // Toggle the link in the selection; the nodes, anchors and other
+          // links in it stay. Dropping the primary link of a selection of
+          // links promotes the next one.
           this.setSelection({
             nodes: this.sel,
             anchors: this.selAnchors,
@@ -7055,6 +7507,15 @@ function dropStrayCalloutTargets(
       !(typeof n.target === 'string' && reachable.has(n.target))
     )
       delete n.target;
+}
+
+/** Drop the source identity of the `copies` whose original is on the page. */
+function dropTakenSource(copies: Sourced[], onPage: readonly Sourced[]): void {
+  for (const c of copies)
+    if (
+      onPage.some((e) => e.source && c.source && sameSource(e.source, c.source))
+    )
+      delete c.source;
 }
 
 /** True when two id sets hold the same ids. */

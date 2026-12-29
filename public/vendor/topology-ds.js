@@ -312,6 +312,31 @@ function _cloudHalf(cfg) {
   return { ...half, kx: half.rx / base[0], ky: half.ry / base[1] };
 }
 
+/** Classic size of the basic shapes sized on each axis on its own. */
+const _SHAPE_AXES = { 'shape:rectangle': [52, 30], 'shape:ellipse': [52, 32] };
+const _SHAPE_ONE = new Set(['square', 'triangle', 'circle', 'diamond', 'pentagon', 'hexagon', 'star', 'cross'].map((s) => `shape:${s}`));
+
+/**
+ * Half-extents of a basic shape or image the document gives a size, or null (the 20 × 20
+ * box stays for one without). Mirrored by `sizedShapeHalf` in
+ * src/render/cloud-size.ts — keep the two in step.
+ */
+function _shapeHalf(cfg) {
+  const half = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v / 2 : 0);
+  if (cfg.type === 'image') {
+    // As renderImage draws it: 96 × 72 unless given, 16 at least.
+    const rx = half(cfg.imageW), ry = half(cfg.imageH);
+    return rx || ry ? { rx: Math.max(8, rx || 48), ry: Math.max(8, ry || 36) } : null;
+  }
+  const base = Object.hasOwn(_SHAPE_AXES, cfg.type) ? _SHAPE_AXES[cfg.type] : null;
+  if (base) {
+    const rx = half(cfg.shapeWidth), ry = half(cfg.shapeHeight);
+    return rx || ry ? { rx: rx || base[0] / 2, ry: ry || base[1] / 2 } : null;
+  }
+  const r = _SHAPE_ONE.has(cfg.type) ? half(cfg.shapeSize) : 0;
+  return r ? { rx: r, ry: r } : null;
+}
+
 /** The status mark of a node; `box` is the node's drawn box. */
 function _renderStatusDot(cfg, box) {
   const c = _STATUS_COLORS[cfg.status];
@@ -1449,7 +1474,7 @@ class TopologyDesigner {
     const cloud = _cloudHalf(nodeCfg);
     const b = cloud
       ? { rx: cloud.rx + 2, ry: cloud.ry + 2 }
-      : bounds[nodeCfg.type] || { rx: 20, ry: 20 };
+      : _shapeHalf(nodeCfg) || bounds[nodeCfg.type] || { rx: 20, ry: 20 };
     return { x: nodeCfg.x - b.rx, y: nodeCfg.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
   }
 
@@ -1466,6 +1491,10 @@ class TopologyDesigner {
     if (sh) return 'rect'; // square/rectangle/diamond/… → rounded-rect default
     if (cfg.type === 'cloud' || cfg.type === 'overlayCloud') return 'ellipse';
     if (cfg.type === 'router' || cfg.type === 'ap') return 'circle';
+    if (_shapeHalf(cfg)) {
+      if (cfg.type === 'shape:circle') return 'circle';
+      if (cfg.type === 'shape:ellipse') return 'ellipse';
+    }
     return 'rect';
   }
 
@@ -2572,8 +2601,10 @@ class TopologyDesigner {
   /** Primary stroke width, raised to the theme's minimum. */
   _lw(w) { return this.minLineWidth ? Math.max(Number(w), this.minLineWidth) : w; }
   /**
-   * Paint-role tag for contrast checks: "primary" (a link's main stroke) or
-   * "wash" (decoration). Render paths strip it from dark output.
+   * Paint-role tag: "primary" (a link's main stroke), "wash" (decoration) or
+   * "ink" (a label drawn in the colour of the line, badge or zone it names:
+   * the light theme darkens a pale one until it reads). Render paths strip it
+   * from dark output.
    */
   _role(r) { return ` data-tds-role="${r}"`; }
 
@@ -4011,7 +4042,7 @@ ${grid}`;
       : '') +
       (label && lx != null ? this._scaleLabel(`<rect x="${lx-61}" y="${ly-10}" width="122" height="20" rx="5" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>` +
         `<rect x="${lx-60}" y="${ly-9}" width="120" height="1" rx=".5" fill="rgba(255,255,255,.04)"/>` +
-        `<text x="${lx}" y="${ly+3}" text-anchor="middle" fill="${color}" font-size="8" font-weight="600">${_esc(label)}</text>`, lx, ly, scale) : '') +
+        `<text${this._role('ink')} x="${lx}" y="${ly+3}" text-anchor="middle" fill="${color}" font-size="8" font-weight="600">${_esc(label)}</text>`, lx, ly, scale) : '') +
       '</g>';
   }
 
@@ -4048,7 +4079,7 @@ ${grid}`;
         `<circle r="2" fill="${color}" opacity=".5"><animateMotion dur="3s" repeatCount="indefinite" begin="1s" path="${path}"/></circle>`) : '') +
       (label && lx != null ? this._scaleLabel(`<rect x="${lx-55}" y="${ly-10}" width="110" height="20" rx="5" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>` +
         `<rect x="${lx-54}" y="${ly-9}" width="108" height="1" rx=".5" fill="rgba(255,255,255,.04)"/>` +
-        `<text x="${lx}" y="${ly+3}" text-anchor="middle" fill="${color}" font-size="7.5" font-weight="600">${_esc(label)}</text>`, lx, ly, scale) : '') +
+        `<text${this._role('ink')} x="${lx}" y="${ly+3}" text-anchor="middle" fill="${color}" font-size="7.5" font-weight="600">${_esc(label)}</text>`, lx, ly, scale) : '') +
       '</g>';
   }
 
@@ -4068,8 +4099,8 @@ ${grid}`;
       (!this.reducedMotion ? `<circle r="4.5" fill="${color}" filter="url(#tds-bloom)"><animateMotion dur="1.5s" repeatCount="indefinite" path="M${x1},${y1} L${x2},${y2}"/></circle>` : '') +
       (label ? this._scaleLabel(`<rect x="${mx+ox-69}" y="${my+oy-(sub?19:13)}" width="138" height="${h}" rx="6" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>` +
         `<rect x="${mx+ox-68}" y="${my+oy-(sub?18:12)}" width="136" height="1" rx=".5" fill="rgba(255,255,255,.04)"/>` +
-        `<text x="${mx+ox}" y="${my+oy-(sub?4:0)}" text-anchor="middle" fill="${color}" font-size="9" font-weight="600">${_esc(label)}</text>` +
-        (sub ? `<text x="${mx+ox}" y="${my+oy+9}" text-anchor="middle" fill="${color}" font-size="7.5" opacity="${this._ta('.8')}">${_esc(sub)}</text>` : ''), mx+ox, my+oy, scale) : '') +
+        `<text${this._role('ink')} x="${mx+ox}" y="${my+oy-(sub?4:0)}" text-anchor="middle" fill="${color}" font-size="9" font-weight="600">${_esc(label)}</text>` +
+        (sub ? `<text${this._role('ink')} x="${mx+ox}" y="${my+oy+9}" text-anchor="middle" fill="${color}" font-size="7.5" opacity="${this._ta('.8')}">${_esc(sub)}</text>` : ''), mx+ox, my+oy, scale) : '') +
       '</g>';
   }
 
@@ -4156,7 +4187,7 @@ ${grid}`;
     if (label) {
       s += this._scaleLabel(`<rect x="${lx - 55}" y="${ly - 10}" width="110" height="20" rx="5" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>` +
         `<rect x="${lx - 54}" y="${ly - 9}" width="108" height="1" rx=".5" fill="rgba(255,255,255,.04)"/>` +
-        `<text x="${lx}" y="${ly + 3}" text-anchor="middle" fill="${c}" font-size="8" font-weight="600">${_esc(label)}</text>`, lx, ly, scale);
+        `<text${this._role('ink')} x="${lx}" y="${ly + 3}" text-anchor="middle" fill="${c}" font-size="8" font-weight="600">${_esc(label)}</text>`, lx, ly, scale);
     }
     s += '</g>';
     return s;
@@ -4191,7 +4222,7 @@ ${grid}`;
     if (label) {
       s += this._scaleLabel(`<rect x="${lx - 45}" y="${ly - 9}" width="90" height="18" rx="4" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".4"/>` +
         `<rect x="${lx - 44}" y="${ly - 8}" width="88" height="1" rx=".5" fill="rgba(255,255,255,.04)"/>` +
-        `<text x="${lx}" y="${ly + 3}" text-anchor="middle" fill="${c}" font-size="7.5" font-weight="600">${_esc(label)}</text>`, lx, ly, scale);
+        `<text${this._role('ink')} x="${lx}" y="${ly + 3}" text-anchor="middle" fill="${c}" font-size="7.5" font-weight="600">${_esc(label)}</text>`, lx, ly, scale);
     }
     s += '</g>';
     return s;
@@ -4234,7 +4265,7 @@ ${grid}`;
     if (label) {
       s += this._scaleLabel(`<rect x="${lx - 45}" y="${ly - 9}" width="90" height="18" rx="4" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".4"/>` +
         `<rect x="${lx - 44}" y="${ly - 8}" width="88" height="1" rx=".5" fill="rgba(255,255,255,.04)"/>` +
-        `<text x="${lx}" y="${ly + 3}" text-anchor="middle" fill="${c}" font-size="7.5" font-weight="600">${_esc(label)}</text>`, lx, ly, scale);
+        `<text${this._role('ink')} x="${lx}" y="${ly + 3}" text-anchor="middle" fill="${c}" font-size="7.5" font-weight="600">${_esc(label)}</text>`, lx, ly, scale);
     }
     s += '</g>';
     return s;
@@ -4498,10 +4529,10 @@ ${grid}`;
         s += `</g>`;
       }
     }
-    s += `<text x="${labelX}" y="${labelY}" text-anchor="${anchor}" fill="${c}" font-size="9" font-weight="700" letter-spacing="1" opacity="${this._ta('.7')}">${_esc(zone.label || zone.id)}</text>`;
+    s += `<text${this._role('ink')} x="${labelX}" y="${labelY}" text-anchor="${anchor}" fill="${c}" font-size="9" font-weight="700" letter-spacing="1" opacity="${this._ta('.7')}">${_esc(zone.label || zone.id)}</text>`;
     const sublabelText = zone.sublabel || zone.description;
     if (sublabelText) {
-      s += `<text x="${labelX}" y="${subY}" text-anchor="${anchor}" fill="${c}" font-size="7" opacity="${this._ta('.5')}">${_esc(sublabelText)}</text>`;
+      s += `<text${this._role('ink')} x="${labelX}" y="${subY}" text-anchor="${anchor}" fill="${c}" font-size="7" opacity="${this._ta('.5')}">${_esc(sublabelText)}</text>`;
     }
     return _hrefTipWrap(zone, `<g class="tds-zone" data-zone-id="${_esc(zone.id)}">`, s, '</g>');
   }
@@ -4738,9 +4769,9 @@ ${grid}`;
     const baseline = top + m.padY + m.lineH * 0.8;
     let text;
     if (lines.length === 1) {
-      text = `<text x="${cx}" y="${baseline}" text-anchor="middle" fill="${color}" font-size="${m.fontSize}" font-weight="600"${textAttrs}>${_esc(lines[0])}</text>`;
+      text = `<text${this._role('ink')} x="${cx}" y="${baseline}" text-anchor="middle" fill="${color}" font-size="${m.fontSize}" font-weight="600"${textAttrs}>${_esc(lines[0])}</text>`;
     } else {
-      text = `<text x="${cx}" y="${baseline}" text-anchor="middle" fill="${color}" font-size="${m.fontSize}" font-weight="600"${textAttrs} data-tds-label="${_esc(pill.label)}">` +
+      text = `<text${this._role('ink')} x="${cx}" y="${baseline}" text-anchor="middle" fill="${color}" font-size="${m.fontSize}" font-weight="600"${textAttrs} data-tds-label="${_esc(pill.label)}">` +
         lines.map((l, i) => `<tspan x="${cx}" dy="${i === 0 ? 0 : m.lineH}">${_esc(l)}</tspan>`).join('') +
         `</text>`;
     }
@@ -4776,14 +4807,14 @@ ${grid}`;
       const w = chipW(fromLabel);
       s += this._scaleLabel(`<g opacity="${op}">` +
         `<rect x="${bx - w / 2}" y="${by - 8}" width="${w}" height="14" rx="3" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".4"/>` +
-        `<text x="${bx}" y="${by + 3}" text-anchor="middle" fill="${color}" font-size="7" font-weight="600" opacity=".9">${_esc(fromLabel)}</text></g>`, bx, by, scale);
+        `<text${this._role('ink')} x="${bx}" y="${by + 3}" text-anchor="middle" fill="${color}" font-size="7" font-weight="600" opacity="${this._ta('.9')}">${_esc(fromLabel)}</text></g>`, bx, by, scale);
     }
     if (toLabel) {
       const bx = x2 - dx + px + (to.x || 0), by = y2 - dy + py + (to.y || 0);
       const w = chipW(toLabel);
       s += this._scaleLabel(`<g opacity="${op}">` +
         `<rect x="${bx - w / 2}" y="${by - 8}" width="${w}" height="14" rx="3" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.06)" stroke-width=".4"/>` +
-        `<text x="${bx}" y="${by + 3}" text-anchor="middle" fill="${color}" font-size="7" font-weight="600" opacity=".9">${_esc(toLabel)}</text></g>`, bx, by, scale);
+        `<text${this._role('ink')} x="${bx}" y="${by + 3}" text-anchor="middle" fill="${color}" font-size="7" font-weight="600" opacity="${this._ta('.9')}">${_esc(toLabel)}</text></g>`, bx, by, scale);
     }
     return s;
   }
@@ -4817,7 +4848,7 @@ ${grid}`;
     return (
       `<g opacity="${op}" class="tds-wire-meta">` +
       `<rect x="${mx + px - w / 2}" y="${my + py - 9}" width="${w}" height="16" rx="4" fill="url(#tds-labelGlass)" stroke="rgba(255,255,255,.08)" stroke-width=".5"/>` +
-      `<text x="${mx + px}" y="${my + py + 2}" text-anchor="middle" fill="${color}" font-size="8" font-weight="600" opacity=".95">${_esc(text)}</text></g>`
+      `<text${this._role('ink')} x="${mx + px}" y="${my + py + 2}" text-anchor="middle" fill="${color}" font-size="8" font-weight="600" opacity="${this._ta('.95')}">${_esc(text)}</text></g>`
     );
   }
 
@@ -5721,6 +5752,12 @@ ${grid}`;
         const points = [this._posCached(waypoints[legs[0] - 1])];
 
         let pathD = '';
+        // The legs a delete left without a link (`gaps`, see
+        // src/pages/flow-gaps.ts): the flow does not run there.
+        let gapD = '';
+        const gaps = fp.followLinks !== false && Array.isArray(fp.gaps) ? fp.gaps : [];
+        const isGap = (a, b) => gaps.some(g => Array.isArray(g) &&
+          ((g[0] === a && g[1] === b) || (g[0] === b && g[1] === a)));
         // Label sites: the hops as drawn (the stitch segments across a node
         // between two hops are never label sites), or the straight hops.
         const labelSegs = [];
@@ -5733,9 +5770,13 @@ ${grid}`;
           // with an L so the flow crosses each node from the previous link's
           // arrival point to the next link's exit point. `followLinks:false`
           // opts out to plain centre→centre segments.
-          const hop = (fp.followLinks !== false &&
-            this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer)) ||
-            `M${a.x},${a.y} L${b.x},${b.y}`;
+          const ridden = fp.followLinks !== false &&
+            this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer);
+          if (!ridden && isGap(waypoints[i - 1], waypoints[i])) {
+            gapD += `${gapD ? ' ' : ''}M${a.x},${a.y} L${b.x},${b.y}`;
+            continue;
+          }
+          const hop = ridden || `M${a.x},${a.y} L${b.x},${b.y}`;
           labelSegs.push(..._pathDSegments(hop));
           pathD += !pathD ? hop
             : ' ' + (i === prev + 1
@@ -5755,11 +5796,17 @@ ${grid}`;
 
         let fpSvg = '';
 
+        // A gap: sparse dots, and nothing moving along them.
+        if (gapD)
+          fpSvg += `<path data-tds-flow-gap="true" d="${gapD}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="0.1 ${width * 5}" opacity="${this._la(fpOpacity * 0.6)}"/>`;
+
         // Glow underlay
-        fpSvg += `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="${width * 4}" opacity=".04" filter="url(#tds-glow)"/>`;
+        if (pathD) fpSvg += `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="${width * 4}" opacity=".04" filter="url(#tds-glow)"/>`;
 
         // Main stroke
-        if (animation === 'dashed') {
+        if (!pathD) {
+          // Gaps only.
+        } else if (animation === 'dashed') {
           fpSvg += `<path${this._role('primary')} d="${pathD}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="8 5" opacity="${this._la(fpOpacity)}"/>`;
         } else if (animation === 'pulse') {
           fpSvg += `<path${this._role('primary')} d="${pathD}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${this._la(fpOpacity)}">` +
@@ -5855,7 +5902,7 @@ ${grid}`;
           const color = m.color || '#65aef9';
           const icon = m.icon || _mIcons[m.type] || '\u2022';
           let mSvg = `<circle cx="${mx}" cy="${my}" r="10" fill="rgba(0,0,0,.6)" stroke="${color}" stroke-width="1"/>`;
-          mSvg += `<text x="${mx}" y="${my + 4}" text-anchor="middle" fill="${color}" font-size="10" font-weight="700">${_esc(icon)}</text>`;
+          mSvg += `<text${this._role('ink')} x="${mx}" y="${my + 4}" text-anchor="middle" fill="${color}" font-size="10" font-weight="700">${_esc(icon)}</text>`;
           if (m.label) {
             // Label pill hangs below the badge (up to 2 lines, 8px), slid
             // along the stacking axis if it collides (see _placePill).
@@ -5863,7 +5910,7 @@ ${grid}`;
             const lines = TopologyDesigner._labelLines('marker', m.label, m.labelWidth);
             const ph = lines.length * WIRE_LABEL.marker.lineH + WIRE_LABEL.marker.padY * 2;
             const pill = this._placePill('marker', mId, m.label, mx, my + WIRE_LABEL_MARKER_GAP + ph / 2, p.dir, 1, m.labelWidth);
-            mSvg += this._pillSVG('marker', pill, color, ' opacity=".9"');
+            mSvg += this._pillSVG('marker', pill, color, ` opacity="${this._ta('.9')}"`);
           }
           svg += `<g data-tds-marker="${_esc(mId)}" opacity="${layerOp}">${mSvg}</g>`;
         });

@@ -62,7 +62,9 @@ export const LIGHT_EXPORT_BACKGROUND = '#ffffff';
  * `--tds-green/blue/purple/gold/red/orange/teal/coral`) where it defines one,
  * darkened further where that value did not reach the 3:1 contrast floor on
  * the light page. The brand palette is applied BEFORE this pass, so a document
- * palette colour is never touched (its engine source colour is already gone).
+ * palette colour is never remapped (its engine source colour is already gone);
+ * only a label in it is darkened when it is too pale to read, as in any other
+ * chosen colour (see `readableLabels`).
  *
  * Known limit, shared with the palette mechanism: the remap is string-based,
  * so a document that explicitly sets one of these exact engine constants as a
@@ -203,7 +205,7 @@ const COLOR_TOKEN =
 export function applyRenderTheme(svg: string, theme: RenderTheme): string {
   if (theme !== 'light') return svg;
   const lk = lookupFor(theme);
-  let out = svg.replace(
+  let out = readableLabels(svg, lk).replace(
     COLOR_TOKEN,
     (
       tok,
@@ -236,6 +238,62 @@ export function applyRenderTheme(svg: string, theme: RenderTheme): string {
   // swapped to a solid light fill so they read on a light canvas (#8).
   out = out.split('url(#tds-labelGlass)').join('#ffffff');
   return out;
+}
+
+/** The darkest text colour of the light theme, which pale labels go toward. */
+const LIGHT_INK = '#1d1f27';
+/** The least contrast a label has with the white chip or page it sits on. */
+const LABEL_CONTRAST = 4.5;
+
+/** A `#rgb` / `#rrggbb` / `rgb(r,g,b)` colour as `#rrggbb`; null for others. */
+function asHex(color: string): string | null {
+  const c = color.trim().toLowerCase();
+  if (/^#[0-9a-f]{6}$/.test(c)) return c;
+  if (/^#[0-9a-f]{3}$/.test(c)) return c.replace(/[0-9a-f]/g, '$&$&');
+  const m = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/.exec(c);
+  if (!m) return null;
+  const channels = m.slice(1, 4).map((v) => Math.min(255, Number(v)));
+  return '#' + channels.map((v) => v.toString(16).padStart(2, '0')).join('');
+}
+
+/**
+ * `color` as label text on white: itself when it reads (4.5:1), else mixed
+ * toward the theme's ink in small steps until it does, so the hue stays.
+ */
+export function readableOnWhite(color: string): string {
+  const hex = asHex(color);
+  if (!hex) return color;
+  const from = hexToRgb(hex);
+  const ink = hexToRgb(LIGHT_INK);
+  for (let step = 0; step <= 20; step++) {
+    const mixed =
+      '#' +
+      from
+        .map((v, i) => Math.round(v + ((ink[i]! - v) * step) / 20))
+        .map((v) => v.toString(16).padStart(2, '0'))
+        .join('');
+    if (contrastRatio(mixed, '#ffffff') >= LABEL_CONTRAST)
+      return step === 0 ? color : mixed;
+  }
+  return LIGHT_INK;
+}
+
+/** A label the engine draws in the colour of what it names (role "ink"). */
+const INK_FILL = /(<text data-tds-role="ink"[^>]*? fill=")([^"]*)"/g;
+
+/**
+ * Darken the labels whose colour was chosen for a line, a badge or a zone and
+ * is too pale to read as text on a light page: a yellow fibre keeps its yellow
+ * line and gets a dark yellow label. The engine's own colours are left to the
+ * table above, which already holds them to the same contrast.
+ */
+function readableLabels(svg: string, lk: Lookup): string {
+  return svg.replace(INK_FILL, (all, head: string, color: string) => {
+    const hex = asHex(color);
+    return !hex || lk.hex.has(hex.slice(1))
+      ? all
+      : `${head}${readableOnWhite(color)}"`;
+  });
 }
 
 /* ── Contrast helpers (WCAG 2.x relative luminance), used by the theme test ── */
