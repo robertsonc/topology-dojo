@@ -615,8 +615,10 @@ ordered by the direction of each link, so neighbouring links fan out without
 crossing at the node.
 
 The text in a port pill is the link's **Port (A)** / **Port (Z)** label, or,
-when that is empty, its **Interface (A)** / **Interface (Z)** name. Select the
-link and edit the interface (and optic) under **Wiring** in the Selection tab.
+when that is empty, its **Interface (A)** / **Interface (Z)** name. Click a pill
+to select its link, and double-click it to type another port label. The
+interface (and optic) are edited under **Wiring** in the Selection tab. The
+arrows that add a connected node keep clear of the pills.
 
 ### Anchors
 

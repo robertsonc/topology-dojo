@@ -62,6 +62,8 @@ import type {
   DocumentStep,
   StepDirection,
 } from '../workspace/document-step.js';
+import { endPortLabel, withInterfaceLabels } from '../api/hardware.js';
+import { portPills, type PortPill } from '../render/port-pills.js';
 import { sameSource, type Sourced } from '../api/source.js';
 import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
 import { captionBounds } from '../render/caption.js';
@@ -1294,6 +1296,7 @@ export class Editor {
     }
     this.linkShapes.clear();
     this.linkGroupIndex = null;
+    this.pills = null;
     renderPageInto(this.art, this.page, this.artOptions());
     // renderPageInto resets the art viewBox to the page's; re-apply the view.
     this.applyView();
@@ -2231,6 +2234,9 @@ export class Editor {
   private hoverNodeAt(p: { x: number; y: number }): string | null {
     const direct = this.nodeAt(p);
     if (direct) return direct;
+    // On the way to a chevron that a pill pushed out.
+    const pill = this.pillAt(p);
+    if (pill) return pill.nodeId;
     const r = this.dotRadius() * 1.8;
     const { nodes } = this.hitPage();
     for (let i = nodes.length - 1; i >= 0; i--) {
@@ -2244,6 +2250,32 @@ export class Editor {
       }
     }
     return null;
+  }
+
+  /**
+   * The port pills drawn on the page (the port labels of an end in pill mode),
+   * by the node they sit on. The shell draws them over the art, so they are
+   * not among the art's label texts (see `linkLabelBoxes`). Kept from one
+   * paint to the next: the pointer asks for them on every move.
+   */
+  private pills: ReadonlyMap<string, readonly PortPill[]> | null = null;
+  private drawnPills(): ReadonlyMap<string, readonly PortPill[]> {
+    if (this.pills) return this.pills;
+    const byNode = new Map<string, PortPill[]>();
+    for (const pill of portPills(this.hitPage())) {
+      const list = byNode.get(pill.nodeId);
+      if (list) list.push(pill);
+      else byNode.set(pill.nodeId, [pill]);
+    }
+    return (this.pills = byNode);
+  }
+
+  /** The port pill drawn under `p`, the one on top first, or null. */
+  private pillAt(p: { x: number; y: number }): PortPill | null {
+    const under = [...this.drawnPills().values()]
+      .flat()
+      .filter((pill) => rectHolds(pill.rect, p));
+    return under.at(-1) ?? null;
   }
 
   /* ── quick-connect chevrons (create + connect the next node) ─────── */
@@ -2289,6 +2321,22 @@ export class Editor {
         else c.x = caption.x + caption.w + r;
       }
     }
+    // The same for the port pills on the node's edges: a click on a port name
+    // is not a click on the arrow.
+    const r = this.chevronGrab();
+    for (const { side, rect } of this.drawnPills().get(id) ?? [])
+      for (const c of out) {
+        if (c.dir !== side) continue;
+        const upright = side === 'n' || side === 's';
+        const beside = upright
+          ? c.x + r <= rect.x || c.x - r >= rect.x + rect.w
+          : c.y + r <= rect.y || c.y - r >= rect.y + rect.h;
+        if (beside) continue;
+        if (side === 'n') c.y = Math.min(c.y, rect.y - r);
+        else if (side === 's') c.y = Math.max(c.y, rect.y + rect.h + r);
+        else if (side === 'w') c.x = Math.min(c.x, rect.x - r);
+        else c.x = Math.max(c.x, rect.x + rect.w + r);
+      }
     return out;
   }
 
@@ -2314,10 +2362,11 @@ export class Editor {
 
   /**
    * The connect affordance a press at `p` would grab: a quick-connect chevron
-   * (`dir` set) or a connection dot, on a hovered or selected node. Two
+   * (`dir` set) or a connection dot, on a hovered or selected node. Three
    * things under the pointer win over both, because they are what the user
    * is pointing at: a node caption (the press selects, drags or renames that
-   * node) and the glyph of a different node than the affordance belongs to
+   * node), a port pill (the press selects its link, a double-click edits the
+   * port) and the glyph of a different node than the affordance belongs to
    * (a neighbour's dot or chevron reaching over a node must not swallow a
    * press on it).
    */
@@ -2327,6 +2376,7 @@ export class Editor {
   }): { id: string; dir?: 'n' | 'e' | 's' | 'w' } | null {
     const page = this.hitPage();
     if (hitTestNodeLabel(page, p.x, p.y) !== null) return null;
+    if (this.pillAt(p)) return null;
     const body = hitTestNode(page, p.x, p.y, 0);
     const chevron = this.chevronHit(p);
     if (chevron && (body === null || body === chevron.id)) return chevron;
@@ -2613,6 +2663,7 @@ export class Editor {
   }
 
   private renderOverlay(): void {
+    this.pills = null;
     this.overlay.innerHTML =
       this.backdropSvg() +
       this.gridSvg() +
@@ -5805,11 +5856,7 @@ export class Editor {
             ? 'link-from'
             : 'link-to';
       const text =
-        lab.which === 'centre'
-          ? link.label
-          : lab.which === 'from'
-            ? link.fromLabel
-            : link.toLabel;
+        lab.which === 'centre' ? link.label : endPortLabel(link, lab.which);
       const c = userToClient(this.overlay, lab.x, lab.y);
       this.onInlineEdit({
         kind,
@@ -6128,14 +6175,16 @@ export class Editor {
       const a = pts[0]!;
       const b = pts[pts.length - 1]!;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      // An empty port label shows the end's interface name.
+      const shown = withInterfaceLabels(link);
       const probes: [
         string | undefined,
         'centre' | 'from' | 'to',
         { x: number; y: number },
       ][] = [
         [link.label, 'centre', mid],
-        [link.fromLabel, 'from', a],
-        [link.toLabel, 'to', b],
+        [shown.fromLabel, 'from', a],
+        [shown.toLabel, 'to', b],
       ];
       for (const [txt, which, region] of probes) {
         if (!txt) continue;
@@ -6180,7 +6229,18 @@ export class Editor {
     /** Centre of the label as drawn (page coordinates). */
     x: number;
     y: number;
+    /** A port pill: it sits where the link meets the node, and stays there. */
+    pill?: true;
   } | null {
+    const pill = this.pillAt(p); // drawn over the art, so over any label in it
+    if (pill)
+      return {
+        lid: pill.linkId,
+        which: pill.end,
+        x: pill.rect.x + pill.rect.w / 2,
+        y: pill.rect.y + pill.rect.h / 2,
+        pill: true,
+      };
     const PAD = 6;
     const boxes = this.linkLabelBoxes();
     // Last link drawn sits on top, so test in reverse paint order.
@@ -6408,7 +6468,14 @@ export class Editor {
     // before nodes so a label resting over a node body is still draggable.
     if (this.tool === 'select' && !this.spaceHeld && !e.shiftKey) {
       const lab = this.hitLabel(p);
-      if (lab) {
+      if (lab?.pill && !additive) {
+        this.setSelection({ links: [lab.lid] });
+        this.overlay.setPointerCapture(e.pointerId);
+        this.fireSelect();
+        this.renderOverlay();
+        return;
+      }
+      if (lab && !lab.pill) {
         const link = this.page.links.find((l) => l.id === lab.lid);
         if (link && !link.locked) {
           const off =
