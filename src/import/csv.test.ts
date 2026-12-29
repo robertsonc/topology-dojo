@@ -111,3 +111,53 @@ describe('convertCsv — edge list + edge cases', () => {
     expect(convertCsv('#only comments\n').ok).toBe(false);
   });
 });
+
+describe('convertCsv — what it says it left out', () => {
+  const warningsOf = (text: string): string[] => convertCsv(text).warnings;
+
+  it('names the columns it does not read, with how many values they had', () => {
+    const w = warningsOf(
+      '[nodes]\nid,label,rack,cost,row\na,A,R1,,3\nb,B,R2,,\n[links]\nfrom,to,mtu\na,b,9100',
+    );
+    expect(w).toEqual([
+      'columns "rack", "row" of the nodes table are not supported: their 3 values were left out (put "meta." in front of a column\'s name to keep it)',
+      'column "mtu" of the links table is not supported: its 1 value was left out',
+    ]);
+  });
+
+  it('names a device it added for a link end that is not in the table', () => {
+    const r = convertCsv('[nodes]\nid\ncore1\n[links]\nfrom,to\ncore1,cor2');
+    expect(r.document!.pages[0]!.nodes.map((n) => n.id)).toEqual([
+      'core1',
+      'cor2',
+    ]);
+    expect(r.warnings).toEqual([
+      'line 6: "cor2" is not in the nodes table — added as a host',
+    ]);
+  });
+
+  it('a plain edge list, whose devices all come from the links, is clean', () => {
+    expect(warningsOf('from,to,label\nA,B,uplink\nB,C,')).toEqual([]);
+  });
+
+  it('says when positions were not used', () => {
+    const some = warningsOf('[nodes]\nid,x,y\na,100,200\nb,,\nc,left,3');
+    expect(some).toEqual([
+      'line 5: the position of "c" is not a pair of numbers — not used',
+      'only 1 of 3 nodes came with a position, so none was used and the page was laid out: give every node an x and y to keep them',
+    ]);
+    const all = convertCsv('[nodes]\nid,x,y\na,100,200\nb,300,200');
+    expect(all.warnings).toEqual([]);
+    expect(all.document!.pages[0]!.nodes[1]).toMatchObject({ x: 300, y: 200 });
+  });
+
+  it('says when a row has more values than there are columns', () => {
+    expect(warningsOf('from,to,label\na,b,core, spare\nb,c,,')).toEqual([
+      'line 2: 1 value was past the last column and left out (put quotes around a value with a comma in it)',
+    ]);
+  });
+
+  it('the sectioned sample has nothing to report', () => {
+    expect(warningsOf(SECTIONED)).toEqual([]);
+  });
+});

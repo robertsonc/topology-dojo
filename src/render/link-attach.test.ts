@@ -298,6 +298,39 @@ describe('link-attach mirror agrees with the engine', () => {
 
 const sha = (s: string): string => createHash('sha256').update(s).digest('hex');
 
+describe('a link ends at the edge of a shape or image given a size (B12)', () => {
+  const sized: [string, object, number][] = [
+    ['shape:rectangle', { shapeWidth: 240, shapeHeight: 120 }, 120],
+    ['shape:rectangle', { shapeWidth: 240 }, 120],
+    ['shape:ellipse', { shapeWidth: 240, shapeHeight: 120 }, 120],
+    ['shape:square', { shapeSize: 140 }, 70],
+    ['shape:circle', { shapeSize: 140 }, 70],
+    ['shape:hexagon', { shapeSize: 140 }, 70],
+    ['image', { imageW: 200, imageH: 150 }, 100],
+    ['image', { imageW: 200 }, 100],
+    // Without a size the box stays what existing drawings are laid out on.
+    ['shape:rectangle', {}, 20],
+  ];
+  it.each(sized)('%s %j', (type, size, half) => {
+    const p = page({
+      nodes: [
+        { id: 's', type, x: 400, y: 300, label: 'S', ...size },
+        { id: 'e', type: 'router', x: 800, y: 300, label: 'E' },
+        { id: 'k', type: 'router', x: 700, y: 560, label: 'K' },
+      ],
+      links: [
+        { id: 'se', type: 'line', from: 's', to: 'e' },
+        { id: 'sk', type: 'line', from: 's', to: 'k' },
+        { id: 'pin', type: 'line', from: 's', to: 'k', fromPort: 'n' },
+      ],
+    });
+    expectMirrorAgrees(p);
+    const at = engineEndpoints(p).get('se')!.from;
+    expect(at.x).toBeCloseTo(400 + half + 3, 1);
+    expect(at.y).toBeCloseTo(300, 1);
+  });
+});
+
 describe('byte-identical output when the options are absent', () => {
   // SHA-256 of the headless render on origin/main at 5b82648 (PR #272, the
   // merge base of this feature) with no linkAttach anywhere. Any legitimate

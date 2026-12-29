@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importConfirmText } from './replace-document.js';
+import { importConfirmText, openedFileText } from './replace-document.js';
 
 const page = (nodes: number, links: number) => ({
   nodes: Array.from({ length: nodes }),
@@ -48,16 +48,40 @@ describe('importConfirmText', () => {
     ).toContain('2 nodes and 0 links');
   });
 
-  it('lists up to eight warnings and counts the rest', () => {
-    const warnings = Array.from({ length: 11 }, (_, i) => `warning ${i + 1}`);
-    const text = importConfirmText(
-      'draw.io diagram',
-      { pages: [page(1, 0)] },
-      warnings,
+  it('lists every warning, and cuts only a flood short', () => {
+    const warnings = Array.from({ length: 230 }, (_, i) => `warning ${i + 1}`);
+    const ask = (n: number): string =>
+      importConfirmText(
+        'draw.io diagram',
+        { pages: [page(1, 0)] },
+        warnings.slice(0, n),
+      );
+    expect(ask(11)).toContain('11 warnings from the import:');
+    expect(ask(11)).toMatch(/- warning 11$/);
+    expect(ask(230)).toContain('230 warnings from the import:');
+    expect(ask(230)).toMatch(/- warning 200\n\+ 30 more$/);
+  });
+});
+
+describe('openedFileText', () => {
+  it('is nothing for a file that opened as it was written', () => {
+    expect(openedFileText([], [])).toBeNull();
+  });
+
+  it('says what was left out, then what is wrong in the rest', () => {
+    expect(
+      openedFileText(
+        ['"grid" was left out'],
+        [{ where: 'link "l1"', message: 'no such node' }],
+      ),
+    ).toBe(
+      'Some of this file was not opened:\n- "grid" was left out\n\n' +
+        'Loaded with 1 issue:\n- link "l1": no such node',
     );
-    expect(text).toContain('11 warnings from the import:');
-    expect(text).toContain('- warning 8');
-    expect(text).not.toContain('- warning 9');
-    expect(text.endsWith('+ 3 more')).toBe(true);
+  });
+
+  it('counts what does not fit in the list', () => {
+    const lost = Array.from({ length: 10 }, (_, i) => `field ${i + 1}`);
+    expect(openedFileText(lost, [])).toMatch(/- field 8\n\+ 2 more$/);
   });
 });

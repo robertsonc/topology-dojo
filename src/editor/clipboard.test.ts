@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Page, TopologyDocument } from '../pages/model.js';
 import { nodeBounds } from '../api/geometry.js';
+import { analyzeLayout } from '../api/layout.js';
 import { validateDocument } from '../api/validate.js';
 import { applyOperations, diffDocuments } from '../workspace/operations.js';
 import {
@@ -34,7 +35,7 @@ const copiesOf = (h: Harness, label: string): [number, number][] =>
     .map((n) => [n.x, n.y]);
 
 describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () => {
-  it('each paste of the same clipboard lands one step further', () => {
+  it('each paste of the same clipboard lands at the next clear place', () => {
     const h = harness(twoNodes());
     h.editor.selectAll();
     h.editor.copySelection();
@@ -42,15 +43,32 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.paste();
     h.editor.paste();
     expect(copiesOf(h, 'A')).toEqual([
-      [124, 124],
-      [148, 148],
-      [172, 172],
+      [200, 200],
+      [200, 120],
+      [120, 200],
     ]);
     // The link between the two nodes came along each time.
     expect(h.editor.page.links).toHaveLength(4);
   });
 
-  it('a fresh copy of the same node still steps past the earlier copies', () => {
+  it('no copy is so close to a device that Problems speaks up (B02)', () => {
+    const h = harness(twoNodes());
+    h.editor.selectAll();
+    h.editor.nudge(300, 300); // away from the page's corner
+    h.editor.focusNode('a');
+    h.editor.copySelection();
+    for (let i = 0; i < 6; i++) h.editor.paste();
+    expect(h.editor.page.nodes).toHaveLength(8);
+    expect(
+      analyzeLayout({
+        title: 'T',
+        customNodes: [],
+        pages: [h.editor.page],
+      }).map((p) => p.message),
+    ).toEqual([]);
+  });
+
+  it('a fresh copy of the same node still goes past the earlier copies', () => {
     const h = harness(twoNodes());
     h.editor.selectAll();
     h.editor.copySelection();
@@ -59,7 +77,7 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.focusNode('a');
     h.editor.copySelection();
     h.editor.paste();
-    expect(copiesOf(h, 'A').at(-1)).toEqual([172, 172]);
+    expect(copiesOf(h, 'A').at(-1)).toEqual([120, 200]);
   });
 
   it('once a copy has been moved away, its spot is free again', () => {
@@ -70,8 +88,8 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.nudge(300, 200); // the pasted copies are selected
     h.editor.paste();
     expect(copiesOf(h, 'A')).toEqual([
-      [424, 324],
-      [124, 124],
+      [500, 400],
+      [200, 200],
     ]);
   });
 
@@ -90,7 +108,7 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
       p2.nodes.filter((n) => n.label === 'A').map((n) => [n.x, n.y]),
     ).toEqual([
       [124, 124],
-      [148, 148],
+      [200, 200],
     ]);
   });
 
@@ -103,8 +121,8 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.undo();
     h.editor.paste();
     expect(copiesOf(h, 'A')).toEqual([
-      [124, 124],
-      [148, 148],
+      [200, 200],
+      [200, 120],
     ]);
   });
 
@@ -197,7 +215,7 @@ describe('copy / cut / paste / duplicate carry anchors (CODE-07)', () => {
     const page = h.editor.page;
     expect(page.anchors.map((a) => [a.x, a.y])).toEqual([
       [200, 420],
-      [224, 444],
+      [300, 520],
     ]);
     expect(page.links.at(-1)).toMatchObject({
       from: page.nodes.at(-1)!.id,
@@ -823,5 +841,64 @@ describe('a link can be cut, copied and pasted on its own (B10)', () => {
     h.editor.cut();
     expect(h.editor.page.links).toHaveLength(3);
     expect(h.editor.canUndo()).toBe(false);
+  });
+});
+
+describe('a device and a link that leads out of the selection', () => {
+  /** a – b – c, with a and the link b – c, or a and its own link, selected. */
+  const picked = (link: string): Harness => {
+    const page = twoNodes();
+    page.nodes.push({ id: 'c', type: 'ec', x: 500, y: 100, label: 'C' });
+    page.links.push({ id: 'bc', type: 'line', from: 'b', to: 'c' });
+    const h = harness(page);
+    h.click(100, 100);
+    h.click(link === 'ab' ? 200 : 400, 100, { shiftKey: true });
+    expect(h.editor.selectedLinkIds()).toEqual([link]);
+    return h;
+  };
+  const added = (h: Harness): string[][] => {
+    const copy = h.editor.page.nodes.at(-1)!;
+    return h.editor.page.links
+      .slice(2)
+      .map((l) => [l.from, l.to].map((id) => (id === copy.id ? 'copy' : id)));
+  };
+  const ways: [string, (h: Harness) => void][] = [
+    ['copy', (h) => (h.editor.copySelection(), h.editor.paste())],
+    ['duplicate', (h) => h.editor.duplicateSelection()],
+  ];
+  for (const [name, run] of ways) {
+    it(`${name}: its own link runs from the copy to the same place`, () => {
+      const h = picked('ab');
+      expectPublished(h.editor, () => run(h));
+      expect(h.editor.page.nodes).toHaveLength(4);
+      expect(added(h)).toEqual([['copy', 'b']]);
+    });
+    it(`${name}: a link between two others gets a second one beside it`, () => {
+      const h = picked('bc');
+      expectPublished(h.editor, () => run(h));
+      expect(added(h)).toEqual([['b', 'c']]);
+      // The copies are selected, the link among them.
+      expect(h.editor.selectedLinkIds()).toEqual([
+        h.editor.page.links.at(-1)!.id,
+      ]);
+    });
+  }
+});
+
+describe('a paste lands in sight', () => {
+  it('zoomed in so far that no clear place is in view', () => {
+    const h = harness(twoNodes());
+    h.editor.focusNode('a');
+    h.editor.copySelection();
+    h.editor.zoomTo(12);
+    h.editor.panTo(100, 100);
+    const v = h.editor.getView();
+    h.editor.paste();
+    const [x, y] = copiesOf(h, 'A').at(-1)!;
+    expect([x, y]).not.toEqual([100, 100]);
+    expect(x).toBeGreaterThanOrEqual(v.x);
+    expect(x).toBeLessThanOrEqual(v.x + v.w);
+    expect(y).toBeGreaterThanOrEqual(v.y);
+    expect(y).toBeLessThanOrEqual(v.y + v.h);
   });
 });

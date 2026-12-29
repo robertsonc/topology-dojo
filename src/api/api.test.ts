@@ -285,6 +285,21 @@ describe('validateDocument', () => {
     ).toBe(true);
   });
 
+  it('says that an anchor cannot be a zone member (D02)', () => {
+    const doc = createDocument()
+      .page()
+      .node({ id: 'a', type: 'ec', x: 0, y: 0 })
+      .anchor(200, 0, 'an')
+      .zone({ id: 'z', nodes: ['a', 'an'] })
+      .build();
+    const about = validateDocument(doc)
+      .filter((p) => p.where.includes('zone "z"'))
+      .map((p) => p.message);
+    expect(about).toEqual([
+      'member "an" is an anchor: only nodes can be zone members, so remove it',
+    ]);
+  });
+
   it('warns on zone members / flow waypoints that do not exist', () => {
     const doc = createDocument()
       .page()

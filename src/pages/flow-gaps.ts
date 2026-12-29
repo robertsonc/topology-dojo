@@ -4,8 +4,9 @@
  * draw a flow on purpose: a host nobody drew a cable for, a logical path. It
  * is not what anyone asked for when a delete does it: the link two stops were
  * joined by goes, or the node between them, and the flow silently runs across
- * the hole. The picture is the same, so deletes write down which legs they
- * broke (`FlowPathConfig.gaps`), and validation reports those.
+ * the hole. So deletes write down which legs they broke
+ * (`FlowPathConfig.gaps`): those are drawn as sparse dots with nothing moving
+ * along them, and validation reports them.
  *
  * DOM-free, mutation in place (see cascade.ts, which calls this).
  */
@@ -32,7 +33,7 @@ const recorded = (f: FlowPathConfig): Leg[] =>
 
 /** The gaps a page still has: between stops that follow each other, with no
  * link to join them, in a flow that follows links. */
-export function flowGaps(page: Page, f: FlowPathConfig): Leg[] {
+export function flowGaps(page: Pick<Page, 'links'>, f: FlowPathConfig): Leg[] {
   const gaps = recorded(f);
   if (!gaps.length || f.followLinks === false) return [];
   const legs = new Set(
@@ -40,6 +41,15 @@ export function flowGaps(page: Page, f: FlowPathConfig): Leg[] {
   );
   const links = joined(page.links);
   return gaps.filter(([a, b]) => legs.has(key(a, b)) && !links.has(key(a, b)));
+}
+
+/** A flow as the engine should draw it: with the gaps the page still has, so a
+ * leg that is linked again, on a hidden layer or not, is not drawn as one. */
+export function withOpenGaps(
+  page: Pick<Page, 'links'>,
+  f: FlowPathConfig,
+): FlowPathConfig {
+  return f.gaps ? { ...f, gaps: flowGaps(page, f) } : f;
 }
 
 /**

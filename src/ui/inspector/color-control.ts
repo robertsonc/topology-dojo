@@ -34,6 +34,7 @@ import {
   withRecent,
   type Palette,
 } from '../palettes.js';
+import { safeColor } from '../../pages/safe-tokens.js';
 import { esc } from './html.js';
 import { readStored, writeStored } from './storage.js';
 
@@ -61,9 +62,19 @@ function recentColours(): string[] {
   }
 }
 
-/** A usable colour value as typed in the hex field. */
-export function isHexColour(value: string): boolean {
-  return /^#[0-9a-f]{3,8}$/i.test(value.trim());
+/** Whether what is typed in the hex field can be drawn: a hex value, or
+ * another colour the browser knows by name. */
+export function isColour(value: string): boolean {
+  const v = value.trim();
+  return v.startsWith('#')
+    ? normalHex(v) !== null
+    : safeColor(v) !== undefined && CSS.supports('color', v);
+}
+
+/** Whether what is typed can be stored: a colour, or nothing ("Auto"). What
+ * is neither, a value half typed for one, leaves the last colour as it is. */
+export function isUsableColour(value: string): boolean {
+  return value.trim() === '' || isColour(value);
 }
 
 /** The button's text for a stored value. */
@@ -141,7 +152,8 @@ function colourPanelHtml(
     `<span class="hexwrap"><i class="hexdot" style="background:${c || 'transparent'}"></i>` +
     `<input class="hex field data" ${hexAttrs} value="${c}" placeholder="auto" aria-label="${name} hex value" spellcheck="false"/></span>` +
     `<button type="button" class="btn btn-sm" data-colour-auto>Auto</button>` +
-    `</div>`
+    `</div>` +
+    `<span class="colour-note" role="status" data-colour-error></span>`
   );
 }
 
@@ -337,13 +349,29 @@ function wirePanel(pop: HTMLElement): HTMLInputElement {
   };
   // Set while a slider moves: its own rounding must not move the others.
   let sliding = false;
+  // The last value that could be used: what is stored, and what the field goes
+  // back to when it is left with something else in it.
+  let used = hex.value;
+  const mark = (): boolean => {
+    const ok = isUsableColour(hex.value);
+    if (ok) used = hex.value;
+    if (ok) hex.removeAttribute('aria-invalid');
+    else hex.setAttribute('aria-invalid', 'true');
+    pop.querySelector('[data-colour-error]')!.textContent = ok
+      ? ''
+      : 'Not a color yet. Use a value like #01a982.';
+    return ok;
+  };
+  hex.addEventListener('blur', () => {
+    if (isUsableColour(hex.value)) return;
+    hex.value = used;
+    mark();
+  });
   hex.addEventListener('input', () => {
+    if (!mark()) return;
     const typed = hex.value.trim();
-    pop.querySelector<HTMLElement>('.hexdot')!.style.background = isHexColour(
-      typed,
-    )
-      ? typed
-      : 'transparent';
+    pop.querySelector<HTMLElement>('.hexdot')!.style.background =
+      typed || 'transparent';
     pop.querySelectorAll<HTMLElement>('[data-color]').forEach((sw) => {
       const on = sw.dataset.color!.toLowerCase() === typed.toLowerCase();
       sw.classList.toggle('on', on);
@@ -403,7 +431,8 @@ export function wireColourControls(root: ParentNode): void {
     const name = button.getAttribute('aria-label')!.replace(/: [^:]*$/, '');
     hex.addEventListener('input', () => {
       const typed = hex.value.trim();
-      dot.style.background = isHexColour(typed) ? typed : 'transparent';
+      if (!isUsableColour(typed)) return;
+      dot.style.background = typed || 'transparent';
       value.textContent = colourValueText(typed);
       button.setAttribute('aria-label', `${name}: ${colourValueText(typed)}`);
     });

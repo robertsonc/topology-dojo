@@ -326,14 +326,14 @@ test('"Paste here" puts the copy at the point that was right-clicked', async ({
   expect(Math.abs((copy.x as number) - 700)).toBeLessThanOrEqual(10);
   expect(Math.abs((copy.y as number) - 560)).toBeLessThanOrEqual(10);
 
-  // The keyboard paste still lands a step from the original, in view.
+  // The keyboard paste still lands beside the original, in view and clear.
   await page.keyboard.press('Control+v');
   const again = (await nodes(page)).at(-1)!;
   const original = all.find((n) => n.id === 'app')!;
-  expect([again.x, again.y]).toEqual([
-    (original.x as number) + 24,
-    (original.y as number) + 24,
-  ]);
+  const dx = Math.abs((again.x as number) - (original.x as number));
+  const dy = Math.abs((again.y as number) - (original.y as number));
+  expect(Math.max(dx, dy)).toBeGreaterThan(40);
+  expect(Math.max(dx, dy)).toBeLessThan(200);
 });
 
 /* ── find ────────────────────────────────────────────────────────────────── */
