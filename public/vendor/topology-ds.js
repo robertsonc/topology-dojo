@@ -312,6 +312,31 @@ function _cloudHalf(cfg) {
   return { ...half, kx: half.rx / base[0], ky: half.ry / base[1] };
 }
 
+/** Classic size of the basic shapes sized on each axis on its own. */
+const _SHAPE_AXES = { 'shape:rectangle': [52, 30], 'shape:ellipse': [52, 32] };
+const _SHAPE_ONE = new Set(['square', 'triangle', 'circle', 'diamond', 'pentagon', 'hexagon', 'star', 'cross'].map((s) => `shape:${s}`));
+
+/**
+ * Half-extents of a basic shape or image the document gives a size, or null (the 20 × 20
+ * box stays for one without). Mirrored by `sizedShapeHalf` in
+ * src/render/cloud-size.ts — keep the two in step.
+ */
+function _shapeHalf(cfg) {
+  const half = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v / 2 : 0);
+  if (cfg.type === 'image') {
+    // As renderImage draws it: 96 × 72 unless given, 16 at least.
+    const rx = half(cfg.imageW), ry = half(cfg.imageH);
+    return rx || ry ? { rx: Math.max(8, rx || 48), ry: Math.max(8, ry || 36) } : null;
+  }
+  const base = Object.hasOwn(_SHAPE_AXES, cfg.type) ? _SHAPE_AXES[cfg.type] : null;
+  if (base) {
+    const rx = half(cfg.shapeWidth), ry = half(cfg.shapeHeight);
+    return rx || ry ? { rx: rx || base[0] / 2, ry: ry || base[1] / 2 } : null;
+  }
+  const r = _SHAPE_ONE.has(cfg.type) ? half(cfg.shapeSize) : 0;
+  return r ? { rx: r, ry: r } : null;
+}
+
 /** The status mark of a node; `box` is the node's drawn box. */
 function _renderStatusDot(cfg, box) {
   const c = _STATUS_COLORS[cfg.status];
@@ -1449,7 +1474,7 @@ class TopologyDesigner {
     const cloud = _cloudHalf(nodeCfg);
     const b = cloud
       ? { rx: cloud.rx + 2, ry: cloud.ry + 2 }
-      : bounds[nodeCfg.type] || { rx: 20, ry: 20 };
+      : _shapeHalf(nodeCfg) || bounds[nodeCfg.type] || { rx: 20, ry: 20 };
     return { x: nodeCfg.x - b.rx, y: nodeCfg.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
   }
 
@@ -1466,6 +1491,10 @@ class TopologyDesigner {
     if (sh) return 'rect'; // square/rectangle/diamond/… → rounded-rect default
     if (cfg.type === 'cloud' || cfg.type === 'overlayCloud') return 'ellipse';
     if (cfg.type === 'router' || cfg.type === 'ap') return 'circle';
+    if (_shapeHalf(cfg)) {
+      if (cfg.type === 'shape:circle') return 'circle';
+      if (cfg.type === 'shape:ellipse') return 'ellipse';
+    }
     return 'rect';
   }
 
@@ -5721,6 +5750,12 @@ ${grid}`;
         const points = [this._posCached(waypoints[legs[0] - 1])];
 
         let pathD = '';
+        // The legs a delete left without a link (`gaps`, see
+        // src/pages/flow-gaps.ts): the flow does not run there.
+        let gapD = '';
+        const gaps = fp.followLinks !== false && Array.isArray(fp.gaps) ? fp.gaps : [];
+        const isGap = (a, b) => gaps.some(g => Array.isArray(g) &&
+          ((g[0] === a && g[1] === b) || (g[0] === b && g[1] === a)));
         // Label sites: the hops as drawn (the stitch segments across a node
         // between two hops are never label sites), or the straight hops.
         const labelSegs = [];
@@ -5733,9 +5768,13 @@ ${grid}`;
           // with an L so the flow crosses each node from the previous link's
           // arrival point to the next link's exit point. `followLinks:false`
           // opts out to plain centre→centre segments.
-          const hop = (fp.followLinks !== false &&
-            this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer)) ||
-            `M${a.x},${a.y} L${b.x},${b.y}`;
+          const ridden = fp.followLinks !== false &&
+            this._flowHopPath(waypoints[i - 1], waypoints[i], fp.layer);
+          if (!ridden && isGap(waypoints[i - 1], waypoints[i])) {
+            gapD += `${gapD ? ' ' : ''}M${a.x},${a.y} L${b.x},${b.y}`;
+            continue;
+          }
+          const hop = ridden || `M${a.x},${a.y} L${b.x},${b.y}`;
           labelSegs.push(..._pathDSegments(hop));
           pathD += !pathD ? hop
             : ' ' + (i === prev + 1
@@ -5755,11 +5794,17 @@ ${grid}`;
 
         let fpSvg = '';
 
+        // A gap: sparse dots, and nothing moving along them.
+        if (gapD)
+          fpSvg += `<path data-tds-flow-gap="true" d="${gapD}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-dasharray="0.1 ${width * 5}" opacity="${this._la(fpOpacity * 0.6)}"/>`;
+
         // Glow underlay
-        fpSvg += `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="${width * 4}" opacity=".04" filter="url(#tds-glow)"/>`;
+        if (pathD) fpSvg += `<path d="${pathD}" fill="none" stroke="${color}" stroke-width="${width * 4}" opacity=".04" filter="url(#tds-glow)"/>`;
 
         // Main stroke
-        if (animation === 'dashed') {
+        if (!pathD) {
+          // Gaps only.
+        } else if (animation === 'dashed') {
           fpSvg += `<path${this._role('primary')} d="${pathD}" fill="none" stroke="${color}" stroke-width="${width}" stroke-dasharray="8 5" opacity="${this._la(fpOpacity)}"/>`;
         } else if (animation === 'pulse') {
           fpSvg += `<path${this._role('primary')} d="${pathD}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${this._la(fpOpacity)}">` +

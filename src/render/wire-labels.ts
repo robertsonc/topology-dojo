@@ -17,7 +17,7 @@
  * where it was). Everything here is pure and DOM-free.
  */
 import type { BoundsRect } from '../api/geometry.js';
-import { sizedCloudHit } from './cloud-size.js';
+import { sizedCloudHit, sizedShapeHalf } from './cloud-size.js';
 
 export type WireLabelKind = 'link' | 'flow' | 'marker';
 
@@ -333,10 +333,15 @@ export function engineNodeAABB(n: {
   type: string;
   x: number;
   y: number;
+  shapeSize?: unknown;
+  imageW?: unknown;
+  imageH?: unknown;
   shapeWidth?: unknown;
   shapeHeight?: unknown;
   spans?: unknown;
 }): BoundsRect {
-  const b = sizedCloudHit(n) ?? ENGINE_AABB[n.type] ?? { rx: 20, ry: 20 };
+  const b = sizedCloudHit(n) ??
+    sizedShapeHalf(n) ??
+    ENGINE_AABB[n.type] ?? { rx: 20, ry: 20 };
   return { x: n.x - b.rx, y: n.y - b.ry, w: b.rx * 2, h: b.ry * 2 };
 }

@@ -17,6 +17,7 @@ import { customHitBox, renderCustomNode } from '../nodes/render.js';
 import { STOCK_NODE_SPECS } from '../nodes/stock.js';
 import { glowForColor } from '../nodes/data.js';
 import { withMarkerIcon } from '../api/markers.js';
+import { withOpenGaps } from '../pages/flow-gaps.js';
 import { viewBoxAttr } from '../api/layout.js';
 import { ROOT_FONT_ATTR } from './fonts.js';
 import { captionSVG } from './caption.js';
@@ -240,7 +241,7 @@ function renderPageUnthemed(
     topo.zone(id, cfg);
   }
   for (const f of flows) {
-    const { id, ...cfg } = f;
+    const { id, ...cfg } = withOpenGaps(page, f);
     topo.flowPath(id, cfg);
   }
   for (const m of markers) {

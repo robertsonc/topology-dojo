@@ -12,6 +12,7 @@ import { sheetSVG } from './sheet.js';
 import { portPillsSVG } from './port-pills.js';
 import { portTablesSVG } from './port-table.js';
 import { sheetInset } from '../api/sheet.js';
+import { drawnPage } from '../api/layers.js';
 
 /** The overlay `<g>`s for a page, bottom → top. '' when nothing is on. */
 export function documentOverlaySVG(
@@ -20,10 +21,13 @@ export function documentOverlaySVG(
   /** The layers this render shows, when it does not go by the document's. */
   visibleLayers?: readonly string[],
 ): string {
+  // The key and the port tables are about what is drawn: not about elements on
+  // a hidden layer.
+  const drawn = drawnPage(page, doc.layers, visibleLayers);
   return (
     sheetSVG(doc, page) +
-    portTablesSVG(doc, page) +
+    portTablesSVG(doc, drawn) +
     portPillsSVG(doc, page, visibleLayers) +
-    legendSVG(doc, page, { margin: sheetInset(doc.sheet) })
+    legendSVG(doc, drawn, { margin: sheetInset(doc.sheet) })
   );
 }

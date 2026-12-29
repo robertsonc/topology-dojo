@@ -79,13 +79,41 @@ export function layerView<T extends Layered>(
   );
 }
 
+/**
+ * The page with only what is drawn, everything in the order it was authored
+ * in (`layerPage` puts it in stacking order): for a list of what is on it.
+ */
+export function drawnPage<P extends LayeredPage>(
+  page: P,
+  layers: readonly LayerDef[] = [],
+  visibleLayers?: readonly string[],
+): P {
+  const shown = layerPage(page, layers, visibleLayers);
+  const keep = <T>(all: readonly T[] | undefined, drawn?: readonly T[]) => {
+    const set = new Set(drawn);
+    return (all ?? []).filter((el) => set.has(el));
+  };
+  const ids = new Set(shown.nodes.map((n) => n.id));
+  return {
+    ...page,
+    nodes: keep(page.nodes, shown.nodes),
+    links: keep(page.links, shown.links),
+    zones: keep(page.zones, shown.zones),
+    flowPaths: keep(page.flowPaths, shown.flowPaths),
+    // A marker is drawn at its node: with that hidden, so is the marker.
+    policyMarkers: keep(page.policyMarkers, shown.policyMarkers).filter((m) =>
+      ids.has(m.nodeId),
+    ),
+  };
+}
+
 /** The parts of a page that layers show and hide. */
 interface LayeredPage {
   nodes: readonly (Layered & { id: string })[];
   links: readonly (Layered & { from: string; to: string })[];
   zones?: readonly Layered[];
   flowPaths?: readonly Layered[];
-  policyMarkers?: readonly Layered[];
+  policyMarkers?: readonly (Layered & { nodeId: string })[];
 }
 
 /**

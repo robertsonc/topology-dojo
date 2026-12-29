@@ -89,3 +89,43 @@ describe('a hidden layer in a render', () => {
     expect(box(renderDocumentToSVG(d, 0))).not.toBe(box(hidden));
   });
 });
+
+describe('the key goes by what is drawn (D11)', () => {
+  const keyed = (): TopologyDocument => {
+    const d = doc();
+    d.legend = { show: true };
+    d.pages[0]!.nodes.push(
+      { id: 'db', type: 'database', x: 700, y: 450, label: 'DB', layer: 'ov' },
+      { id: 'fw', type: 'firewall', x: 300, y: 450, label: 'FW' },
+    );
+    d.pages[0]!.policyMarkers.push({ id: 'm', type: 'deny', nodeId: 'db' });
+    return d;
+  };
+  const key = (svg: string): string[] => {
+    const from = svg.indexOf('class="tds-legend"');
+    return [...svg.slice(from).matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map(
+      (m) => m[1]!,
+    );
+  };
+  it('lists a layer and what is on it while it shows', () => {
+    const rows = key(renderDocumentToSVG(keyed(), 0));
+    expect(rows).toEqual([
+      'Router',
+      'Database',
+      'Firewall',
+      'deny marker',
+      'Overlay',
+    ]);
+  });
+
+  it('and not while it is hidden, by the document or by the render', () => {
+    const d = keyed();
+    const view = renderDocumentToSVG(d, 0, { visibleLayers: [] });
+    expect(key(view)).toEqual(['Router', 'Firewall']);
+    d.layers![0]!.defaultVisible = false;
+    expect(key(renderDocumentToSVG(d, 0))).toEqual(['Router', 'Firewall']);
+    // A render that shows the layer anyway has it in the key again.
+    const shown = renderDocumentToSVG(d, 0, { visibleLayers: ['ov'] });
+    expect(key(shown)).toContain('Overlay');
+  });
+});
