@@ -39,11 +39,15 @@ jobs:
           node-version: 22
       # smoke.mjs is a standalone Node script (only built-in fetch/URL/etc.),
       # so no `npm ci` is needed. `pipefail` keeps node's exit code through the
-      # `tee`, so a failed check fails the step.
+      # `tee`, so a failed check fails the step. The assistant is opt-in, so the
+      # smoke has to be told that staging's own flags have it on: a drill that
+      # left it off is reported here like any other disabled feature.
       - name: Smoke test staging
         run: |
           set -o pipefail
+          EXPECT_ASSISTANT=$(WRANGLER_ENV=staging node scripts/expected-assistant.mjs)
           node scripts/smoke.mjs "$STAGING_URL" --wait-live 60 --json \
+            --expect-assistant "$EXPECT_ASSISTANT" \
             | tee smoke-output.txt
 
       - name: File or update the failure issue
