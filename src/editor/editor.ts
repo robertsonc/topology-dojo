@@ -3981,10 +3981,9 @@ export class Editor {
       [...nodes, ...links, ...anchors, ...loose].map((el) => el.id),
     );
     const lit = this.page.emphasis ?? [];
-    const points = new Set([...nodes, ...anchors].map((el) => el.id));
-    const here = new Set(
-      [...this.page.nodes, ...this.page.anchors].map((el) => el.id),
-    );
+    // Nodes only: an anchor is not a zone member, also where one is listed.
+    const picked = new Set(nodes.map((n) => n.id));
+    const here = new Set(this.page.nodes.map((n) => n.id));
     return structuredClone({
       nodes,
       links,
@@ -3993,12 +3992,12 @@ export class Editor {
       policyMarkers: block?.policyMarkers ?? [],
       loose,
       zones: this.page.zones.flatMap((zone) => {
-        const inside = (zone.nodes ?? []).filter((id) => points.has(id));
+        const inside = (zone.nodes ?? []).filter((id) => picked.has(id));
         // What a zone holds is also what the zones inside it hold.
         const all = zoneMemberIds(this.page, zone.id).filter((id) =>
           here.has(id),
         );
-        const whole = all.length > 0 && all.every((id) => points.has(id));
+        const whole = all.length > 0 && all.every((id) => picked.has(id));
         return inside.length || whole
           ? [{ zone: { ...zone, nodes: inside }, whole }]
           : [];
@@ -4214,6 +4213,7 @@ export class Editor {
     const atHome = clip.home === this.page.id;
     if (atHome && !clip.cut) return;
     const made = new Map<string, ZoneConfig>();
+    const joined: { zone: ZoneConfig; parent: string }[] = [];
     for (const { zone, whole } of clip.zones) {
       const nodes = zone.nodes.flatMap((id) => points.get(id) ?? []);
       const same =
@@ -4221,6 +4221,8 @@ export class Editor {
           ? undefined
           : this.page.zones.find((z) => z.id === zone.id);
       if (same) {
+        if (zone.parentZone !== undefined)
+          joined.push({ zone: same, parent: zone.parentZone });
         if (nodes.length === 0) continue;
         same.nodes = [...(same.nodes ?? []), ...nodes];
         this.emitPatch('zones', same.id, { set: { nodes: [...same.nodes] } });
@@ -4241,8 +4243,42 @@ export class Editor {
       else if (clip.home === null || !here.has(zone.parentZone))
         delete zone.parentZone;
     }
-    this.page.zones.push(...made.values());
-    this.emitAdds('zones', [...made.values()]);
+    // A zone that was here already goes into the outer zone that came along,
+    // unless it is inside another one on this page.
+    const inner = joined.flatMap(({ zone, parent }) => {
+      const outer = made.get(parent);
+      const free = zone.parentZone === undefined || !here.has(zone.parentZone);
+      return outer && free && !this.isInsideZone(outer, zone.id)
+        ? [{ zone, outer }]
+        : [];
+    });
+    // An outer zone left with nothing in it would be there but never drawn.
+    const add = new Set(made.values());
+    const holds = (zone: ZoneConfig): boolean =>
+      zone.nodes.length > 0 ||
+      inner.some((i) => i.outer === zone) ||
+      [...add].some((z) => z.parentZone === zone.id);
+    for (let empty; (empty = [...add].find((z) => !holds(z))); )
+      add.delete(empty);
+    if (add.size === 0) return;
+    this.page.zones.push(...add);
+    this.emitAdds('zones', [...add]);
+    for (const { zone, outer } of inner) {
+      zone.parentZone = outer.id;
+      this.emitPatch('zones', zone.id, { set: { parentZone: outer.id } });
+    }
+  }
+
+  /** Whether one of the zones around `zone` on this page is `id`. */
+  private isInsideZone(zone: ZoneConfig, id: string): boolean {
+    const seen = new Set<string>();
+    let up = zone.parentZone;
+    while (up !== undefined && !seen.has(up)) {
+      if (up === id) return true;
+      seen.add(up);
+      up = this.page.zones.find((z) => z.id === up)?.parentZone;
+    }
+    return false;
   }
 
   /** Spotlight what a cut took out of this frame's emphasis again. */

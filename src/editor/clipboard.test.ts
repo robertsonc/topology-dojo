@@ -557,18 +557,57 @@ describe('cut and paste loses nothing that is drawn on the block (B10)', () => {
     expect(p2.zones).toEqual([]);
   });
 
-  it('an anchor that was cut goes back into its zone too', () => {
+  it('does not make an anchor a zone member, which only a node can be', () => {
     const page = annotatedPage();
     page.anchors.push({ id: 'an', x: 100, y: 300 });
-    page.zones[1]!.nodes.push('an');
+    page.zones[1]!.nodes.push('an'); // as an older document can have it
     const h = harness(page);
     h.editor.selectAll();
     h.editor.cut();
+    const p2 = blankPage('p2');
+    h.editor.setPage(p2);
     h.editor.paste();
-    expect(h.editor.page.zones[1]!.nodes).toHaveLength(4);
-    expect(h.editor.page.zones[1]!.nodes).toContain(
-      h.editor.page.anchors[0]!.id,
-    );
+    expect(p2.anchors).toHaveLength(1);
+    const ids = new Set(p2.nodes.map((n) => n.id));
+    expect(p2.zones.map((z) => z.label)).toEqual(['Campus', 'Branch']);
+    for (const z of p2.zones)
+      expect(z.nodes.filter((id) => !ids.has(id))).toEqual([]);
+  });
+
+  describe('an outer zone, where the inner one is there already', () => {
+    const pasteOnto = (inner: { parentZone?: string }, others: Zone[] = []) => {
+      const page = annotatedPage();
+      page.zones[0]!.nodes = []; // "Campus" holds only "Branch"
+      const [campus, branch] = page.zones.map((z) => z.id);
+      const h = harness(page);
+      const p2 = blankPage('p2');
+      p2.zones = [{ id: branch!, label: 'Branch', nodes: [], ...inner }];
+      p2.zones.push(...others);
+      h.editor.selectAll();
+      h.editor.cut();
+      h.editor.setPage(p2);
+      expectPublished(h.editor, () => h.editor.paste());
+      return { p2, campus, branch };
+    };
+    type Zone = ReturnType<typeof annotatedPage>['zones'][number];
+
+    it('takes the inner one in', () => {
+      const { p2 } = pasteOnto({});
+      expect(p2.zones.map((z) => [z.label, z.nodes.length])).toEqual([
+        ['Branch', 3],
+        ['Campus', 0],
+      ]);
+      expect(p2.zones[0]!.parentZone).toBe(p2.zones[1]!.id);
+    });
+
+    it('is left out when the inner one is inside another zone here', () => {
+      const { p2 } = pasteOnto({ parentZone: 'x' }, [
+        { id: 'x', label: 'Region', nodes: [] },
+      ]);
+      expect(p2.zones.map((z) => z.label)).toEqual(['Branch', 'Region']);
+      expect(p2.zones[0]!.parentZone).toBe('x');
+      expect(p2.zones[0]!.nodes).toHaveLength(3);
+    });
   });
 
   it('on another page that has the same zone, the nodes join it', () => {
