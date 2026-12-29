@@ -260,11 +260,16 @@ browser, and asks the server only afterwards:
 1. Get the first error from the browser's console, and the build from
    `/healthz`.
 2. Have them open the site in a private window. If the editor starts there, the
-   cause is the copy in their usual browser.
-3. Do not delete the account's workspaces: that does not touch the copy, and the
-   diagrams are lost.
-4. That copy may hold changes that are not in the cloud. If the person can wait,
-   leave it and release a fix. If not, save it first: put what
-   `console.log(localStorage.getItem('topology-dojo:doc'))` prints in a `.json`
-   file, which **File → Open** reads. Then remove `topology-dojo:doc` and
+   cause is a copy in their usual browser.
+3. Do not delete the account's workspaces: that does not touch what the browser
+   holds, and the diagrams are lost.
+4. The browser can hold two copies: `topology-dojo:doc`, their own document, and
+   `topology-dojo:doc:shared`, a shared one that they had open. Either may hold
+   changes that are not in the cloud. If the person can wait, leave both and
+   release a fix.
+5. If not, save **both** first. Opening a file later discards the shared copy.
+   Run `console.log(localStorage.getItem('topology-dojo:doc'))` and the same for
+   `topology-dojo:doc:shared`, and put each result in a `.json` file of its own
+   (`null` means that there is no such copy). Then remove both keys and
    `topology-dojo:workspace-link` from `localStorage`, and reload.
+   **File → Open** reads the files, one at a time.
