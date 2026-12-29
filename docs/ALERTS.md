@@ -42,9 +42,11 @@ Verified directly against the repository and both live origins:
   recorded; 15 since proposal 0005 added `mcp-apikey-unauth`) runs
   on every staging/production deploy, nightly against staging
   (`nightly-staging-smoke.yml`, GitHub-issue dedup + recovery close), and —
-  new in this initiative — hourly (daily until proposal 0007) plus on-demand
-  against production (`production-verify.yml`, same issue pattern, deployed
-  SHA asserted against the GitHub Deployments record by default).
+  new in this initiative — scheduled (cron hourly since proposal 0007, daily
+  before; [far less often in practice](#how-often-the-scheduled-checks-run))
+  plus on-demand against production (`production-verify.yml`, same issue
+  pattern, deployed SHA asserted against the GitHub Deployments record by
+  default).
 - **Live spot check (2026-07-19)**: production 14/14 pass, serving SHA
   `d169274…` (main tip is one docs-only merge ahead — expected). Staging
   12/14 pass, 2 skip, serving SHA `da8f704…` — **staging is stale**: it
@@ -57,11 +59,11 @@ Verified directly against the repository and both live origins:
 
 ## Detection layers
 
-| Layer                                                   | What it is                                                                                                                                      | Managed by                                                  | State                                                     |
-| ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
-| L1 — GitHub synthetic checks                            | Deploy-gate smoke, nightly staging smoke, hourly + on-demand production verify; failures file deduplicated GitHub issues that close on recovery | **Code** (this repo's workflows)                            | Active                                                    |
-| L2 — Cloudflare dashboards (metrics, logs)              | Workers per-script metrics; Workers Logs + Query Builder (7-day retention; `observability.enabled` is already `true` in `wrangler.jsonc`)       | Cloudflare platform; consulted by a human                   | Available now, investigation-only (no alerting by itself) |
-| L3 — Cloudflare notification policies / external alerts | Account **Notifications** policies routed to an email/webhook destination; optionally external monitoring via OTLP export or a Tail Worker      | **Human** (dashboard; see `CLOUDFLARE_OPERATOR_RUNBOOK.md`) | No repository evidence; operator revalidation required    |
+| Layer                                                   | What it is                                                                                                                                         | Managed by                                                  | State                                                     |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- | --------------------------------------------------------- |
+| L1 — GitHub synthetic checks                            | Deploy-gate smoke, nightly staging smoke, scheduled + on-demand production verify; failures file deduplicated GitHub issues that close on recovery | **Code** (this repo's workflows)                            | Active                                                    |
+| L2 — Cloudflare dashboards (metrics, logs)              | Workers per-script metrics; Workers Logs + Query Builder (7-day retention; `observability.enabled` is already `true` in `wrangler.jsonc`)          | Cloudflare platform; consulted by a human                   | Available now, investigation-only (no alerting by itself) |
+| L3 — Cloudflare notification policies / external alerts | Account **Notifications** policies routed to an email/webhook destination; optionally external monitoring via OTLP export or a Tail Worker         | **Human** (dashboard; see `CLOUDFLARE_OPERATOR_RUNBOOK.md`) | No repository evidence; operator revalidation required    |
 
 **Honesty note on L3:** Cloudflare's per-product notification catalog varies
 by account and plan. What this repo's docs previously assumed ("Workers alert
@@ -71,6 +73,24 @@ record what the catalog actually offers on this account, and (b) treats the
 L1 synthetic layer as the guaranteed baseline that does not depend on any
 plan feature. Do not mark any L3 row "done" until a real notification has
 been received and its evidence captured.
+
+### How often the scheduled checks run
+
+GitHub [can delay scheduled workflows and can drop
+them](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+when it is busy. Here it does both, most of the time. Measured on 2026-12-29:
+
+| Workflow                    | Cron                | What ran                                                                                             |
+| --------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `production-verify.yml`     | Hourly, at :17      | 200 runs in 63 days, about 3 a day instead of 24. Between two runs: 7.1 h (median), 26.6 h (longest) |
+| `nightly-staging-smoke.yml` | Daily, at 08:00 UTC | About once a day, but hours late: the last 12 runs started between 13:59 and 18:51 UTC               |
+
+So a green run says that production was healthy then, not that it is now. When
+the answer matters, dispatch `production-verify`. For an alert within minutes,
+use a monitor outside GitHub (`CLOUDFLARE_OPERATOR_RUNBOOK.md` §CF-3).
+
+Both checks ask the server only. Neither notices when the editor fails in the
+browser, as it did on [2026-12-28](ROLLBACK.md#recorded-incidents).
 
 ## Reading the matrix
 
@@ -106,8 +126,8 @@ been received and its evidence captured.
 | `prod-worker-exceptions` | Worker `topology-dojo`       | Uncaught exceptions — Workers metrics "errors" / Workers Logs `$workers.event.error` (L2/L3)                | 1–2 | `[A]` ≥5 in 10 min (counted with 5xx)                | 10 min / any     | human      | Pull stack from Workers Logs; if introduced by the last deploy, forward-fix or flag-off (`ROLLBACK.md` §"Forward recovery")               |
 | `prod-latency`           | Worker `topology-dojo`       | p99 wall time — Workers metrics (L2)                                                                        | 3   | `[P]` p99 >2 s sustained 15 min (interactive routes) | 15 min / 50 req  | human      | Context signal only per runbook (§"Informational") — investigate via Query Builder slowest-requests view; escalate only with errors       |
 | `prod-traffic-spike`     | Worker `topology-dojo`       | Requests/min vs 7-day norm — Workers metrics (L2)                                                           | 3   | `[P]` >10× 7-day same-hour norm for 30 min           | 30 min / 500 req | human      | Check source distribution (abuse vs legitimate); review KV/DO usage + billing; consider Cloudflare WAF/rate-limiting rules if abusive     |
-| `prod-traffic-zero`      | Worker `topology-dojo`       | Requests/min ≈ 0 vs norm — L1 hourly verify catches the reachability case                                   | 2   | `[P]` 0 requests in 6 h **and** a failed L1 verify   | 6 h / n/a        | code+human | Distinguish "quiet day" (single-owner tool) from outage: dispatch `production-verify`; if it fails, treat as `prod-health-fail`           |
-| `prod-health-fail`       | `GET /healthz`               | Non-200 / non-JSON / `ok!=true` — L1 (`production-verify.yml` healthz check)                                | 1   | Any failed run (hourly + on-demand)                  | per run / 1      | code       | `DEPLOYMENT_RUNBOOK.md` §"Stop conditions"; if a deploy is in flight, halt promotion; else classify per `ROLLBACK.md` and recover forward |
+| `prod-traffic-zero`      | Worker `topology-dojo`       | Requests/min ≈ 0 vs norm — L1 scheduled verify catches the reachability case                                | 2   | `[P]` 0 requests in 6 h **and** a failed L1 verify   | 6 h / n/a        | code+human | Distinguish "quiet day" (single-owner tool) from outage: dispatch `production-verify`; if it fails, treat as `prod-health-fail`           |
+| `prod-health-fail`       | `GET /healthz`               | Non-200 / non-JSON / `ok!=true` — L1 (`production-verify.yml` healthz check)                                | 1   | Any failed run (scheduled + on-demand)               | per run / 1      | code       | `DEPLOYMENT_RUNBOOK.md` §"Stop conditions"; if a deploy is in flight, halt promotion; else classify per `ROLLBACK.md` and recover forward |
 | `prod-ready-fail`        | `GET /readyz` (owner-authed) | Any binding probe failing (`ok:false`, 503) — manual/UAT check in L1 docs; owner browser or curl w/ session | 2   | Any failing binding                                  | per check / 1    | code       | The failing binding is named in the response; KV vs DO triage per `CLOUDFLARE_OPERATOR_RUNBOOK.md` §CF-6; do not deploy while red         |
 | `staging-smoke-fail`     | Staging origin               | Nightly smoke red — L1 (`nightly-staging-smoke.yml` issue)                                                  | 3   | Any failed nightly run                               | nightly / 1      | code       | Triage next working session; staging failures never page; fix forward and let the next green run close the issue                          |
 
@@ -150,8 +170,8 @@ single-user noise.
 | `prod-workspace-api`   | `/api/workspaces*`            | 5xx rate — L2 logs; L1 contract check (`workspaces-unauth`) proves the gate contract                                         | 2   | `[A]` within Worker/DO error budgets | 10 min / 20  | human   | See `prod-do-request-failures`; contract drift (wrong status shape) is caught by L1 on every run              |
 | `prod-profile-api`     | `/api/profile/*`              | 5xx rate — L2 logs; L1 `profile-unauth` contract check                                                                       | 3   | `[P]` ≥3 in 60 min                   | 60 min / 3   | human   | See `prod-profile-persistence`                                                                                |
 | `prod-analytics-api`   | `/api/admin/*`                | 5xx rate — L2 logs; L1 `admin-unauth` contract check                                                                         | 3   | `[P]` ≥3 in 60 min                   | 60 min / 3   | human   | See `prod-analytics-persistence`                                                                              |
-| `prod-mcp-endpoint`    | `/mcp` (+ OAuth endpoints)    | 5xx / OAuth-provider errors — L2 logs; L1 `mcp-unauth` + `oauth-metadata` checks hourly                                      | 2   | `[A]` within Worker error budget     | 10 min / 20  | human   | MCP agent sessions are per-DO: check `MCP_OBJECT` metrics; a metadata/401-contract regression fails L1 loudly |
-| `prod-share-api`       | `/api/topology/:id`, `/v/:id` | 5xx on public share reads — L2 logs; L1 `share-404` + `viewer-shell` checks hourly                                           | 2   | `[P]` ≥5 in 10 min                   | 10 min / 5   | human   | Public surface; check KV metrics (`TOPOLOGY_KV`) and cache behavior                                           |
+| `prod-mcp-endpoint`    | `/mcp` (+ OAuth endpoints)    | 5xx / OAuth-provider errors — L2 logs; L1 `mcp-unauth` + `oauth-metadata` checks, scheduled                                  | 2   | `[A]` within Worker error budget     | 10 min / 20  | human   | MCP agent sessions are per-DO: check `MCP_OBJECT` metrics; a metadata/401-contract regression fails L1 loudly |
+| `prod-share-api`       | `/api/topology/:id`, `/v/:id` | 5xx on public share reads — L2 logs; L1 `share-404` + `viewer-shell` checks, scheduled                                       | 2   | `[P]` ≥5 in 10 min                   | 10 min / 5   | human   | Public surface; check KV metrics (`TOPOLOGY_KV`) and cache behavior                                           |
 | `prod-export-fail`     | MCP `export_flipbook` etc.    | **Not independently observable** server-side today (tool errors return in-band to agents)                                    | 3   | Gap — see monitoring gaps            | n/a          | n/a     | Rely on `prod-mcp-endpoint` + user reports; candidate future work: structured tool-error logging              |
 | `prod-ws-upgrade-fail` | `/api/workspaces/:id/socket`  | WebSocket upgrade failures — partially observable in Workers metrics/logs; unauth probing impossible (auth precedes upgrade) | 3   | `[P]` ≥5 in 10 min (from logs)       | 10 min / 5   | human   | Client falls back to polling by design (426 path); investigate only when paired with DO errors                |
 
@@ -162,7 +182,7 @@ single-user noise.
 | `deploy-prod-fail`          | `release.yml`                    | Workflow failure — GitHub Actions native failure email + run page + a "Release FAILED/HELD at <job>" comment on the merged PR(s) | 1–2 | Any failed run | per run / 1  | code    | Read the run summary: `held`/`forbidden` at `migration-guard` means nothing deployed (dispatch the typed ack, or fix the array); a red production smoke means the build landed — the summary and the `production-smoke` issue name the previous SHA; recover per `ROLLBACK.md` |
 | `deploy-staging-fail`       | `deploy-staging.yml`             | Workflow failure — GitHub native                                                                                                 | 3   | Any failed run | per run / 1  | code    | Fix forward; staging owns no user data                                                                                                                                                                                                                                         |
 | `staging-smoke-fail`        | `nightly-staging-smoke.yml`      | Nightly smoke red — deduplicated `nightly-smoke` issue                                                                           | 3   | Any failed run | nightly / 1  | code    | See Worker-health table                                                                                                                                                                                                                                                        |
-| `prod-smoke-fail`           | `production-verify.yml`          | Hourly/dispatch verify red — deduplicated `production-smoke` issue                                                               | 1–2 | Any failed run | hourly / 1   | code    | Treat as `prod-health-fail` until diagnosed                                                                                                                                                                                                                                    |
+| `prod-smoke-fail`           | `production-verify.yml`          | Scheduled/dispatch verify red — deduplicated `production-smoke` issue                                                            | 1–2 | Any failed run | per run / 1  | code    | Treat as `prod-health-fail` until diagnosed                                                                                                                                                                                                                                    |
 | `prod-sha-mismatch`         | `/healthz` vs deploy record      | `sha` ≠ newest successful `production` GitHub Deployment's recorded SHA — `production-verify.yml` (every run)                    | 2   | Any mismatch   | per run / 1  | code    | The issue states which: "unrecorded pipeline deploy" (a release run died after `wrangler deploy` — re-run or `recovery_sha`) vs "out-of-band deploy" (open a `release-freeze` issue, reconcile against the `Release` run history, then `recovery_sha` the intended SHA)        |
 | `env-config-invalid`        | `scripts/check-wrangler-env.mjs` | Isolation/migration-parity/diagnostics-exclusion violation — CI + both deploy workflows (blocking)                               | 2   | Any violation  | per run / 1  | code    | The deploy is already blocked; fix `wrangler.jsonc` — never bypass the check                                                                                                                                                                                                   |
 | `migration-validation-fail` | Deploy workflows                 | Migration tags read/parity step failing, or wrangler migration error — deploy logs                                               | 1   | Any occurrence | per run / 1  | code    | **Stop.** `DEPLOYMENT_RUNBOOK.md` §"Error 10211" and §"Stop conditions"; never edit applied migration history; escalate to owner before any further deploy                                                                                                                     |
@@ -173,14 +193,15 @@ Honest list of what has **no** reliable alert today, the closest available
 signal, and the future option. These are accepted, documented gaps — not
 silently missing coverage.
 
-| Gap                                   | Closest signal today                                                     | Future option                                                                                                             |
-| ------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Real-time production paging (minutes) | Hourly L1 verify + human-noticed breakage; L3 once configured            | External uptime monitor polling `/healthz` (e.g. via OTLP/Tail-Worker pipeline or a third-party checker)                  |
-| DO restart/alarm anomalies            | Indirect: error spikes, session drops in logs                            | If Cloudflare exposes a first-class metric, add an L3 policy and update the DO table                                      |
-| Export (`export_flipbook`) failures   | MCP endpoint errors + user reports                                       | Structured tool-error logging → Query Builder saved query → L3                                                            |
-| WebSocket connect quality per client  | Server-side upgrade errors in logs; client polling fallback masks impact | Client-side beacon (out of scope for now)                                                                                 |
-| Latency-based alerting                | L2 dashboards on demand                                                  | Decide after 30 days of baseline whether latency ever pages (today it is informational per the approved runbook)          |
-| Authenticated-flow synthetic checks   | L1 is credential-free by design; authed flows are manual smoke           | A dedicated low-privilege probe identity — **only** with explicit owner decision; never embed real user credentials in CI |
+| Gap                                              | Closest signal today                                                                  | Future option                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Real-time production paging (minutes)            | Scheduled L1 verify (about 3 runs a day) + human-noticed breakage; L3 once configured | A Cloudflare Health Check on `/healthz` where the plan has it, else a third-party uptime monitor (operator runbook §CF-3) |
+| Editor start-up or script failure in the browser | User reports only; every L1 check stays green, as the server answers normally         | Have the editor report uncaught start-up errors (not built; needs a decision on what it may send)                         |
+| DO restart/alarm anomalies                       | Indirect: error spikes, session drops in logs                                         | If Cloudflare exposes a first-class metric, add an L3 policy and update the DO table                                      |
+| Export (`export_flipbook`) failures              | MCP endpoint errors + user reports                                                    | Structured tool-error logging → Query Builder saved query → L3                                                            |
+| WebSocket connect quality per client             | Server-side upgrade errors in logs; client polling fallback masks impact              | Client-side beacon (out of scope for now)                                                                                 |
+| Latency-based alerting                           | L2 dashboards on demand                                                               | Decide after 30 days of baseline whether latency ever pages (today it is informational per the approved runbook)          |
+| Authenticated-flow synthetic checks              | L1 is credential-free by design; authed flows are manual smoke                        | A dedicated low-privilege probe identity — **only** with explicit owner decision; never embed real user credentials in CI |
 
 ## Severity model
 
@@ -197,9 +218,10 @@ in); shared workspaces inaccessible or canonical data integrity in doubt
 (revision regression, persistence failure after success response); a deploy
 that caused widespread failure.
 
-- **Acknowledgement goal:** as soon as seen; the hourly L1 verify bounds
-  unnoticed downtime to ~1 h until L3/external monitoring exists (a known,
-  accepted limit — see monitoring gaps).
+- **Acknowledgement goal:** as soon as seen. Until L3/external monitoring
+  exists, an outage can go unnoticed for hours: the scheduled L1 verify runs
+  about 7 h apart (median), and once left 26.6 h (see [how often the scheduled
+  checks run](#how-often-the-scheduled-checks-run)).
 - **Escalation:** drop everything; open an incident record
   (`ROLLBACK.md` template) immediately; freeze all deploys and promotions.
 - **Communication:** note in the incident record and (if users are affected)

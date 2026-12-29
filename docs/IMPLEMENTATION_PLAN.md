@@ -69,7 +69,8 @@ starting any of them:
 - **Gate.** CI's `check` job also runs `npm run catalog:check` and the
   Python catalog reference tools, and there is a third CI job, `visio`.
   The smoke suite has 15 checks (14 when initiative O landed); production
-  verification is hourly (daily when it landed).
+  verification is scheduled hourly (daily when it landed), but GitHub runs it
+  about three times a day (`ALERTS.md`).
 - **O1's acceptance wording is stale.** `HANDOFF.md` no longer carries an
   "O12" operator-checklist row; completion evidence is the checklist at the
   bottom of `CLOUDFLARE_OPERATOR_RUNBOOK.md`.

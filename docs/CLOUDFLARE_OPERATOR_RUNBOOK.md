@@ -95,10 +95,19 @@ limitation lives.
 **Known plan-dependent options, in preference order, if the basic catalog
 has no Workers-error type:**
 
-1. **Standalone Health Checks** (plan-gated): an HTTPS check against
-   `https://topology-dojo.harnessed.cloud/healthz` expecting 200, with its
-   status-change notification type. This is the closest Cloudflare-native
-   equivalent of the repo's own hourly verify, at minutes-level latency.
+1. **Health Checks** (recommended; the zone needs [Pro, Business or
+   Enterprise](https://developers.cloudflare.com/health-checks/#availability)):
+   an HTTPS check against `https://topology-dojo.harnessed.cloud/healthz`
+   expecting 200, with its status-change notification. It is now under
+   **Speed → Smart Shield → Health Checks → Manage**: **Create** the check,
+   then **Configure an alert** ([Cloudflare's
+   steps](https://developers.cloudflare.com/smart-shield/configuration/health-checks/setup/)).
+   Start with one region, as each one sends its checks from three data
+   centers. The repo's own verify does not replace it: that is scheduled
+   hourly but [runs about three times a
+   day](ALERTS.md#how-often-the-scheduled-checks-run). On a Free zone, point a
+   third-party uptime monitor at the same URL. _Not set up or tried from this
+   repository; the steps are from Cloudflare's documentation of December 2026._
 2. **Zone HTTP error-rate alert types** (plan-gated, Business+
    historically): scope to the `harnessed.cloud` zone; note they watch the
    zone, not the Worker script, so staging (workers.dev) never triggers
@@ -158,8 +167,9 @@ GitHub issue as the system of record:
   the staging-caused firing, or pause that policy for the drill window and
   — **stop-condition** — set a timer to unpause it at drill end; record
   the pause in the evidence record either way).
-- The nightly staging smoke (08:00 UTC) will fail by design if a drill
-  leaves staging in a degraded state overnight — end every drill by
+- The nightly staging smoke (cron 08:00 UTC, but [usually hours
+  later](ALERTS.md#how-often-the-scheduled-checks-run)) will fail by design
+  if a drill leaves staging in a degraded state overnight — end every drill by
   restoring staging (a normal `deploy-staging` dispatch, no overrides) so
   the nightly acts as the drill's independent "state restored" check
   rather than a false alarm.

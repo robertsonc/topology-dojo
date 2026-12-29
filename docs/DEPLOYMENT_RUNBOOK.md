@@ -261,9 +261,10 @@ their recorded SHA does not match the current deployment.
 6. Read the run summary (deployed SHA before/after, migration tags, release
    class, both smoke results, Cloudflare version id) and the "Released to
    production" comment on the PR.
-7. The hourly `production-verify` run asserts `/healthz` serves the recorded
-   SHA from then on; observe error rate and auth failures for the agreed
-   window.
+7. From then on, each `production-verify` run asserts that `/healthz` serves the
+   recorded SHA. The next one can be [many hours
+   away](ALERTS.md#how-often-the-scheduled-checks-run): dispatch it to know now.
+   Observe error rate and auth failures for the agreed window.
 8. Record the result and update the deployment inventory.
 
 If smoke or monitoring fails, follow [`ROLLBACK.md`](ROLLBACK.md): the run
@@ -528,9 +529,12 @@ of December 2026; they were not run from this repository.
    gateway's spend through the observation window. Recover by deploying the
    flag as `"false"`; never roll back across `v6`. _Done 2026-12-29: `b697593`,
    version `569c3c00-0c19-44b1-b3fe-d9e85cccdcf7`, 17 of 17 smoke checks. The
-   owner then used the assistant signed in, and it worked. **Not checked:** the
-   usage per person in the gateway, and the scripted signed-in check of
-   production before the switch._
+   owner then used the assistant signed in, and it worked. The gateway
+   later showed the same five requests under both policies, those of the policy
+   per person under one user ID, so both apply to real requests. **Not
+   checked:** that production stops at either limit (the limit per person did
+   stop the assistant on staging; the shared one was never reached), and the
+   scripted signed-in check of production before the switch._
 
 ## Smoke checklist
 
@@ -567,8 +571,9 @@ is reachable, `503` naming the failing binding otherwise). It requires a
 session cookie, so it stays a manual/UAT check; the unauthenticated smoke
 covers only its auth gate (`readyz-unauth`).
 
-Production can be verified on demand — and is verified hourly on a schedule —
-by [`production-verify.yml`](../.github/workflows/production-verify.yml).
+Production can be verified on demand — and is verified on a schedule, [about
+three times a day](ALERTS.md#how-often-the-scheduled-checks-run) — by
+[`production-verify.yml`](../.github/workflows/production-verify.yml).
 With no `expected_sha` input it asserts `/healthz` serves the SHA recorded on
 the newest successful `production` GitHub Deployment (stamped by
 `release.yml`'s `record` job with the SHA actually deployed, so recovery and

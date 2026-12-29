@@ -116,9 +116,9 @@ packet-level ordering and what can run in parallel):
    (`docs/ALERTS.md`), Cloudflare operator checklist
    (`docs/CLOUDFLARE_OPERATOR_RUNBOOK.md`), game-day framework + evidence
    template (`docs/GAME_DAY.md`), on-demand and scheduled production
-   verification (`production-verify.yml`; daily then, hourly since proposal
-   0007), a 14-check smoke suite (15 checks today), and a staging-only
-   synthetic-fault mechanism; packet O3 (rollback generalization) is done.
+   verification (`production-verify.yml`; daily then, cron hourly since
+   proposal 0007, about three runs a day in practice), a 14-check smoke suite
+   (15 checks today), and a staging-only synthetic-fault mechanism; packet O3 (rollback generalization) is done.
    **Human-only verification**: inspect/configure the Cloudflare notification
    policies as needed (O1), prove delivery, and execute/record the drill (O2).
 3. **Agent activity + explainability** — implemented and shipped on production

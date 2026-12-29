@@ -228,3 +228,43 @@ pipeline or flag set.
 - Root cause:
 - Prevention actions:
 ```
+
+## Recorded incidents
+
+### 2026-12-28: the editor did not start with some saved diagrams
+
+- **Environment:** production and staging. In production from `500e749`
+  (2026-12-28 03:31 UTC) until `38d4ae1` (2026-12-29 16:46 UTC), 37 hours.
+- **Impact:** a diagram with a problem on a flow path or a policy marker opened
+  once, and not again after a reload. The canvas showed it, but the library was
+  empty, no menu opened, and the sign-in, cloud and assistant controls were
+  missing. Deleting a link that a flow ran along was enough. One account is
+  known to have hit it. No stored diagram was changed.
+- **Root cause:** the Problems list was first drawn halfway through start-up.
+  For these two kinds of problem it used a name that was set up further down
+  (`Cannot access 'annoKey' before initialization`; a release build shows a
+  short name instead). It came in with `27c07e9` (#338).
+- **Detection:** by a person. `/healthz`, the deploy smoke and
+  `production-verify` ask the server only, and it was healthy throughout.
+- **Recovery:** forward, with #347. A rollback past the first bad release would
+  have crossed `v6`. Affected browsers recovered on their next reload, which was
+  confirmed on the affected account.
+- **Prevention:** four browser tests reopen such diagrams
+  (`e2e/document-integrity.spec.ts`). Still open: nothing reports a start-up
+  error from a browser (`ALERTS.md` §"Monitoring gaps").
+
+**When the editor does not start for one person**, look at that browser before
+the account. The editor starts from the copy of the diagram saved in the
+browser, and asks the server only afterwards:
+
+1. Get the first error from the browser's console, and the build from
+   `/healthz`.
+2. Have them open the site in a private window. If the editor starts there, the
+   cause is the copy in their usual browser.
+3. Do not delete the account's workspaces: that does not touch the copy, and the
+   diagrams are lost.
+4. That copy may hold changes that are not in the cloud. If the person can wait,
+   leave it and release a fix. If not, save it first: put what
+   `console.log(localStorage.getItem('topology-dojo:doc'))` prints in a `.json`
+   file, which **File → Open** reads. Then remove `topology-dojo:doc` and
+   `topology-dojo:workspace-link` from `localStorage`, and reload.
