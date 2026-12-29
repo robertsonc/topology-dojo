@@ -251,7 +251,12 @@ import {
   type PageElements,
 } from './ui/page-elements.js';
 import { elementNames, type ElementNames } from './ui/element-names.js';
-import { problemField, problemsDockView } from './ui/problems-dock.js';
+import {
+  hiddenPagePrefix,
+  hiddenProblemKey,
+  problemField,
+  problemsDockView,
+} from './ui/problems-dock.js';
 import {
   typeOptionGroups,
   type TypeChoice,
@@ -2953,8 +2958,8 @@ function problemText(
 /*
  * Hidden problems: a per-browser view preference, like the badge toggle. A
  * hidden problem is still reported by `validate_topology`; it just stops
- * counting and drawing a badge here. Keyed by the problem's own text, so it
- * reappears if the underlying issue changes.
+ * counting and drawing a badge here. Keyed by its page and its own text (see
+ * `hiddenProblemKey`), so it reappears if the underlying issue changes.
  */
 const HIDDEN_PROBLEMS_KEY = 'tds-problems-hidden';
 const MAX_HIDDEN_PROBLEMS = 500;
@@ -2969,7 +2974,12 @@ try {
   hiddenProblems = new Set();
 }
 let showHiddenProblems = false;
-const problemKey = (p: Problem): string => `${p.where}|${p.message}`;
+const problemKey = (p: Problem): string => hiddenProblemKey(p, doc.pages);
+/* A just-deleted page, held so the bar can offer "Undo delete" until the
+ * chip times out or another frame is deleted. Its stashed editor history is
+ * kept alive with it, so restoring the frame restores its undo stack too. */
+let pendingFrameDelete: { page: Page; index: number; timer: number } | null =
+  null;
 function saveHiddenProblems(): void {
   try {
     localStorage.setItem(
@@ -3037,11 +3047,21 @@ function setProblemsCollapsed(collapsed: boolean): void {
 function renderProblems(): void {
   if (!statusReady) return;
   const all = [...validateDocument(doc), ...analyzeLayout(doc)];
-  // Forget hidden entries whose problem no longer exists.
-  const live = new Set(all.map(problemKey));
   let pruned = false;
+  // Entries from before pages were known by their id.
+  if (hiddenProblems.size)
+    for (const p of all)
+      if (hiddenProblems.delete(`${p.where}|${p.message}`)) {
+        hiddenProblems.add(problemKey(p));
+        pruned = true;
+      }
+  // Forget hidden entries whose problem no longer exists. Those of a page just
+  // deleted wait for as long as the page can be brought back.
+  const live = new Set(all.map(problemKey));
+  const undoable =
+    pendingFrameDelete && hiddenPagePrefix(pendingFrameDelete.page.id);
   for (const key of hiddenProblems)
-    if (!live.has(key)) {
+    if (!live.has(key) && !(undoable && key.startsWith(undoable))) {
       hiddenProblems.delete(key);
       pruned = true;
     }
@@ -5718,12 +5738,6 @@ async function downscaleImage(
 }
 
 let dragFrom = -1;
-
-/* A just-deleted page, held so the bar can offer "Undo delete" until the
- * chip times out or another frame is deleted. Its stashed editor history is
- * kept alive with it, so restoring the frame restores its undo stack too. */
-let pendingFrameDelete: { page: Page; index: number; timer: number } | null =
-  null;
 
 /** What the pages bar's play button shows while playing, or while stopped. */
 function playFlipLabel(playing: boolean): string {

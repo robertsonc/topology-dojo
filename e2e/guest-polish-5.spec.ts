@@ -109,6 +109,56 @@ test.describe('problems belong to the page on show', () => {
     expect(await badges(page)).toEqual(['orphan']);
     await expect(page.locator('#prob-hidden-note')).not.toContainText('other');
   });
+
+  test('and one that was hidden stays hidden when pages move or come back', async ({
+    page,
+  }) => {
+    const count = page.locator('#prob-count');
+    await chip(page, 'Stray').click();
+    await page.locator('#problems-toggle').click();
+    await page.locator('.prob-hide').click();
+    await expect(count).toHaveText('0');
+
+    // Deleted and brought back: the page before it, then the page itself.
+    for (const at of [0, 1]) {
+      page.once('dialog', (dialog) => void dialog.accept());
+      await page.locator(`[data-page="${at}"] [data-del]`).click();
+      await expect(page.locator('[data-page]')).toHaveCount(1);
+      await page.locator('#undoDel').click();
+      await chip(page, 'Stray').click();
+      await expect(page.locator('#prob-hidden-note')).toContainText('1 hidden');
+      await expect(count).toHaveText('0');
+    }
+
+    await page
+      .locator('[data-page="1"]')
+      .dragTo(page.locator('[data-page="0"]'));
+    await expect(page.locator('[data-page="0"]')).toContainText('Stray');
+    await page.reload();
+    await expect(page.locator('#prob-hidden-note')).toContainText('hidden');
+    await chip(page, 'Stray').click();
+    await expect(count).toHaveText('0');
+    expect(await badges(page)).toEqual([]);
+  });
+
+  test('a choice to hide one, saved before pages were known by id, holds', async ({
+    page,
+  }) => {
+    await chip(page, 'Stray').click();
+    await page.locator('#problems-toggle').click();
+    await page.locator('.prob-hide').click();
+    await page.evaluate(() => {
+      const key = 'tds-problems-hidden';
+      const [now] = JSON.parse(localStorage.getItem(key)!) as string[];
+      const before = now!.replace(/^page#"p2"/, 'page[1] "Stray"');
+      if (before === now) throw new Error(`not the key expected: ${now}`);
+      localStorage.setItem(key, JSON.stringify([before]));
+    });
+    await page.reload();
+    await chip(page, 'Stray').click();
+    await expect(page.locator('#prob-count')).toHaveText('0');
+    await expect(page.locator('#prob-hidden-note')).toContainText('1 hidden');
+  });
 });
 
 test('a deep chain is arranged one below the other, and taken back in one step', async ({
