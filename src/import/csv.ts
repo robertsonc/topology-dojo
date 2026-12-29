@@ -111,22 +111,31 @@ function valuesWere(n: number): string {
   return n === 1 ? '1 value was' : `${n} values were`;
 }
 
-/** What a table holds that is not read: columns of no use here, and values
- * past the last column (an unquoted comma in a label, most often). */
+/** What a table holds that is not read: columns of no use here, in one line
+ * however many there are, and values past the last column (an unquoted comma
+ * in a label, most often). */
 function unreadCells(
   table: { header: string[]; rows: Row[] },
   name: string,
   isRead: (column: string) => boolean,
-  hint: (column: string) => string = () => '',
+  hint = '',
 ): string[] {
   const out: string[] = [];
-  for (const column of new Set(table.header)) {
-    if (!column || isRead(column)) continue;
+  let values = 0;
+  const unread = [...new Set(table.header)].filter((column) => {
+    if (!column || isRead(column)) return false;
     const filled = table.rows.filter((r) => r.cells[column]).length;
-    if (filled > 0)
-      out.push(
-        `column "${column}" of the ${name} table is not supported: its ${valuesWere(filled)} left out${hint(column)}`,
-      );
+    values += filled;
+    return filled > 0;
+  });
+  if (unread.length > 0) {
+    const names = unread.map((c) => `"${c}"`).join(', ');
+    out.push(
+      (unread.length === 1
+        ? `column ${names} of the ${name} table is not supported: its `
+        : `columns ${names} of the ${name} table are not supported: their `) +
+        `${valuesWere(values)} left out${hint}`,
+    );
   }
   for (const { lineNo, extra } of table.rows)
     if (extra > 0)
@@ -196,7 +205,7 @@ export function convertCsv(text: string, title?: string): CsvConvertResult {
       nodesTable,
       'nodes',
       (c) => NODE_COLUMNS.includes(c) || c.startsWith('meta.'),
-      (c) => ` (name it "meta.${c}" to keep it)`,
+      ' (put "meta." in front of a column\'s name to keep it)',
     ),
   );
   /** Nodes whose x and y can be used. */

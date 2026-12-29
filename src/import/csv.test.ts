@@ -115,12 +115,12 @@ describe('convertCsv — edge list + edge cases', () => {
 describe('convertCsv — what it says it left out', () => {
   const warningsOf = (text: string): string[] => convertCsv(text).warnings;
 
-  it('names a column it does not read, with how many values it had', () => {
+  it('names the columns it does not read, with how many values they had', () => {
     const w = warningsOf(
-      '[nodes]\nid,label,rack,cost\na,A,R1,\nb,B,R2,\n[links]\nfrom,to,mtu\na,b,9100',
+      '[nodes]\nid,label,rack,cost,row\na,A,R1,,3\nb,B,R2,,\n[links]\nfrom,to,mtu\na,b,9100',
     );
     expect(w).toEqual([
-      'column "rack" of the nodes table is not supported: its 2 values were left out (name it "meta.rack" to keep it)',
+      'columns "rack", "row" of the nodes table are not supported: their 3 values were left out (put "meta." in front of a column\'s name to keep it)',
       'column "mtu" of the links table is not supported: its 1 value was left out',
     ]);
   });

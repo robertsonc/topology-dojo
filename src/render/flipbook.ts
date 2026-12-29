@@ -82,6 +82,8 @@ export function exportFlipbookHTML(
   .frame { display: none; max-width: 96vw; }
   .frame.on { display: block; }
   .frame.fade { animation: fadein 400ms ease; }
+  .still .frame.fade { animation: none; }
+  .still .moves { display: none; }
   @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
   /* A frame larger than the window shrinks to fit above the bar: the box is
      capped both ways and the drawing keeps its proportions inside it. */
@@ -123,13 +125,19 @@ ${frames}
   function stop() { if (timer) clearTimeout(timer); timer = null; playBtn.textContent = '▶'; }
   playBtn.addEventListener('click', () => (timer ? stop() : play()));
   dotEls.forEach((d) => d.addEventListener('click', () => { stop(); show(Number(d.dataset.go), false); }));
-  // Whoever asked their system for less motion gets still pages: no dots
-  // running along the links, no pulses, no fade between pages.
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (const m of document.querySelectorAll('.frame animateMotion')) m.parentNode.remove();
-    for (const a of document.querySelectorAll('.frame animate, .frame animateTransform')) a.remove();
-    for (const s of SCHEDULE) s.transition = 'cut';
+  // Whoever asks their system for less motion, before or while this plays,
+  // gets still pages: no dots running along the links, no pulses, no fade
+  // between pages. Taking it back sets them going again.
+  const lessMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  for (const m of document.querySelectorAll('.frame animateMotion')) m.parentNode.classList.add('moves');
+  function applyMotion() {
+    document.body.classList.toggle('still', lessMotion.matches);
+    for (const s of document.querySelectorAll('.frame > svg'))
+      if (lessMotion.matches) { s.setCurrentTime(0); s.pauseAnimations(); }
+      else s.unpauseAnimations();
   }
+  lessMotion.addEventListener('change', applyMotion);
+  applyMotion();
   show(0, false);
   ${doc.pages.length > 1 ? 'play();' : 'stop();'}
 </script>

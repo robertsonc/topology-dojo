@@ -48,17 +48,18 @@ describe('importConfirmText', () => {
     ).toContain('2 nodes and 0 links');
   });
 
-  it('lists up to eight warnings and counts the rest', () => {
-    const warnings = Array.from({ length: 11 }, (_, i) => `warning ${i + 1}`);
-    const text = importConfirmText(
-      'draw.io diagram',
-      { pages: [page(1, 0)] },
-      warnings,
-    );
-    expect(text).toContain('11 warnings from the import:');
-    expect(text).toContain('- warning 8');
-    expect(text).not.toContain('- warning 9');
-    expect(text.endsWith('+ 3 more')).toBe(true);
+  it('lists every warning, and cuts only a flood short', () => {
+    const warnings = Array.from({ length: 230 }, (_, i) => `warning ${i + 1}`);
+    const ask = (n: number): string =>
+      importConfirmText(
+        'draw.io diagram',
+        { pages: [page(1, 0)] },
+        warnings.slice(0, n),
+      );
+    expect(ask(11)).toContain('11 warnings from the import:');
+    expect(ask(11)).toMatch(/- warning 11$/);
+    expect(ask(230)).toContain('230 warnings from the import:');
+    expect(ask(230)).toMatch(/- warning 200\n\+ 30 more$/);
   });
 });
 

@@ -7,8 +7,12 @@
  * it?" never said that loading means the current diagram is replaced.
  */
 
-/** As many warnings as are listed before the rest are only counted. */
-const MAX_WARNINGS_SHOWN = 8;
+/** As many lines as a browser message lists before the rest are counted: it
+ * cannot scroll. */
+const MAX_SHOWN = 8;
+/** The same for the import question, whose dialog scrolls: what is listed is
+ * how someone finds the rows to correct, so only a flood is cut short. */
+const MAX_WARNINGS_SHOWN = 200;
 
 /** "1 node", "2 nodes" — and "1 link", "0 links". */
 function counted(n: number, noun: string): string {
@@ -23,9 +27,9 @@ export interface ImportedPages {
   }[];
 }
 
-/** `items` as a list, the ones past `MAX_WARNINGS_SHOWN` only counted. */
-function listed(items: readonly string[]): string {
-  const shown = items.slice(0, MAX_WARNINGS_SHOWN);
+/** `items` as a list, the ones past the first `max` only counted. */
+function listed(items: readonly string[], max = MAX_SHOWN): string {
+  const shown = items.slice(0, max);
   const rest = items.length - shown.length;
   return (
     shown.map((item) => `- ${item}`).join('\n') +
@@ -77,6 +81,6 @@ export function importConfirmText(
   if (warnings.length)
     text +=
       `\n\n${counted(warnings.length, 'warning')} from the import:\n` +
-      listed(warnings);
+      listed(warnings, MAX_WARNINGS_SHOWN);
   return text;
 }

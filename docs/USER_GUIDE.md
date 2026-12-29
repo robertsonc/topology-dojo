@@ -1626,7 +1626,7 @@ The browser and MCP **import_topology** tool can recognize a legacy Topology
 Studio save and convert it. Conversion is best effort, not a byte-for-byte
 migration.
 
-The browser shows a summary and up to the first eight warnings before loading.
+The browser shows a summary and the warnings before loading.
 Depending on the source document, legacy subtitle, act/choreography, glossary,
 blocked-phase, unknown-type, and unsupported presentation details can be
 renamed, approximated, or omitted. Review every converted page, Problems,

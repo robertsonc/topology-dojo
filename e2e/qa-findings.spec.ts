@@ -320,23 +320,34 @@ test('G05: a CSV import names the columns it drops and the devices it adds', asy
   page,
 }) => {
   await open(page, { nodes: [node('n1', 400, 300)] });
+  // Enough rows with something to say that the list has to scroll.
+  const unknown = Array.from({ length: 30 }, (_, i) => `core1,extra${i},1500`);
   await page
     .locator('#fInput')
     .setInputFiles(
       file(
         'site.csv',
         '[nodes]\nid,label,rack\ncore1,Core 1,R1\nedge1,Edge 1,R2\n' +
-          '[links]\nfrom,to,mtu\ncore1,edge1,9100\ncore1,egde1,1500\n',
+          `[links]\nfrom,to,mtu\ncore1,edge1,9100\n${unknown.join('\n')}\ncore1,egde1,1500\n`,
       ),
     );
   const question = page.getByRole('alertdialog');
   for (const text of [
-    'It has 3 nodes and 2 links.',
+    'It has 33 nodes and 32 links.',
     'column "rack" of the nodes table',
     'column "mtu" of the links table',
     '"egde1" is not in the nodes table',
   ])
     await expect(question).toContainText(text);
+  // The last one can be scrolled to, and the buttons stay in view.
+  const body = question.locator('.dialog-body');
+  expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+    true,
+  );
+  await body.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(
+    question.getByRole('button', { name: 'Replace diagram' }),
+  ).toBeInViewport({ ratio: 1 });
   await confirmReplace(page);
   await expect(page.locator('#docTitle')).toHaveValue('Imported CSV topology');
 });
@@ -414,11 +425,34 @@ test.describe('G11: the flipbook', () => {
       [...doc[1]],
     );
     const viewer = await flipbook(page, info);
-    const moving = viewer.locator('.frame animateMotion, .frame animate');
-    expect(await moving.count()).toBeGreaterThan(0);
+    const dots = viewer.locator('.frame.on circle:has(animateMotion)');
+    const at = () =>
+      dots.first().evaluate((el) => el.getBoundingClientRect().x);
+    const moves = async (): Promise<boolean> => {
+      const before = await at();
+      await viewer.waitForTimeout(150);
+      return (await at()) !== before;
+    };
+    await viewer.locator('#play').click(); // stay on this page
+    expect(await dots.count()).toBeGreaterThan(0);
+    expect(await moves()).toBe(true);
+    // Asked for while it plays, it takes effect at once.
+    await viewer.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(dots.first()).toBeHidden();
+    await viewer.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(dots.first()).toBeVisible();
+    expect(await moves()).toBe(true);
+    // And so it does when it was asked for before the file was opened.
     await viewer.emulateMedia({ reducedMotion: 'reduce' });
     await viewer.reload();
-    await expect(moving).toHaveCount(0);
+    await expect(dots.first()).toBeHidden();
+    await viewer.locator('[data-go="0"]').click();
+    const paused = await viewer
+      .locator('.frame > svg')
+      .evaluateAll((all) =>
+        all.every((s) => (s as unknown as SVGSVGElement).animationsPaused()),
+      );
+    expect(paused).toBe(true);
     // The link itself is still drawn.
     await expect(viewer.locator('.frame.on [data-tds-link="l1"]')).toHaveCount(
       1,
