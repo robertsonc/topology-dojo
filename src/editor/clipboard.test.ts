@@ -843,3 +843,62 @@ describe('a link can be cut, copied and pasted on its own (B10)', () => {
     expect(h.editor.canUndo()).toBe(false);
   });
 });
+
+describe('a device and a link that leads out of the selection', () => {
+  /** a – b – c, with a and the link b – c, or a and its own link, selected. */
+  const picked = (link: string): Harness => {
+    const page = twoNodes();
+    page.nodes.push({ id: 'c', type: 'ec', x: 500, y: 100, label: 'C' });
+    page.links.push({ id: 'bc', type: 'line', from: 'b', to: 'c' });
+    const h = harness(page);
+    h.click(100, 100);
+    h.click(link === 'ab' ? 200 : 400, 100, { shiftKey: true });
+    expect(h.editor.selectedLinkIds()).toEqual([link]);
+    return h;
+  };
+  const added = (h: Harness): string[][] => {
+    const copy = h.editor.page.nodes.at(-1)!;
+    return h.editor.page.links
+      .slice(2)
+      .map((l) => [l.from, l.to].map((id) => (id === copy.id ? 'copy' : id)));
+  };
+  const ways: [string, (h: Harness) => void][] = [
+    ['copy', (h) => (h.editor.copySelection(), h.editor.paste())],
+    ['duplicate', (h) => h.editor.duplicateSelection()],
+  ];
+  for (const [name, run] of ways) {
+    it(`${name}: its own link runs from the copy to the same place`, () => {
+      const h = picked('ab');
+      expectPublished(h.editor, () => run(h));
+      expect(h.editor.page.nodes).toHaveLength(4);
+      expect(added(h)).toEqual([['copy', 'b']]);
+    });
+    it(`${name}: a link between two others gets a second one beside it`, () => {
+      const h = picked('bc');
+      expectPublished(h.editor, () => run(h));
+      expect(added(h)).toEqual([['b', 'c']]);
+      // The copies are selected, the link among them.
+      expect(h.editor.selectedLinkIds()).toEqual([
+        h.editor.page.links.at(-1)!.id,
+      ]);
+    });
+  }
+});
+
+describe('a paste lands in sight', () => {
+  it('zoomed in so far that no clear place is in view', () => {
+    const h = harness(twoNodes());
+    h.editor.focusNode('a');
+    h.editor.copySelection();
+    h.editor.zoomTo(12);
+    h.editor.panTo(100, 100);
+    const v = h.editor.getView();
+    h.editor.paste();
+    const [x, y] = copiesOf(h, 'A').at(-1)!;
+    expect([x, y]).not.toEqual([100, 100]);
+    expect(x).toBeGreaterThanOrEqual(v.x);
+    expect(x).toBeLessThanOrEqual(v.x + v.w);
+    expect(y).toBeGreaterThanOrEqual(v.y);
+    expect(y).toBeLessThanOrEqual(v.y + v.h);
+  });
+});

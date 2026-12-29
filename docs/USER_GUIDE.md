@@ -673,12 +673,13 @@ positions around its auto position; the center cell restores auto placement.
 - Use **Ctrl/Cmd+C**, **X**, and **V** for copy, cut, and paste. A paste lands
   beside what it was copied from, at the nearest place where it crowds no
   other node; each further paste takes the next one. When that place is out of
-  view (you panned away, or pasted onto another page) it lands near the middle
-  of the view.
+  view (you panned away, zoomed far in, or pasted onto another page) it lands
+  near the middle of the view.
 - What belongs to the copied elements comes along: the links and flows that run
-  between them, and the policy badges on them. After a **cut**, paste also puts
-  the elements back into the zones they were cut from, and joins the links you
-  had selected to what they joined before. A **copy** on the same page joins no
+  between them, and the policy badges on them. So do links you selected that lead
+  out of the block: they join the copies to what they joined before. After a
+  **cut**, paste also puts the elements back into the zones they were cut from.
+  A **copy** on the same page joins no
   zone; to copy a zone with its contents, duplicate the zone. On another page, a
   zone comes along when all of its elements do, and a zone that is already there
   takes them in.

@@ -4061,13 +4061,12 @@ export class Editor {
   }
 
   /**
-   * Copy the selection (see `carried`) into the clipboard. Links selected on
-   * their own are copied as they are; next to a block, only the ones inside
-   * it are.
+   * Copy the selection (see `carried`) into the clipboard, every selected
+   * link included (see `loosePicked`).
    */
   copySelection(): void {
     const block = this.carried();
-    const clip = this.clip(block, block ? [] : this.pickedLinks(), false);
+    const clip = this.clip(block, this.loosePicked(block), false);
     if (clip) this.clipboard = clip;
   }
 
@@ -4075,6 +4074,13 @@ export class Editor {
   private pickedLinks(): LinkConfig[] {
     const ids = new Set(this.selectedLinkIds());
     return this.page.links.filter((l) => ids.has(l.id));
+  }
+
+  /** The selected links that are not in the block: they lead out of it, or
+   * have nothing to do with it. */
+  private loosePicked(block: Block | null): LinkConfig[] {
+    const whole = new Set(block?.links);
+    return this.pickedLinks().filter((l) => !whole.has(l));
   }
 
   /**
@@ -4088,9 +4094,7 @@ export class Editor {
    */
   cut(): void {
     const block = this.carried();
-    const whole = new Set(block?.links);
-    const loose = this.pickedLinks().filter((l) => !whole.has(l));
-    const clip = this.clip(block, loose, true);
+    const clip = this.clip(block, this.loosePicked(block), true);
     if (!clip) return;
     this.clipboard = clip;
     // The links the delete below takes with it: those with an end that goes
@@ -4173,15 +4177,14 @@ export class Editor {
       return [dx, dy];
     };
     const v = this.view;
+    const inView = (x: number, y: number): boolean =>
+      x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h;
     let target = opts.at;
     if (!target) {
       const near = this.cloneShift(clip.nodes);
       const [dx, dy] = free(near.dx, near.dy);
-      const x = lead.x + dx;
-      const y = lead.y + dy;
-      if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) {
+      if (inView(lead.x + dx, lead.y + dy))
         return this.placeClones(clip, dx, dy, clip);
-      }
       target = { x: v.x + v.w / 2, y: v.y + v.h / 2 };
       // The block's nodes as offsets from its centre, which goes there.
       const all = [...clip.nodes, ...clip.anchors];
@@ -4189,12 +4192,16 @@ export class Editor {
         (Math.min(...ks) + Math.max(...ks)) / 2;
       const cx = mid(all.map((p) => p.x));
       const cy = mid(all.map((p) => p.y));
-      if (clip.nodes.length > 0)
-        target = this.clearSpot(
+      if (clip.nodes.length > 0) {
+        const clear = this.clearSpot(
           target.x,
           target.y,
           clip.nodes.map((n) => ({ ...n, x: n.x - cx, y: n.y - cy })),
         );
+        // Zoomed in, there may be no clear place in view: seeing the copy
+        // matters more.
+        if (inView(clear.x, clear.y)) target = clear;
+      }
     }
     const points = [...clip.nodes, ...clip.anchors];
     const xs = points.map((p) => p.x);
@@ -4414,14 +4421,15 @@ export class Editor {
 
   /**
    * Duplicate the current selection, selecting the copies: beside the
-   * originals, where they crowd no node (see `cloneShift`). Links on their own
-   * are copied between the same two ends.
+   * originals, where they crowd no node (see `cloneShift`). A selected link
+   * runs between the same two ends, or from the copy of one it leads out of.
    */
   duplicateSelection(): void {
     const block = this.carried();
     if (!block) return this.duplicateLinks(this.selectedLinkIds());
     const { dx, dy } = this.cloneShift(block.nodes);
-    this.placeClones(block, dx, dy);
+    const clip = this.clip(block, this.loosePicked(block), false);
+    this.placeClones(block, dx, dy, clip ?? undefined);
   }
 
   /**
@@ -4473,9 +4481,10 @@ export class Editor {
 
   /**
    * Add copies of the elements, moved by (dx, dy) from where the originals
-   * are, and select them. `clip` is the clipboard when it is a paste: what the
-   * block was part of (links out of it, zones, the emphasis) is put back, and
-   * the return value is how many of those links had to be left out.
+   * are, and select them. `clip` is what was taken with the block: the links
+   * selected with it come along, what a cut block was part of (zones, the
+   * emphasis) is put back, and the return value is how many of those links had
+   * to be left out.
    */
   private placeClones(src: Block, dx: number, dy: number, clip?: Clip): number {
     if (src.nodes.length === 0 && src.anchors.length === 0) return 0;
@@ -4551,6 +4560,7 @@ export class Editor {
     this.setSelection({
       nodes: nodes.map((n) => n.id),
       anchors: anchors.map((a) => a.id),
+      links: loose.map((l) => l.id),
     });
     this.renderOverlay();
     return (clip?.loose.length ?? 0) - loose.length;
