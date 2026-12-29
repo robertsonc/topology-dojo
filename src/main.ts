@@ -1782,7 +1782,10 @@ function loadDoc(
         fitted: viewIsFitted(),
       }
     : null;
-  if (!sameDocument) editor.resetHistory();
+  if (!sameDocument) {
+    editor.resetHistory();
+    forgetHiddenProblems(next);
+  }
   activeSlot = slot;
   if (slot === 'local') {
     activeShareId = undefined;
@@ -2989,6 +2992,23 @@ function saveHiddenProblems(): void {
   } catch {
     /* storage unavailable — the choice just lasts for this session */
   }
+}
+
+/**
+ * `next` takes this document's place. Page ids repeat from one document to the
+ * next (an import calls its page `p1`), so what was hidden on a page here says
+ * nothing about the page there, unless it is the same document again.
+ */
+function forgetHiddenProblems(next: TopologyDocument): void {
+  let forgot = false;
+  for (const page of next.pages) {
+    const here = doc.pages.find((p) => p.id === page.id);
+    if (here?.name === page.name && doc.title === next.title) continue;
+    const prefix = hiddenPagePrefix(page.id);
+    for (const key of hiddenProblems)
+      if (key.startsWith(prefix)) forgot = hiddenProblems.delete(key) || forgot;
+  }
+  if (forgot) saveHiddenProblems();
 }
 
 /**

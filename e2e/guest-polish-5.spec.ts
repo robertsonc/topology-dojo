@@ -159,6 +159,51 @@ test.describe('problems belong to the page on show', () => {
     await expect(page.locator('#prob-count')).toHaveText('0');
     await expect(page.locator('#prob-hidden-note')).toContainText('1 hidden');
   });
+
+  test('and one that was hidden says nothing about another document', async ({
+    page,
+  }) => {
+    // Page ids repeat: every CSV and Mermaid import calls its page p1.
+    const file = (title: string, name: string) => ({
+      name: 'topology.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          title,
+          customNodes: [],
+          pages: [
+            {
+              id: 'p1',
+              name,
+              nodes: [
+                node('a', 300, 200),
+                node('b', 600, 400),
+                node('fw', 800, 150),
+              ],
+              links: [line('a', 'b')],
+            },
+          ],
+        }),
+      ),
+    });
+    page.on('dialog', (dialog) => void dialog.accept());
+    const count = page.locator('#prob-count');
+    const input = page.locator('input[type=file]').first();
+    const title = page.locator('#docTitle');
+    await input.setInputFiles(file('Imported CSV', 'Imported data'));
+    await expect(title).toHaveValue('Imported CSV');
+    await page.locator('#problems-toggle').click();
+    await page.locator('.prob-hide').click();
+    await expect(count).toHaveText('0');
+
+    // The same document again: still hidden. Another one: its problem shows.
+    await input.setInputFiles(file('Imported CSV', 'Imported data'));
+    await expect(page.locator('#prob-hidden-note')).toContainText('1 hidden');
+    await input.setInputFiles(file('Imported Mermaid', 'Imported flowchart'));
+    await expect(title).toHaveValue('Imported Mermaid');
+    await expect(count).toHaveText('1');
+    expect(await badges(page)).toEqual(['fw']);
+  });
 });
 
 test('a deep chain is arranged one below the other, and taken back in one step', async ({

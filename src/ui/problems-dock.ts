@@ -158,7 +158,8 @@ export function problemField(p: {
 /**
  * What a hidden problem is remembered by: its own text, on a page known by its
  * id. Its place and its name change when pages are moved, deleted or renamed,
- * and the choice to hide the problem outlasts that.
+ * and the choice to hide the problem outlasts that. Of pages that share an id
+ * (a file can have them; it is an error), the later ones are numbered.
  */
 export function hiddenProblemKey(
   problem: Problem,
@@ -169,7 +170,10 @@ export function hiddenProblemKey(
   if (!page) return `${problem.where}|${problem.message}`;
   const named = `${at[0]} "${page.name}"`;
   const head = problem.where.startsWith(named) ? named : at[0];
-  return `${hiddenPagePrefix(page.id)}${problem.where.slice(head.length)}|${problem.message}`;
+  const twins = pages
+    .slice(0, Number(at[1]))
+    .filter((other) => other.id === page.id).length;
+  return `${hiddenPagePrefix(page.id)}${twins ? `~${twins}` : ''}${problem.where.slice(head.length)}|${problem.message}`;
 }
 
 /** What the keys of one page's hidden problems start with. */

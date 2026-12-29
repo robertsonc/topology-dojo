@@ -209,6 +209,13 @@ describe('what a hidden problem is remembered by', () => {
     expect(key('page[0] "One" node "x"', [one, two])).not.toBe(before);
   });
 
+  it('tells apart two pages that share an id', () => {
+    const pages = [one, { id: 'p1', name: 'One' }];
+    expect(key('page[1] "One" node "x"', pages)).not.toBe(
+      key('page[0] "One" node "x"', pages),
+    );
+  });
+
   it('is its text alone when it is about no page', () => {
     expect(key('document', [one])).toBe('document|has no links');
     expect(key('page[4] "Gone"', [one])).toBe('page[4] "Gone"|has no links');
