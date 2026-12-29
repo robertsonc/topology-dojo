@@ -272,4 +272,6 @@ browser, and asks the server only afterwards:
    `topology-dojo:doc:shared`, and put each result in a `.json` file of its own
    (`null` means that there is no such copy). Then remove both keys and
    `topology-dojo:workspace-link` from `localStorage`, and reload.
-   **File → Open** reads the files, one at a time.
+   **File → Open** reads the files. Each replaces the document that is open,
+   without asking, so keep any work on the first (**File → Save to cloud** or
+   **Download JSON**) before opening the second.
