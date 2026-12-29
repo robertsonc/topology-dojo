@@ -362,7 +362,7 @@ npm run smoke -- https://topology-dojo.harnessed.cloud --sha <commit-sha> --wait
 
 Staging game-day deployments add the matching `--expect-workspace-disabled`,
 `--expect-profiles-disabled`, `--expect-analytics-disabled`, and/or
-`--expect-assistant-disabled` flags. A normal current deployment expects the
+`--expect-assistant off` flags. A normal current deployment expects the
 first three surfaces enabled; the assistant may be on or off.
 
 No direct laptop command is release evidence. The GitHub Actions staging and

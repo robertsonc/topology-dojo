@@ -93,4 +93,31 @@ describe('smoke script on an eventually-consistent edge', () => {
     const healthz = results.find((r) => r.name === 'healthz');
     expect(healthz?.status).toBe('fail');
   });
+
+  it('asks for the assistant again while an edge still serves the old flag, as the sha cannot tell', async () => {
+    const answers = [503, 503, 401];
+    let calls = 0;
+    globalThis.fetch = (input) => {
+      const { pathname } = new URL(String(input));
+      if (pathname !== '/api/agent/history')
+        return Promise.resolve(Response.json({ ok: true, sha: NEW }));
+      const status = answers[Math.min(calls++, answers.length - 1)]!;
+      return Promise.resolve(
+        Response.json(
+          { error: status === 503 ? 'assistant_disabled' : 'sign_in_required' },
+          { status },
+        ),
+      );
+    };
+    const results = await runSmoke('https://edge.test', {
+      sha: NEW,
+      expectAssistant: 'on',
+      shaSettleSeconds: 5,
+    });
+    expect(results.find((r) => r.name === 'assistant-unauth')).toMatchObject({
+      status: 'pass',
+      detail: expect.stringContaining('is on'),
+    });
+    expect(calls).toBe(3);
+  });
 });

@@ -37,7 +37,7 @@ describe('parseArgs — the new expectation flags', () => {
     expect(args.expectWorkspaceDisabled).toBe(false);
     expect(args.expectProfilesDisabled).toBe(false);
     expect(args.expectAnalyticsDisabled).toBe(false);
-    expect(args.expectAssistantDisabled).toBe(false);
+    expect(args.expectAssistant).toBeUndefined();
   });
 
   it('parses each --expect-*-disabled flag independently', () => {
@@ -45,12 +45,13 @@ describe('parseArgs — the new expectation flags', () => {
       'https://example.test',
       '--expect-profiles-disabled',
       '--expect-analytics-disabled',
-      '--expect-assistant-disabled',
+      '--expect-assistant',
+      'off',
     ]);
     expect(args.expectWorkspaceDisabled).toBe(false);
     expect(args.expectProfilesDisabled).toBe(true);
     expect(args.expectAnalyticsDisabled).toBe(true);
-    expect(args.expectAssistantDisabled).toBe(true);
+    expect(args.expectAssistant).toBe('off');
     expect(args.baseUrl).toBe('https://example.test');
   });
 });
@@ -113,15 +114,16 @@ describe('smoke suite against a fully-enabled deployment', () => {
   }, 30_000);
 
   it('says that the assistant is on, and fails if it should be off', async () => {
-    const check = async (expectAssistantDisabled: boolean) =>
-      (await runSmoke(base, { expectAssistantDisabled })).find(
+    const check = async (expectAssistant?: 'on' | 'off') =>
+      (await runSmoke(base, { expectAssistant })).find(
         (r) => r.name === 'assistant-unauth',
       );
-    expect(await check(false)).toMatchObject({
-      status: 'pass',
-      detail: expect.stringContaining('is on'),
-    });
-    expect(await check(true)).toMatchObject({ status: 'fail' });
+    for (const expected of [undefined, 'on'] as const)
+      expect(await check(expected)).toMatchObject({
+        status: 'pass',
+        detail: expect.stringContaining('is on'),
+      });
+    expect(await check('off')).toMatchObject({ status: 'fail' });
   }, 30_000);
 
   it('fails the healthz check on a SHA mismatch (deployed-SHA verification)', async () => {
@@ -164,7 +166,7 @@ describe('smoke suite against a flags-disabled deployment', () => {
       expectWorkspaceDisabled: true,
       expectProfilesDisabled: true,
       expectAnalyticsDisabled: true,
-      expectAssistantDisabled: true,
+      expectAssistant: 'off',
     });
     const failures = results.filter((r) => r.status !== 'pass');
     expect(failures.map((r) => `${r.name}: ${r.status} — ${r.detail}`)).toEqual(
@@ -186,5 +188,9 @@ describe('smoke suite against a flags-disabled deployment', () => {
         ),
     );
     expect(otherFailures).toEqual([]);
+
+    // Switching it back on is verified as well: "off" is no longer good enough.
+    const back = await runSmoke(base, { expectAssistant: 'on' });
+    expect(statusByName(back)['assistant-unauth']).toBe('fail');
   }, 30_000);
 });
