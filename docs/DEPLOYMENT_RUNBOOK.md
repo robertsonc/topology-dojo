@@ -475,9 +475,24 @@ each person, not the total, and anyone with a GitHub account can sign in. So add
 a second one there: **Who** = **Everyone**, **All models and providers**, **Allow
 until capped** at what the whole deployment may cost, **Daily**, with an alert
 below it. Everyone shares that budget, and a request has to be under both. When
-either is used up, the assistant says so and changes nothing. To run without a
-gateway, set `IN_UI_AGENT_GATEWAY` to `""`; the Worker's own quotas still hold.
-These steps are from Cloudflare's documentation for
+either is used up, the assistant says so and changes nothing, until the reset at
+midnight UTC. Both are in place in production since 2026-12-29:
+
+| Policy                                     | Limit       | Alert       |
+| ------------------------------------------ | ----------- | ----------- |
+| **Actor bucket** `user:{metadata.user_id}` | $0.50 a day | –           |
+| **Everyone**                               | $2.50 a day | 80% ($2.00) |
+
+A request without a `user_id` still passes, under **Everyone** alone, so a
+working reply does not prove that the limit per person applies. To see that, read
+the usage of both policies ([Get policy
+usage](https://developers.cloudflare.com/ai-gateway/features/policies/)): the one
+per person lists each user's ID, and the two count the same requests. A cap is
+not exact either: requests at the same time can go a little over it, and
+Cloudflare lets requests through when it cannot evaluate the policies.
+
+To run without a gateway, set `IN_UI_AGENT_GATEWAY` to `""`; the Worker's own
+quotas still hold, per person. The setup steps are from Cloudflare's documentation for
 [gateways](https://developers.cloudflare.com/ai-gateway/configuration/manage-gateway/)
 and [policies](https://developers.cloudflare.com/ai-gateway/features/policies/)
 of December 2026; they were not run from this repository.
@@ -508,9 +523,14 @@ of December 2026; they were not run from this repository.
 4. **Gate C — activation.** After the drill passes and the production gateway
    exists with its policies, merge a PR that sets the top-level
    `"IN_UI_AGENT_ENABLED": "true"`. The release's own smoke then asserts that the
-   assistant is on. Watch the `assistant_turn` log lines and the
+   assistant is on. Then send it one message with a signed-in account, which the
+   smoke cannot do. Watch the `assistant_turn` log lines and the
    gateway's spend through the observation window. Recover by deploying the
-   flag as `"false"`; never roll back across `v6`.
+   flag as `"false"`; never roll back across `v6`. _Done 2026-12-29: `b697593`,
+   version `569c3c00-0c19-44b1-b3fe-d9e85cccdcf7`, 17 of 17 smoke checks. The
+   owner then used the assistant signed in, and it worked. **Not checked:** the
+   usage per person in the gateway, and the scripted signed-in check of
+   production before the switch._
 
 ## Smoke checklist
 
