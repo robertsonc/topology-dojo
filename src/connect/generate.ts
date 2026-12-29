@@ -595,9 +595,14 @@ const GEO = {
    * its caption, and there are no tunnel labels to leave room for. The whole
    * fabric then opens at a zoom its names can be read at. */
   site: { minPitch: 165, hubPitch: 230, regionGap: 100, captionGap: 40 },
+  /** Side margins of a page with rows of regions, whose corners hold sites:
+   * the key fits beside them. */
+  gridMargin: 110,
   /** Branch sites per row before wrapping (single / HA). */
   perRow: { single: 6, ha: 4 },
   rowGap: 200,
+  /** How far above the hub row an SSE PoP stands that two hubs go to. */
+  sseRise: 74,
   /** Space above a region page's fabric for its back link (overview). */
   navBand: 60,
   row: { hub: 120, cloud: 330, branch: 560, sw: 170, ap: 320 },
@@ -655,8 +660,13 @@ function decorate(
   const mirrorTopRow = i.regions > cols;
   const topRowNodes = new Set<string>();
   let topRowBottom = 0;
-  let cursorX = GEO.margin;
-  let originY = 0;
+  const margin = !device && mirrorTopRow ? GEO.gridMargin : GEO.margin;
+  let cursorX = margin;
+  // On-ramps from two hubs: the PoP stands between them and above the row, or
+  // the far hub's tunnel would run through the near one. (Below it in the
+  // mirrored row, which needs no room at the top of the page then.)
+  const sseRise = i.sse === 'hub' && i.hubsPerRegion === 2 ? GEO.sseRise : 0;
+  let originY = mirrorTopRow ? 0 : sseRise;
   let rowBottom = 0;
   let maxX = 0;
   let maxY = 0;
@@ -667,8 +677,8 @@ function decorate(
     const rs = slug(rName);
     if (r > 0 && r % cols === 0) {
       if (r === cols) topRowBottom = rowBottom;
-      cursorX = GEO.margin;
-      originY = rowBottom + GEO.rowGap;
+      cursorX = margin;
+      originY = rowBottom + GEO.rowGap + 2 * sseRise;
     }
     const regionNodes: string[] = [];
     const hubs = plan.sites.filter((s) => s.region === r && s.role === 'hub');
@@ -724,8 +734,8 @@ function decorate(
       page.nodes.push({
         id: sseId,
         type: 'ssepop',
-        x: centre(slots, hubPitch, slot++),
-        y: hubY,
+        x: centre(slots, hubPitch, sseRise ? 1 : slot++),
+        y: hubY - sseRise,
         label: `${rs}-sse`,
         sublabel: `${rName} SSE PoP`,
         meta: { generated: 'true' },
@@ -735,6 +745,7 @@ function decorate(
 
     hubs.forEach((h) => {
       const n = node(h.members[0]!.record.id);
+      if (sseRise && slot === 1) slot++; // the PoP's
       n.x = centre(slots, hubPitch, slot++);
       n.y = hubY;
       n.sublabel = h.label;
@@ -986,7 +997,7 @@ function decorate(
         delete l.label;
       }
 
-  const w = Math.max(1050, maxX + GEO.margin);
+  const w = Math.max(1050, maxX + margin);
   const h = Math.max(700, maxY + 160);
   page.viewBox = `0 0 ${Math.round(w)} ${Math.round(h)}`;
 
