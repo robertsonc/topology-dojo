@@ -4,6 +4,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Page, TopologyDocument } from '../pages/model.js';
 import { nodeBounds } from '../api/geometry.js';
+import { analyzeLayout } from '../api/layout.js';
 import { validateDocument } from '../api/validate.js';
 import { applyOperations, diffDocuments } from '../workspace/operations.js';
 import {
@@ -34,7 +35,7 @@ const copiesOf = (h: Harness, label: string): [number, number][] =>
     .map((n) => [n.x, n.y]);
 
 describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () => {
-  it('each paste of the same clipboard lands one step further', () => {
+  it('each paste of the same clipboard lands at the next clear place', () => {
     const h = harness(twoNodes());
     h.editor.selectAll();
     h.editor.copySelection();
@@ -42,15 +43,32 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.paste();
     h.editor.paste();
     expect(copiesOf(h, 'A')).toEqual([
-      [124, 124],
-      [148, 148],
-      [172, 172],
+      [200, 200],
+      [200, 120],
+      [120, 200],
     ]);
     // The link between the two nodes came along each time.
     expect(h.editor.page.links).toHaveLength(4);
   });
 
-  it('a fresh copy of the same node still steps past the earlier copies', () => {
+  it('no copy is so close to a device that Problems speaks up (B02)', () => {
+    const h = harness(twoNodes());
+    h.editor.selectAll();
+    h.editor.nudge(300, 300); // away from the page's corner
+    h.editor.focusNode('a');
+    h.editor.copySelection();
+    for (let i = 0; i < 6; i++) h.editor.paste();
+    expect(h.editor.page.nodes).toHaveLength(8);
+    expect(
+      analyzeLayout({
+        title: 'T',
+        customNodes: [],
+        pages: [h.editor.page],
+      }).map((p) => p.message),
+    ).toEqual([]);
+  });
+
+  it('a fresh copy of the same node still goes past the earlier copies', () => {
     const h = harness(twoNodes());
     h.editor.selectAll();
     h.editor.copySelection();
@@ -59,7 +77,7 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.focusNode('a');
     h.editor.copySelection();
     h.editor.paste();
-    expect(copiesOf(h, 'A').at(-1)).toEqual([172, 172]);
+    expect(copiesOf(h, 'A').at(-1)).toEqual([120, 200]);
   });
 
   it('once a copy has been moved away, its spot is free again', () => {
@@ -70,8 +88,8 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.nudge(300, 200); // the pasted copies are selected
     h.editor.paste();
     expect(copiesOf(h, 'A')).toEqual([
-      [424, 324],
-      [124, 124],
+      [500, 400],
+      [200, 200],
     ]);
   });
 
@@ -90,7 +108,7 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
       p2.nodes.filter((n) => n.label === 'A').map((n) => [n.x, n.y]),
     ).toEqual([
       [124, 124],
-      [148, 148],
+      [200, 200],
     ]);
   });
 
@@ -103,8 +121,8 @@ describe('repeated paste steps away from the last copy (LNK-16 / CAN-07)', () =>
     h.editor.undo();
     h.editor.paste();
     expect(copiesOf(h, 'A')).toEqual([
-      [124, 124],
-      [148, 148],
+      [200, 200],
+      [200, 120],
     ]);
   });
 
@@ -197,7 +215,7 @@ describe('copy / cut / paste / duplicate carry anchors (CODE-07)', () => {
     const page = h.editor.page;
     expect(page.anchors.map((a) => [a.x, a.y])).toEqual([
       [200, 420],
-      [224, 444],
+      [300, 520],
     ]);
     expect(page.links.at(-1)).toMatchObject({
       from: page.nodes.at(-1)!.id,

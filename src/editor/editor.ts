@@ -155,6 +155,8 @@ interface PageEntry {
    * otherwise edited outside history (`setViewBox`, the sheet size).
    */
   resized: boolean;
+  /** What was selected then, for a step that brings it back. */
+  selected?: { nodes: string[]; anchors: string[]; links: string[] };
 }
 
 /**
@@ -2720,9 +2722,9 @@ export class Editor {
 
   /**
    * The browser tooltip over the canvas: what the problem badge under the
-   * pointer is about, or the whole name of the node there when its caption is
-   * cut short, else nothing. It sits on the
-   * canvas's host because the overlay's own children are rebuilt all the time.
+   * pointer is about, or in full what the caption of the node there cuts short
+   * (its name, its second line), else nothing. It sits on the canvas's host
+   * because the overlay's own children are rebuilt all the time.
    */
   private syncHoverTitle(): void {
     const host = this.overlay.parentElement;
@@ -2730,9 +2732,12 @@ export class Editor {
     const n = this.hoverNode
       ? this.page.nodes.find((m) => m.id === this.hoverNode)
       : undefined;
-    const cut = !!n && !!nodeLabelRect(n) && nodeLabelLines(n).labelCut;
-    const title =
-      this.hoverBadge?.messages.join('\n') ?? (cut ? String(n.label) : '');
+    const cut = n && nodeLabelRect(n) ? nodeLabelLines(n) : null;
+    const whole = [
+      ...(cut?.labelCut ? [n!.label] : []),
+      ...(cut?.sublabelCut ? [n!.sublabel] : []),
+    ];
+    const title = this.hoverBadge?.messages.join('\n') ?? whole.join('\n');
     if (host.title !== title) host.title = title;
   }
 
@@ -2754,6 +2759,11 @@ export class Editor {
   private snapshot(): PageEntry {
     this.nudgeActive = false; // any new snapshot ends a nudge-coalescing run
     const entry = this.capture(false);
+    entry.selected = {
+      nodes: [...this.sel],
+      anchors: [...this.selAnchors],
+      links: this.selectedLinkIds(),
+    };
     this.undoStack.push(entry);
     if (this.undoStack.length > 100) this.undoStack.shift();
     this.redoStack = [];
@@ -3154,11 +3164,30 @@ export class Editor {
     // worth the risk, so we drop any buffered intent and let the sync fall back
     // to the snapshot diff, which computes the correct net delta.
     this.pendingOps = [];
-    this.redoStack.push(this.capture(prev.resized));
+    const redo = this.capture(prev.resized);
+    // Kept through a redo, for the next undo of the same step.
+    if (prev.selected) redo.selected = prev.selected;
+    this.redoStack.push(redo);
+    const before = this.elementIds();
     this.restore(prev);
+    // What was deleted while selected comes back selected.
+    const back = prev.selected && this.elementIds();
+    if (
+      back &&
+      [prev.selected!.nodes, prev.selected!.anchors, prev.selected!.links].some(
+        (ids) => ids.some((id) => back.has(id) && !before.has(id)),
+      )
+    )
+      this.setSelection(prev.selected!, true);
     this.renderArt();
     this.onChange();
     this.afterHistoryStep();
+  }
+
+  /** The ids of everything on the page that can be selected as a block. */
+  private elementIds(): Set<string> {
+    const { nodes, anchors, links } = this.page;
+    return new Set([...nodes, ...anchors, ...links].map((el) => el.id));
   }
 
   redo(): void {
@@ -3172,7 +3201,9 @@ export class Editor {
     }
     this.redoStack.pop();
     this.pendingOps = [];
-    this.undoStack.push(this.capture(next.resized));
+    const undo = this.capture(next.resized);
+    if (next.selected) undo.selected = next.selected;
+    this.undoStack.push(undo);
     this.restore(next);
     this.renderArt();
     this.onChange();
@@ -4099,15 +4130,16 @@ export class Editor {
    * - `inPlace`: at the coordinates they were copied from, exactly (it wins
    *   over `at`);
    * - `at`: as a block centred on that page point ("Paste here");
-   * - neither: one step down and to the right of where they were copied
-   *   from, while that is in view; when it is not (the view was panned
-   *   away, or this is another, larger page) the middle of the view, so a
-   *   paste never lands out of sight.
+   * - neither: beside where they were copied from, at the nearest place where
+   *   they crowd nothing, as Duplicate does (see `cloneShift`), while that is
+   *   in view; when it is not (the view was panned away, or this is another,
+   *   larger page) near the middle of the view, so a paste never lands out of
+   *   sight.
    * A block placed at a point moves by whole grid steps while snapping is
    * on, so what was on the grid stays on it. While an element already sits
    * exactly where the copy would go (an earlier paste at the same spot) the
-   * copy steps on, down and to the right, so repeated pastes fan out instead
-   * of stacking on one spot where they look like a single node.
+   * copy steps on, down and to the right, so repeated pastes there fan out
+   * instead of stacking on one spot where they look like a single node.
    *
    * Links without a block have no place of their own: they go between the two
    * things they joined, wherever those are now.
@@ -4143,13 +4175,26 @@ export class Editor {
     const v = this.view;
     let target = opts.at;
     if (!target) {
-      const [dx, dy] = free(CLONE_STEP, CLONE_STEP);
+      const near = this.cloneShift(clip.nodes);
+      const [dx, dy] = free(near.dx, near.dy);
       const x = lead.x + dx;
       const y = lead.y + dy;
       if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) {
         return this.placeClones(clip, dx, dy, clip);
       }
       target = { x: v.x + v.w / 2, y: v.y + v.h / 2 };
+      // The block's nodes as offsets from its centre, which goes there.
+      const all = [...clip.nodes, ...clip.anchors];
+      const mid = (ks: number[]): number =>
+        (Math.min(...ks) + Math.max(...ks)) / 2;
+      const cx = mid(all.map((p) => p.x));
+      const cy = mid(all.map((p) => p.y));
+      if (clip.nodes.length > 0)
+        target = this.clearSpot(
+          target.x,
+          target.y,
+          clip.nodes.map((n) => ({ ...n, x: n.x - cx, y: n.y - cy })),
+        );
     }
     const points = [...clip.nodes, ...clip.anchors];
     const xs = points.map((p) => p.x);
@@ -4394,6 +4439,8 @@ export class Editor {
       y: n.y - lead.y,
     }));
     const from = { x: lead.x + CLONE_STEP, y: lead.y + CLONE_STEP };
+    // Nothing near it, the originals included (they were cut).
+    if (!this.crowded(block, from)) return step;
     const spot = this.clearSpot(from.x, from.y, block);
     if (!this.crowded(block, spot))
       return { dx: spot.x - lead.x, dy: spot.y - lead.y };
@@ -6630,13 +6677,13 @@ export class Editor {
 
     if (hit) {
       if (additive) {
-        // Toggle the node in the node + anchor selection.
+        // Toggle the node in the selection; links in it stay.
         const nodes = new Set(this.sel);
         if (!nodes.delete(hit)) nodes.add(hit);
         this.setSelection({
           nodes,
           anchors: this.selAnchors,
-          links: this.selBlockLinks,
+          links: this.selectedLinkIds(),
         });
       } else if (!this.sel.has(hit)) {
         // Plain click on a fresh node replaces the whole selection.
@@ -6659,7 +6706,7 @@ export class Editor {
           this.setSelection({
             nodes: this.sel,
             anchors,
-            links: this.selBlockLinks,
+            links: this.selectedLinkIds(),
           });
         } else if (!this.selAnchors.has(anchorHit)) {
           // Plain click on a fresh anchor replaces the whole selection.
@@ -6673,11 +6720,14 @@ export class Editor {
       }
       const link = this.linkAt(p);
       if (link) {
-        if (additive && this.selectedLinkIds().length > 0) {
-          // Toggle the link among the selected links; nodes and anchors
-          // selected with them stay. Dropping the primary promotes the next
-          // selected link.
-          const links = this.selectedLinkIds();
+        const links = this.selectedLinkIds();
+        if (
+          additive &&
+          links.length + this.sel.size + this.selAnchors.size > 0
+        ) {
+          // Toggle the link in the selection; the nodes, anchors and other
+          // links in it stay. Dropping the primary link of a selection of
+          // links promotes the next one.
           this.setSelection({
             nodes: this.sel,
             anchors: this.selAnchors,

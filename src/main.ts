@@ -167,6 +167,7 @@ import type { SelectionCounts } from './ui/inspector-tabs.js';
 import {
   closeColourPopover,
   colourRowHtml,
+  isUsableColour,
   currentPalette,
   openColourPanel,
   wireColourControls,
@@ -1679,19 +1680,23 @@ function showPage(page: Page): void {
   if (openReadable) zoomToReadable(left);
   fittedView = editor.getView();
 }
-/** The least zoom a generated page opens at: its captions can be read. */
+/** The zoom a generated page opens at when it fits only below WHOLE_ZOOM: its
+ * captions can be read. */
 const READABLE_ZOOM = 0.6;
+/** A generated page that fits at this zoom opens whole: its captions are small
+ * but there, and cutting it off would hide more than it shows. */
+const WHOLE_ZOOM = 0.5;
 /** Whether the open document came from a generator or a template: its pages
  * open readable. One the person opened or drew opens fitted, as before. */
 let openReadable = false;
 /**
- * Zoom in to where captions can be read when the fit is smaller than that.
+ * Zoom in to where captions can be read when the fit is much smaller.
  * What does not fit then runs off the right and the bottom: the page is shown
  * from its top left corner, where it is read from. Fit to view shows it all.
  * `left` is how much of the canvas the open library covers.
  */
 function zoomToReadable(left: number): void {
-  if (editor.zoom() >= READABLE_ZOOM) return;
+  if (editor.zoom() >= WHOLE_ZOOM) return;
   const fit = editor.getView();
   const content = editor.contentBounds();
   if (!content) return;
@@ -1961,6 +1966,11 @@ function scheduleWorkspaceSync(): void {
 function enableWorkspaceUi(): void {
   workspacePanelHandle.enable();
 }
+// A page that goes away without unloading (a tab closed by the system, a phone
+// that drops it in the background) is told that it is hidden and no more.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushAutosave();
+});
 window.addEventListener('beforeunload', () => {
   // Only what this tab changed. An idle tab writing here would overwrite
   // newer work another tab saved to the same slot.
@@ -3160,7 +3170,7 @@ function renderProblems(): void {
       return (
         head +
         `<div class="prob prob-${p.level}${isHidden ? ' prob-hidden' : ''}">` +
-        `<button type="button" class="prob-go${loc || tabOnly || anno ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${p.message} — ${p.where}`)}">` +
+        `<button type="button" class="prob-go${loc || tabOnly || anno ? ' locatable' : ''}"${attrs} data-i="${i}" title="${esc(`${text.message} — ${text.where}`)}">` +
         `<span class="prob-dot"></span>` +
         `<span class="prob-msg">${esc(text.message)}<span class="prob-where">${esc(text.where)}</span></span>` +
         `</button>` +
@@ -3322,10 +3332,13 @@ window.addEventListener('resize', () => {
 let findEl: HTMLDivElement | null = null;
 let findMatches: FindMatch[] = [];
 let findSel = 0;
+/** What had the focus when the box opened: Escape gives it back. */
+let findFrom: HTMLElement | null = null;
 
 function closeFind(): void {
   findEl?.remove();
   findEl = null;
+  findFrom = null;
 }
 function jumpFind(match: FindMatch): void {
   closeFind();
@@ -3366,6 +3379,9 @@ function openFind(): void {
     findEl.querySelector('input')?.focus();
     return;
   }
+  const from = document.activeElement;
+  findFrom =
+    from instanceof HTMLElement && from !== document.body ? from : null;
   findEl = document.createElement('div');
   findEl.className = 'find';
   findEl.innerHTML =
@@ -3379,7 +3395,9 @@ function openFind(): void {
     if (isImeKey(e)) return; // the key belongs to an IME composition
     if (e.key === 'Escape') {
       e.preventDefault();
+      const from = findFrom;
       closeFind();
+      if (from?.isConnected) from.focus();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
       findSel = Math.min(findMatches.length - 1, findSel + 1);
@@ -4798,6 +4816,7 @@ function wireFields(
         );
       } else {
         el.addEventListener('input', () => {
+          if (el.dataset.kind === 'color' && !isUsableColour(el.value)) return;
           set(
             key,
             key === 'href' ? linkFieldValue(el.value) : el.value,
@@ -4965,8 +4984,8 @@ function endpointOptions(
   );
 }
 
-/** "add…" picker of a refs editor. A zone's members are there once; a flow
- * cannot stop at the same place twice in a row. */
+/** "add…" picker of a refs editor. A zone's members are nodes, each there
+ * once; a flow cannot stop at the same place twice in a row. */
 function refAddOptions(key: string, ids: readonly string[]): string {
   const last = ids[ids.length - 1];
   return (
@@ -4977,7 +4996,7 @@ function refAddOptions(key: string, ids: readonly string[]): string {
           new Set(),
           last === undefined ? undefined : { id: last, why: 'last stop' },
         )
-      : endpointOptions('', new Set(ids)))
+      : endpointOptions('', new Set([...ids, ...names().anchors.keys()])))
   );
 }
 
@@ -5336,6 +5355,7 @@ function wireAnnotations(): void {
           } else {
             const kind = el.dataset.akind;
             el.addEventListener('input', () => {
+              if (kind === 'color' && !isUsableColour(el.value)) return;
               let val: unknown =
                 key === 'href' ? linkFieldValue(el.value) : el.value;
               if (kind === 'refs')
@@ -6689,6 +6709,9 @@ function openPresent(): void {
   root.className = 'present-root dark-scope';
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Presentation');
+  // Takes the focus of a click beside the controls, or the keys would go to
+  // the page behind it.
+  root.tabIndex = -1;
   root.innerHTML =
     `<div class="present-stage" id="presentStage"></div>` +
     `<div class="present-bar">` +
@@ -6750,6 +6773,8 @@ function openPresent(): void {
     frame = ((i % doc.pages.length) + doc.pages.length) % doc.pages.length;
     const own = doc.pages[frame]!;
     const page = { ...own, viewBox: framedAs.get(own.viewBox) ?? own.viewBox };
+    // A page link that was followed goes with its page: the keys stay here.
+    if (stage.contains(document.activeElement)) root.focus();
     stage.innerHTML = pageToSVG(
       page,
       { ...pageOpts(page), calm: editor.calm },

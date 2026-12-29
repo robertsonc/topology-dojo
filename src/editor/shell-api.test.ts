@@ -413,15 +413,15 @@ describe('paste places the copies where it is told to', () => {
     ]);
   });
 
-  it('with no target: a step from the original, stepping on when taken', () => {
+  it('with no target: beside the original, each at the next clear place', () => {
     const h = copied();
     h.editor.paste();
     h.editor.paste();
     expect(copies(h)).toEqual([
-      [224, 324],
-      [624, 324],
-      [248, 348],
-      [648, 348],
+      [260, 360],
+      [660, 360],
+      [260, 280],
+      [660, 280],
     ]);
   });
 

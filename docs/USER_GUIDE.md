@@ -518,6 +518,7 @@ corner stays where it is.
 - The other basic shapes keep theirs. A text box or callout changes width, and
   its height follows the text.
 - Hold **Alt** to resize around the centre. **Esc** cancels the drag.
+- Links on a shape or image that was given a size end at its edge.
 - The dragged corner lands on the grid while snapping is on.
 
 The same sizes can be typed under the type's own section in the panel (**Width**
@@ -657,9 +658,10 @@ positions around its auto position; the center cell restores auto placement.
 ### Select, copy, format, and delete
 
 - Click an item to select it.
-- Shift-click or Ctrl/Cmd-click to add to or remove from the selection. (On an
-  element with a hyperlink, Ctrl/Cmd-click follows the link instead.)
-- Several links can be selected the same way. The first one stays the primary:
+- Shift-click or Ctrl/Cmd-click to add to or remove from the selection: nodes,
+  anchors and links together. (On an element with a hyperlink, Ctrl/Cmd-click
+  follows the link instead.)
+- With only links selected, the first one stays the primary:
   the panel shows it (its tab reads "2 links", and a line under the header says
   that type, colour, style and layer changes apply to all while everything else
   edits this one) and the canvas shows its bend handles. **Delete** removes them
@@ -669,9 +671,10 @@ positions around its auto position; the center cell restores auto placement.
 - Drag on empty canvas in **select** mode to marquee-select.
 - Use **Ctrl/Cmd+A** to select all nodes, links and anchors.
 - Use **Ctrl/Cmd+C**, **X**, and **V** for copy, cut, and paste. A paste lands
-  one step down and to the right of where it was copied from; repeated pastes
-  step on instead of stacking. When that spot is out of view (you panned
-  away, or pasted onto another page) it lands in the middle of the view.
+  beside what it was copied from, at the nearest place where it crowds no
+  other node; each further paste takes the next one. When that place is out of
+  view (you panned away, or pasted onto another page) it lands near the middle
+  of the view.
 - What belongs to the copied elements comes along: the links and flows that run
   between them, and the policy badges on them. After a **cut**, paste also puts
   the elements back into the zones they were cut from, and joins the links you
@@ -705,7 +708,7 @@ dependent links, marker targets, zone memberships, and flow routes so normal
 editing does not leave avoidable dangling references.
 
 Undo and redo are available from the top bar, **Edit**, or with **Ctrl/Cmd+Z**
-and **Ctrl/Cmd+Shift+Z**. Each page keeps its own edit history when switching
+and **Ctrl/Cmd+Shift+Z**. Undoing a delete selects what it brings back. Each page keeps its own edit history when switching
 between pages. Page deletion has its own short-lived **Undo delete** action in
 the pages bar. While a menu, the context menu, a popover such as **Display
 settings**, or a dialog such as the shortcut sheet is open, the undo and redo
@@ -1011,7 +1014,8 @@ drawn rectangle.
   its colours by Munsell notation, so the swatches are screen approximations;
 - the colours of your own you used last, in this browser;
 - **Hue**, **Saturation** and **Lightness** sliders, the system's colour picker
-  and a hex field, for any colour at all;
+  and a hex field, for any colour at all. What is typed there is used as soon
+  as it is a colour; until then the field is marked and the last colour stays;
 - an **Auto** button that clears the colour.
 
 The palette is a choice of this browser. The document stores the colour's hex
@@ -1119,7 +1123,7 @@ encloses its members, so what changes is the space around them on that side:
 
 The membership editor uses chips. Zone membership is node-only:
 
-- the **add…** list adds a node;
+- the **add…** list adds a node (anchors are not in it);
 - the arrows on a chip (**Move earlier** and **Move later**) reorder it;
 - the x on a chip (**Remove**) removes it.
 
@@ -1130,8 +1134,7 @@ asks for an element: a marker's **On node** and **Flow path**, a zone's
 **Parent zone**, a link's ends and the emphasis list.
 
 Anchors are valid link endpoints and flow-path waypoints, but not zone members.
-If an anchor appears in the generic picker, do not select it; validation treats
-that membership as invalid.
+In a document made elsewhere that lists one as a member, validation says so.
 
 The zone actions can select all members so they move together, or duplicate the
 zone with its contents. A zone can name a parent zone for nested grouping.
@@ -1150,8 +1153,8 @@ be added again, and a change that would put a stop next to itself keeps one.
 
 Deleting a node takes it out of the flows through it, and a flow left with
 fewer than two stops is deleted. Where that, or deleting a link, leaves two
-stops with nothing to join them, the flow is drawn straight across the gap and
-Problems says which two they are; click the problem to open the flow's editor.
+stops with nothing to join them, the gap is drawn as sparse dots with nothing
+moving along them, in exports too, and Problems says which two they are; click the problem to open the flow's editor.
 Two stops that never had a link between them are not a problem.
 
 The label sits on the longest drawn segment of the route, just off the wire,
@@ -1213,7 +1216,8 @@ The generated legend travels with supported exports. **Columns** lays the
 rows out across the page like a drawing sheet's Key strip, and **Key title**
 adds a header. Besides node types, statuses, markers and layers, the key
 lists one line sample per link style in use and one ring per LAG / ECMP
-bundle kind in use (see the next section).
+bundle kind in use (see the next section). What is on a hidden layer is not in
+it, and neither is the layer.
 
 ### Wiring sheets
 
@@ -1494,9 +1498,9 @@ size:
 
 - **The page grows.** A fabric with more than seven leaves, a ring that its
   sites fill, or a tall DMZ or tier stack gets a canvas larger than the
-  standard 1050 × 700. A generated page opens at 60% or more, so its names
-  can be read, from its top left corner. Press **0** (**Fit view**) to see all
-  of it.
+  standard 1050 × 700. A generated page that fits at 50% or more opens whole.
+  A larger one opens at 60%, so its names can be read, from its top left
+  corner; press **0** (**Fit view**) to see all of it.
 - **Wide fans are pinned.** In a larger diagram the links of a fan or mesh
   leave from the facing sides of their nodes (a spine's bottom edge to a leaf's
   top edge) so they do not run under neighbouring nodes. They are ordinary
@@ -1568,7 +1572,7 @@ The vendor decides how tunnels and HA are drawn:
   Azure Virtual WAN (EdgeConnect as an NVA in the hub; vSRX in a connected
   VNet), or Google Cloud NCC router appliance with Cloud Router (BGP). With a
   cloud hub, data-center hubs always get an Internet circuit.
-- **SSE on-ramp** — one SSE PoP per region on the hub row, with IPsec tunnels on
+- **SSE on-ramp** — one SSE PoP per region at the hub row, with IPsec tunnels on
   an **SSE on-ramp** layer: from every tunnel-terminating branch edge (both
   members of an EC HA pair; node0 of an SRX cluster) or from the data-center
   hubs.

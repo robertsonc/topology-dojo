@@ -2,8 +2,9 @@
  * The selection model: nodes and anchors select together (they drag, nudge
  * and delete as one block); links and a zone are each their own family.
  * Exactly one family is selected at a time, whatever was used to select it,
- * so Delete and the inspector always agree with what the overlay shows. Only
- * the select-by commands put links in a node block (see select-links.test.ts).
+ * so Delete and the inspector always agree with what the overlay shows. Links
+ * join a block of nodes and anchors only where the person asks for both: by
+ * Select all, a select-by command (see select-links.test.ts) or Shift-click.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Page } from '../pages/model.js';
@@ -231,17 +232,76 @@ describe('every way of selecting leaves one family selected', () => {
         select(h);
         expect(families(h.editor)).toBe(1);
         act(h);
-        // Select all means everything: links join the block of nodes.
-        expect(families(h.editor)).toBeLessThanOrEqual(
-          name === 'select all' ? 2 : 1,
-        );
+        // Select all means everything, and Shift-click adds to what is
+        // selected: links join the block of nodes and anchors.
+        const joins = name === 'select all' || name.startsWith('shift-click');
+        expect(families(h.editor)).toBeLessThanOrEqual(joins ? 2 : 1);
         expect(h.editor.getSelectedZone() && name === 'select all').toBeFalsy();
         // The inspector's single-anchor target mirrors a lone anchor.
         const s = selected(h.editor);
         expect(h.editor.getSelectedAnchor()?.id ?? null).toBe(
-          s.nodes.length === 0 && s.anchors.length === 1 ? s.anchors[0] : null,
+          s.nodes.length + s.links.length === 0 && s.anchors.length === 1
+            ? s.anchors[0]
+            : null,
         );
       });
+});
+
+describe('Shift-click adds to the selection, and takes out again (B07)', () => {
+  const node = { x: 300, y: 300 };
+  it.each([
+    ['a node, then a link', [node, ON_LINK_BC]],
+    ['a link, then a node', [ON_LINK_BC, node]],
+  ])('%s', (_name, [first, second]) => {
+    const h = harness(scene());
+    h.click(first!.x, first!.y);
+    h.click(second!.x, second!.y, { shiftKey: true });
+    expect(selected(h.editor)).toMatchObject({ nodes: ['a'], links: ['bc'] });
+    h.click(first!.x, first!.y, { shiftKey: true });
+    const left = second === node ? { nodes: ['a'] } : { links: ['bc'] };
+    expect(selected(h.editor)).toMatchObject(left);
+    expect(families(h.editor)).toBe(1);
+  });
+
+  it('and Delete takes all of it', () => {
+    const h = harness(scene());
+    h.click(node.x, node.y);
+    h.click(ON_LINK_BC.x, ON_LINK_BC.y, { shiftKey: true });
+    h.editor.deleteSelected();
+    expect(ids(h.editor)).toMatchObject({
+      nodes: ['b', 'c'],
+      links: ['c-an'],
+    });
+  });
+});
+
+describe('undo of a delete selects what it brings back (B08)', () => {
+  it.each([
+    ['a node', (h: Harness) => h.click(300, 300)],
+    ['a link', (h: Harness) => h.click(ON_LINK_BC.x, ON_LINK_BC.y)],
+    ['an anchor', (h: Harness) => h.click(450, 620)],
+    ['everything', (h: Harness) => h.editor.selectAll()],
+  ])('%s, and again after a redo', (_name, select) => {
+    const h = harness(scene());
+    select(h);
+    const was = selected(h.editor);
+    h.editor.deleteSelected();
+    h.editor.undo();
+    expect(selected(h.editor)).toEqual(was);
+    h.editor.redo();
+    expect(families(h.editor)).toBe(0);
+    h.editor.undo();
+    expect(selected(h.editor)).toEqual(was);
+  });
+
+  it('undo of anything else leaves the selection as it is', () => {
+    const h = harness(scene());
+    h.click(300, 300);
+    h.editor.nudge(20, 0);
+    h.click(600, 300);
+    h.editor.undo();
+    expect(selected(h.editor).nodes).toEqual(['b']);
+  });
 });
 
 describe('the shell hears about every family that changed', () => {

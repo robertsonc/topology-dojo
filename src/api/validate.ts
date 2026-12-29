@@ -612,7 +612,12 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
       const where = `${at} zone "${z.id}"`;
       for (const nId of z.nodes ?? [])
         if (!nodeIds.has(nId))
-          warn(where, `member references missing node "${nId}"`);
+          warn(
+            where,
+            endpoints.has(nId)
+              ? `member "${nId}" is an anchor: only nodes can be zone members, so remove it`
+              : `member references missing node "${nId}"`,
+          );
       if (z.backdrop !== undefined && !isBackdropName(z.backdrop))
         warn(
           where,
