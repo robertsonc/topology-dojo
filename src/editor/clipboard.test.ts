@@ -600,6 +600,59 @@ describe('cut and paste loses nothing that is drawn on the block (B10)', () => {
       expect(p2.zones[0]!.parentZone).toBe(p2.zones[1]!.id);
     });
 
+    /** Paste zones, each inside the next, onto a page that has some of them. */
+    const pasteChain = (chain: string[][], there: Zone[]) => {
+      const page = annotatedPage();
+      page.zones = chain.flatMap((ids) =>
+        ids.map((id, i) => ({
+          id,
+          label: id,
+          nodes: i === 0 ? page.nodes.map((n) => n.id) : [],
+          ...(ids[i + 1] ? { parentZone: ids[i + 1]! } : {}),
+        })),
+      );
+      const h = harness(page);
+      const p2 = blankPage('p2');
+      p2.zones = there;
+      h.editor.selectAll();
+      h.editor.copySelection();
+      h.editor.setPage(p2);
+      expectPublished(h.editor, () => h.editor.paste());
+      const parent = new Map(p2.zones.map((z) => [z.id, z.parentZone]));
+      for (const z of p2.zones) {
+        const seen = [z.id];
+        for (let up = z.parentZone; up; up = parent.get(up)) {
+          expect(seen, `zones inside each other: ${seen}`).not.toContain(up);
+          seen.push(up);
+        }
+      }
+    };
+
+    it('never ends up inside the zone it holds', () => {
+      pasteChain(
+        [['c', 'b', 'a', 'r']],
+        [
+          { id: 'c', nodes: [] },
+          { id: 'r', nodes: [], parentZone: 'c' },
+        ],
+      );
+    });
+
+    it('nor do two of them that would each be fine alone', () => {
+      pasteChain(
+        [
+          ['c', 'b', 'x'],
+          ['d', 'e', 'y'],
+        ],
+        [
+          { id: 'c', nodes: [] },
+          { id: 'd', nodes: [] },
+          { id: 'x', nodes: [], parentZone: 'd' },
+          { id: 'y', nodes: [], parentZone: 'c' },
+        ],
+      );
+    });
+
     it('is left out when the inner one is inside another zone here', () => {
       const { p2 } = pasteOnto({ parentZone: 'x' }, [
         { id: 'x', label: 'Region', nodes: [] },

@@ -405,6 +405,24 @@ type Selection =
     }
   | { zone: string };
 
+/** Whether zone `id` is inside zone `outer`, going by who is in whom. */
+function isWithin(
+  id: string,
+  outer: string,
+  parents: ReadonlyMap<string, string | undefined>,
+): boolean {
+  const seen = new Set<string>();
+  for (
+    let up = parents.get(id);
+    up !== undefined && !seen.has(up);
+    up = parents.get(up)
+  ) {
+    if (up === outer) return true;
+    seen.add(up);
+  }
+  return false;
+}
+
 export class Editor {
   /**
    * The selection. It has three families and at most ONE of them holds
@@ -4244,14 +4262,20 @@ export class Editor {
         delete zone.parentZone;
     }
     // A zone that was here already goes into the outer zone that came along,
-    // unless it is inside another one on this page.
-    const inner = joined.flatMap(({ zone, parent }) => {
+    // unless it is inside another one on this page. Each of these is checked
+    // against the new zones and the ones before it: two zones inside each
+    // other cannot be drawn.
+    const parents = new Map(
+      [...this.page.zones, ...made.values()].map((z) => [z.id, z.parentZone]),
+    );
+    const inner: { zone: ZoneConfig; outer: ZoneConfig }[] = [];
+    for (const { zone, parent } of joined) {
       const outer = made.get(parent);
       const free = zone.parentZone === undefined || !here.has(zone.parentZone);
-      return outer && free && !this.isInsideZone(outer, zone.id)
-        ? [{ zone, outer }]
-        : [];
-    });
+      if (!outer || !free || isWithin(outer.id, zone.id, parents)) continue;
+      parents.set(zone.id, outer.id);
+      inner.push({ zone, outer });
+    }
     // An outer zone left with nothing in it would be there but never drawn.
     const add = new Set(made.values());
     const holds = (zone: ZoneConfig): boolean =>
@@ -4267,18 +4291,6 @@ export class Editor {
       zone.parentZone = outer.id;
       this.emitPatch('zones', zone.id, { set: { parentZone: outer.id } });
     }
-  }
-
-  /** Whether one of the zones around `zone` on this page is `id`. */
-  private isInsideZone(zone: ZoneConfig, id: string): boolean {
-    const seen = new Set<string>();
-    let up = zone.parentZone;
-    while (up !== undefined && !seen.has(up)) {
-      if (up === id) return true;
-      seen.add(up);
-      up = this.page.zones.find((z) => z.id === up)?.parentZone;
-    }
-    return false;
   }
 
   /** Spotlight what a cut took out of this frame's emphasis again. */
