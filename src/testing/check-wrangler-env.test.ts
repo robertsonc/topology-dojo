@@ -153,11 +153,13 @@ describe('check-wrangler-env: synthetic fixtures', () => {
     expect(codesOf(checkWranglerConfig(config))).toEqual(['ai-gateway-shared']);
   });
 
-  it('keeps the assistant off in production until it is accepted (0017)', () => {
+  it('has the assistant either on or off in production (0017)', () => {
     const config = parseWranglerJsonc(
       readFileSync(WRANGLER_JSONC_PATH, 'utf8'),
     );
-    expect(config.vars?.IN_UI_AGENT_ENABLED).toBe('false');
+    // Not which of the two: a release runs this test, and switching the
+    // assistant off is how to recover. Only the exact "true" means on.
+    expect(['true', 'false']).toContain(config.vars?.IN_UI_AGENT_ENABLED);
   });
 
   it('flags migration drift between staging and top-level', () => {

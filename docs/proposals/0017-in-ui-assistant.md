@@ -6,11 +6,11 @@ diagram through the same tool handlers the MCP server uses. Each reply that
 changes the diagram is one revision and one Ctrl+Z.
 
 This is Phase 1 of the product spec: one model, signed-in users, staging
-first. It adds a Durable Object migration (`v6`) and a Workers AI binding, and
-ships switched off in production.
+first. It adds a Durable Object migration (`v6`) and a Workers AI binding. It was
+released to production switched off, and switched on after the recovery drill.
 
 **Status:** built, on staging since 2026-12-28, and in production since
-2026-12-29 with the flag off. The automated tests use a
+2026-12-29, first with the flag off. The automated tests use a
 scripted model. The real one passed the acceptance list by hand on staging,
 except that no turn of over a minute could be had; see
 [Staging results](#staging-results).
@@ -139,7 +139,9 @@ At the [listed price](https://developers.cloudflare.com/workers-ai/models/glm-4.
 of $0.0605 per million input tokens and $0.40 per million output tokens, the
 worst turn costs about $0.0065 and the worst day about $0.33 per user. The
 gateway's budget policy is a second, independent stop. The Worker's own quotas
-hold without it.
+hold without it. Both are per user: only a gateway policy for **Everyone** limits
+what all users cost together
+([runbook](../DEPLOYMENT_RUNBOOK.md#completed-example-migration-v6--topologychat-in-app-assistant)).
 
 Each turn logs one `assistant_turn` line with its steps, input, cached and
 output tokens, duration, and outcome.

@@ -295,12 +295,13 @@ every event):
 > **Current migration state (revalidated 2026-11-13, `e99b012`):** `v1`–`v5`
 > are declared in both environments and their three product flags
 > (`WORKSPACE_ENABLED`, `PROFILES_ENABLED`, `ANALYTICS_ENABLED`) are enabled
-> in the repository's production configuration. No migration has been added
-> since `v5`; the two later flags, `API_KEYS_ENABLED` (staging `"true"`,
+> in the repository's production configuration. The two flags added after
+> `v5`, `API_KEYS_ENABLED` (staging `"true"`,
 > production `"false"`) and `LIVE_DATA_ENABLED` (`"false"` in both), have no
 > Durable Object or migration and are routine releases to change. `v6`
 > (`TopologyChat`, proposal 0017) was released to production on 2026-12-29 with
-> `IN_UI_AGENT_ENABLED` `"false"`; its Gate C is pending, see its section below. The `v3`–`v5` sections below are completed rollout examples,
+> `IN_UI_AGENT_ENABLED` `"false"`, and switched on by a flag change after that.
+> The `v3`–`v6` sections below are completed rollout examples,
 > retained because they show the required three-gate pattern. For a new tag,
 > copy the pattern with the new class/binding/flag; do not repeat a completed
 > bootstrap or treat these examples as pending work. Where an example says
@@ -444,11 +445,11 @@ gate fails **closed** if it is ever unset.
    Note: analytics only capture data **going forward**; there is no historical
    backfill of logins that happened before activation.
 
-### Pending activation: migration `v6` — `TopologyChat` (in-app assistant)
+### Completed example: migration `v6` — `TopologyChat` (in-app assistant)
 
 Proposal [0017](proposals/0017-in-ui-assistant.md). `IN_UI_AGENT_ENABLED` is
-**opt-in** (only `"true"` enables it) and is `"false"` in production, so the
-migration release is the flag-off bootstrap. While it is off, `/api/agent/*`
+**opt-in** (only `"true"` enables it) and was `"false"` in production for the
+migration release, the flag-off bootstrap. While it is off, `/api/agent/*`
 answers 503 `assistant_disabled`, `/api/me` reports `assistant: false`, the
 editor shows no button, and no model is called.
 
@@ -469,7 +470,12 @@ From the first policy on, a gateway refuses every request that matches none. If
 all messages fail after this, check the actor string first. Policies replace the
 older spend limits, which Cloudflare has deprecated.
 
-Production needs its own, `topology-dojo-chat`, before Gate C. To run without a
+Production needs its own, `topology-dojo-chat`, before Gate C. That policy caps
+each person, not the total, and anyone with a GitHub account can sign in. So add
+a second one there: **Who** = **Everyone**, **All models and providers**, **Allow
+until capped** at what the whole deployment may cost, **Daily**, with an alert
+below it. Everyone shares that budget, and a request has to be under both. When
+either is used up, the assistant says so and changes nothing. To run without a
 gateway, set `IN_UI_AGENT_GATEWAY` to `""`; the Worker's own quotas still hold.
 These steps are from Cloudflare's documentation for
 [gateways](https://developers.cloudflare.com/ai-gateway/configuration/manage-gateway/)
@@ -492,10 +498,17 @@ of December 2026; they were not run from this repository.
    asserts the 503, and a `ref` too old for that check is refused. Check that the
    editor, workspaces and `/mcp` are unaffected and that timelines still show
    earlier assistant turns. Then dispatch it with every override at `config`,
-   whose smoke asserts that the assistant is back.
+   whose smoke asserts that the assistant is back. _Done 2026-12-29 on
+   `770e5d2`: off as version `28907dc8-4804-4142-abf1-51fba4edfce8`, on again as
+   `a99d4e47-8c6f-417f-9e31-10decc750092`, 17 of 17 smoke checks each time.
+   While it was off, a signed-in owner opened a diagram with nine assistant
+   revisions, saved, undid and reloaded it without an error. Reading it over
+   `/mcp` with a signed-in client was **not tested**; the smoke covers only the
+   refusal of a signed-out one._
 4. **Gate C — activation.** After the drill passes and the production gateway
-   exists, merge a one-line PR that sets the top-level
-   `"IN_UI_AGENT_ENABLED": "true"`. Watch the `assistant_turn` log lines and the
+   exists with its policies, merge a PR that sets the top-level
+   `"IN_UI_AGENT_ENABLED": "true"`. The release's own smoke then asserts that the
+   assistant is on. Watch the `assistant_turn` log lines and the
    gateway's spend through the observation window. Recover by deploying the
    flag as `"false"`; never roll back across `v6`.
 
