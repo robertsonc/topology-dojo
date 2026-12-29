@@ -50,9 +50,14 @@ export class TopologyStore {
     return { id, document };
   }
 
-  /** Load a document from JSON (the same shape `get_topology` returns). */
-  import(json: string | unknown, title?: string): StoreEntry {
-    const document = parseDoc(json);
+  /** Load a document from JSON (the same shape `get_topology` returns). What
+   * of it was left out is described in `lost` (see `parseDoc`). */
+  import(
+    json: string | unknown,
+    title?: string,
+    lost: string[] = [],
+  ): StoreEntry {
+    const document = parseDoc(json, lost);
     if (!document) throw new Error('invalid topology document JSON');
     return this.importDocument(document, title);
   }

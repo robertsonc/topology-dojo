@@ -245,7 +245,7 @@ import {
 import { enablePaletteDrag } from './ui/palette-drag.js';
 import { findInDocument, type FindMatch } from './ui/find.js';
 import type { WheelMode } from './editor/wheel.js';
-import { importConfirmText } from './ui/replace-document.js';
+import { importConfirmText, openedFileText } from './ui/replace-document.js';
 import {
   indexPageElements,
   type ElementKind,
@@ -2469,21 +2469,17 @@ fileInput.addEventListener('change', async () => {
     return;
   }
 
-  const parsed = parseDoc(text);
+  const lost: string[] = [];
+  const parsed = parseDoc(text, lost);
   if (!parsed) {
     alert('That file is not a valid Topology Dojo document.');
     return;
   }
-  const errors = validateDocument(parsed).filter((p) => p.level === 'error');
-  if (errors.length) {
-    alert(
-      `Loaded with ${errors.length} issue(s):\n` +
-        errors
-          .slice(0, 8)
-          .map((p) => `• ${p.where}: ${p.message}`)
-          .join('\n'),
-    );
-  }
+  const notes = openedFileText(
+    lost,
+    validateDocument(parsed).filter((p) => p.level === 'error'),
+  );
+  if (notes) alert(notes);
   if (!closeWorkspaceForDocumentReplacement()) return;
   loadDoc(parsed);
 });

@@ -21,6 +21,10 @@
  * whole page is auto-laid-out), plus meta.* columns → node metadata.
  * Link columns: from/to (required), type (unknown → line + warning), label,
  * and any of vlan/subnet/bandwidth/transport.
+ *
+ * Whatever is in the file and not in the result is a warning: a column with no
+ * place in a diagram, a value past the last column, x/y that were not used.
+ * So is a device made up for a link whose end is not in the [nodes] table.
  */
 import type { Page, TopologyDocument } from '../pages/model.js';
 import type {
@@ -82,9 +86,54 @@ function parseLine(line: string): string[] {
   return out;
 }
 
+/** The columns that are read, by table. */
+const NODE_COLUMNS = ['id', 'label', 'type', 'zone', 'x', 'y'];
+const LINK_COLUMNS = [
+  'from',
+  'to',
+  'type',
+  'label',
+  'vlan',
+  'subnet',
+  'bandwidth',
+  'transport',
+];
+
 interface Row {
   lineNo: number;
   cells: Record<string, string>;
+  /** How many values the row has past the last column. */
+  extra: number;
+}
+
+/** "1 value was", "3 values were". */
+function valuesWere(n: number): string {
+  return n === 1 ? '1 value was' : `${n} values were`;
+}
+
+/** What a table holds that is not read: columns of no use here, and values
+ * past the last column (an unquoted comma in a label, most often). */
+function unreadCells(
+  table: { header: string[]; rows: Row[] },
+  name: string,
+  isRead: (column: string) => boolean,
+  hint: (column: string) => string = () => '',
+): string[] {
+  const out: string[] = [];
+  for (const column of new Set(table.header)) {
+    if (!column || isRead(column)) continue;
+    const filled = table.rows.filter((r) => r.cells[column]).length;
+    if (filled > 0)
+      out.push(
+        `column "${column}" of the ${name} table is not supported: its ${valuesWere(filled)} left out${hint(column)}`,
+      );
+  }
+  for (const { lineNo, extra } of table.rows)
+    if (extra > 0)
+      out.push(
+        `line ${lineNo}: ${valuesWere(extra)} past the last column and left out (put quotes around a value with a comma in it)`,
+      );
+  return out;
 }
 
 /** Rows under a header, keyed by lower-cased header names. */
@@ -101,7 +150,8 @@ function tableRows(lines: { lineNo: number; text: string }[]): {
     header.forEach((h, i) => {
       if (h) rec[h] = (cells[i] ?? '').trim();
     });
-    rows.push({ lineNo, cells: rec });
+    const extra = cells.slice(header.length).filter((c) => c.trim()).length;
+    rows.push({ lineNo, cells: rec, extra });
   }
   return { header, rows };
 }
@@ -141,6 +191,16 @@ export function convertCsv(text: string, title?: string): CsvConvertResult {
       warnings,
       error: 'the [nodes] section needs a header row including "id"',
     };
+  warnings.push(
+    ...unreadCells(
+      nodesTable,
+      'nodes',
+      (c) => NODE_COLUMNS.includes(c) || c.startsWith('meta.'),
+      (c) => ` (name it "meta.${c}" to keep it)`,
+    ),
+  );
+  /** Nodes whose x and y can be used. */
+  let positioned = 0;
   for (const row of nodesTable.rows) {
     const id = row.cells.id ?? '';
     if (!id) {
@@ -167,7 +227,14 @@ export function convertCsv(text: string, title?: string): CsvConvertResult {
       row.cells.y !== undefined &&
       row.cells.y !== '' &&
       Number.isFinite(y);
-    if (!hasPos) sawExplicitPositionForAll = false;
+    if (hasPos) positioned++;
+    else {
+      sawExplicitPositionForAll = false;
+      if (row.cells.x || row.cells.y)
+        warnings.push(
+          `line ${row.lineNo}: the position of "${id}" is not a pair of numbers — not used`,
+        );
+    }
     const meta: Record<string, string> = {};
     for (const [k, v] of Object.entries(row.cells))
       if (k.startsWith('meta.') && v) meta[k.slice(5)] = v;
@@ -203,6 +270,9 @@ export function convertCsv(text: string, title?: string): CsvConvertResult {
         warnings,
         error: 'the links table needs a header row including "from" and "to"',
       };
+    warnings.push(
+      ...unreadCells(linksTable, 'links', (c) => LINK_COLUMNS.includes(c)),
+    );
     let seq = 0;
     for (const row of linksTable.rows) {
       const from = row.cells.from ?? '';
@@ -211,11 +281,16 @@ export function convertCsv(text: string, title?: string): CsvConvertResult {
         warnings.push(`line ${row.lineNo}: link row missing from/to — skipped`);
         continue;
       }
-      // Implicit endpoints (edge-list style) become hosts.
+      // Implicit endpoints (edge-list style) become hosts. Next to a [nodes]
+      // table that is a surprise, a misspelled id most often.
       for (const id of [from, to])
         if (!nodes.has(id)) {
           nodes.set(id, { id, type: 'host', x: 0, y: 0, label: id });
           sawExplicitPositionForAll = false;
+          if (nodesTable.rows.length > 0)
+            warnings.push(
+              `line ${row.lineNo}: "${id}" is not in the nodes table — added as a host`,
+            );
         }
       let type = row.cells.type || 'line';
       if (!isLinkType(type)) {
@@ -253,8 +328,13 @@ export function convertCsv(text: string, title?: string): CsvConvertResult {
     policyMarkers: [],
   };
   // Only lay out when the data didn't supply a complete coordinate set.
-  if (!sawExplicitPositionForAll)
+  if (!sawExplicitPositionForAll) {
     layoutPage(page, { algorithm: 'hierarchical' });
+    if (positioned > 0)
+      warnings.push(
+        `only ${positioned} of ${nodes.size} nodes came with a position, so none was used and the page was laid out: give every node an x and y to keep them`,
+      );
+  }
 
   return {
     ok: true,

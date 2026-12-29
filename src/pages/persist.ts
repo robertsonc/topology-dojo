@@ -329,8 +329,125 @@ function parseLacp(v: unknown): boolean | Record<string, boolean> | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** Parse + normalize an unknown value into a valid document, or null if hopeless. */
-export function parseDoc(input: unknown): TopologyDocument | null {
+/** Every field a document has, with what its value must be to be read. The
+ * types make this list complete: a new field that is missing here is an error. */
+const DOC_FIELDS: Record<
+  keyof TopologyDocument,
+  'text' | 'list' | 'group of settings'
+> = {
+  title: 'text',
+  pages: 'list',
+  customNodes: 'list',
+  layers: 'list',
+  legend: 'group of settings',
+  stencils: 'list',
+  palette: 'group of settings',
+  linkStyles: 'list',
+  sheet: 'group of settings',
+  tiers: 'list',
+  bundles: 'list',
+  catalogVersion: 'text',
+};
+
+/** Every field a page has; the lists in it, by what their entries are called. */
+const PAGE_FIELDS: Record<keyof Page, string | null> = {
+  id: null,
+  name: null,
+  viewBox: null,
+  duration: null,
+  transition: null,
+  caption: null,
+  emphasis: null,
+  lineJumps: null,
+  linkAttach: null,
+  portLabels: null,
+  view: null,
+  panelScale: null,
+  nodes: 'nodes',
+  links: 'links',
+  anchors: 'anchors',
+  zones: 'zones',
+  flowPaths: 'flow paths',
+  policyMarkers: 'policy markers',
+};
+
+/** The fields of `raw` that are not in `known`, each said to be left out.
+ * `where` names what they are on, ending in ": ", or is empty. */
+function unknownFields(raw: object, known: object, where: string): string[] {
+  return Object.keys(raw)
+    .filter((key) => !Object.hasOwn(known, key))
+    .map(
+      (key) =>
+        `${where}"${shortName(key)}" is not a field Topology Dojo knows, so it was left out`,
+    );
+}
+
+/** A name out of a file, short enough to stand in a message. */
+function shortName(name: string): string {
+  return name.length > 40 ? `${name.slice(0, 39)}…` : name;
+}
+
+/** What a list lost on the way in, when it lost anything. */
+function entriesLost(
+  raw: unknown,
+  kept: number,
+  noun: string,
+  where: string,
+): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw))
+    return [`${where}the ${noun} are not a list, so they were left out`];
+  const lost = raw.length - kept;
+  return lost > 0
+    ? [
+        `${where}${lost} of ${raw.length} ${noun} could not be read, so ${lost === 1 ? 'it was' : 'they were'} left out`,
+      ]
+    : [];
+}
+
+/** What the document-level part of `raw` holds that `doc` does not. */
+function settingsLost(
+  raw: Record<string, unknown>,
+  doc: TopologyDocument,
+): string[] {
+  const out = unknownFields(raw, DOC_FIELDS, '');
+  out.push(...entriesLost(raw.pages, doc.pages.length, 'pages', ''));
+  for (const [key, noun] of [
+    ['customNodes', 'custom node types'],
+    ['layers', 'layers'],
+    ['stencils', 'stencils'],
+    ['linkStyles', 'link styles'],
+    ['tiers', 'tiers'],
+    ['bundles', 'bundles'],
+  ] as const)
+    out.push(...entriesLost(raw[key], doc[key]?.length ?? 0, noun, ''));
+  for (const [key, kind] of Object.entries(DOC_FIELDS)) {
+    const v = raw[key];
+    if (kind === 'list' || v === undefined || v === null || v === '') continue;
+    const fits =
+      kind === 'text'
+        ? typeof v === 'string'
+        : typeof v === 'object' && !Array.isArray(v);
+    // A palette needs an accent colour and a catalog version its own form.
+    const unread =
+      (key === 'palette' || key === 'catalogVersion') && !(key in doc);
+    if (!fits || unread)
+      out.push(`the value of "${key}" could not be read, so it was left out`);
+  }
+  return out;
+}
+
+/**
+ * Parse + normalize an unknown value into a valid document, or null if
+ * hopeless. What was in the input and is not in the result is described in
+ * `lost`, one line each, for whoever opened the file: fields this version does
+ * not know (a newer one may have written them), and entries that could not be
+ * read. A field of an element is not among them: unknown ones are kept.
+ */
+export function parseDoc(
+  input: unknown,
+  lost: string[] = [],
+): TopologyDocument | null {
   let data: unknown = input;
   if (typeof input === 'string') {
     try {
@@ -344,10 +461,12 @@ export function parseDoc(input: unknown): TopologyDocument | null {
   if (!Array.isArray(d.pages) || d.pages.length === 0) return null;
 
   const pages: Page[] = [];
+  /** What each of `pages` was read from. */
+  const sources: Record<string, unknown>[] = [];
   for (const raw of d.pages) {
     if (typeof raw !== 'object' || raw === null) continue;
     const p = raw as Record<string, unknown>;
-    pages.push({
+    const page: Page = {
       id: typeof p.id === 'string' ? p.id : newPageId(),
       name: typeof p.name === 'string' ? p.name : `Frame ${pages.length + 1}`,
       viewBox: canonicalViewBox(p.viewBox),
@@ -391,7 +510,9 @@ export function parseDoc(input: unknown): TopologyDocument | null {
       zones: identified<Page['zones'][number]>(p.zones),
       flowPaths: identified<Page['flowPaths'][number]>(p.flowPaths),
       policyMarkers: identified<Page['policyMarkers'][number]>(p.policyMarkers),
-    });
+    };
+    pages.push(page);
+    sources.push(p);
   }
   if (pages.length === 0) return null;
   // Sanitize untrusted element data (colours / types) so an imported or shared
@@ -400,15 +521,34 @@ export function parseDoc(input: unknown): TopologyDocument | null {
   // deleted in an older build that didn't prune) — otherwise they linger as
   // "member references missing node" warnings forever. `z.nodes` is normalized
   // to an array first so a corrupt (e.g. null-patched) membership can't throw.
-  for (const pg of pages) {
+  const lostOnPages: string[] = [];
+  pages.forEach((pg, i) => {
     sanitizeElements(pg);
+    const where =
+      pages.length > 1 ? `page "${shortName(pg.name || String(i + 1))}": ` : '';
+    const source = sources[i]!;
+    lostOnPages.push(...unknownFields(source, PAGE_FIELDS, where));
+    for (const [key, noun] of Object.entries(PAGE_FIELDS))
+      if (noun !== null)
+        lostOnPages.push(
+          ...entriesLost(
+            source[key],
+            (pg[key as keyof Page] as unknown[]).length,
+            noun,
+            where,
+          ),
+        );
     const nodeIds = new Set(pg.nodes.map((n) => n.id));
     for (const z of pg.zones) {
       if (!Array.isArray(z.nodes)) z.nodes = [];
-      if (z.nodes.some((id) => !nodeIds.has(id)))
-        z.nodes = z.nodes.filter((id) => nodeIds.has(id));
+      const gone = z.nodes.filter((id) => !nodeIds.has(id)).length;
+      if (gone === 0) continue;
+      z.nodes = z.nodes.filter((id) => nodeIds.has(id));
+      lostOnPages.push(
+        `${where}zone "${shortName(String(z.label || z.id))}" lists ${gone} ${gone === 1 ? 'member that is' : 'members that are'} not on the page, so ${gone === 1 ? 'it was' : 'they were'} left out`,
+      );
     }
-  }
+  });
   const customNodes = Array.isArray(d.customNodes)
     ? (d.customNodes as unknown[])
         .map(sanitizeCustomNode)
@@ -552,6 +692,7 @@ export function parseDoc(input: unknown): TopologyDocument | null {
       ? { catalogVersion: d.catalogVersion }
       : {}),
   };
+  lost.push(...settingsLost(d, doc), ...lostOnPages);
   // Bound and normalize free-text so overlong / control-character strings
   // cannot enter the document (import, share, workspace apply, autosave).
   sanitizeDisplayFields(doc);

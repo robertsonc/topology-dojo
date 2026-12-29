@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { importConfirmText } from './replace-document.js';
+import { importConfirmText, openedFileText } from './replace-document.js';
 
 const page = (nodes: number, links: number) => ({
   nodes: Array.from({ length: nodes }),
@@ -59,5 +59,28 @@ describe('importConfirmText', () => {
     expect(text).toContain('- warning 8');
     expect(text).not.toContain('- warning 9');
     expect(text.endsWith('+ 3 more')).toBe(true);
+  });
+});
+
+describe('openedFileText', () => {
+  it('is nothing for a file that opened as it was written', () => {
+    expect(openedFileText([], [])).toBeNull();
+  });
+
+  it('says what was left out, then what is wrong in the rest', () => {
+    expect(
+      openedFileText(
+        ['"grid" was left out'],
+        [{ where: 'link "l1"', message: 'no such node' }],
+      ),
+    ).toBe(
+      'Some of this file was not opened:\n- "grid" was left out\n\n' +
+        'Loaded with 1 issue:\n- link "l1": no such node',
+    );
+  });
+
+  it('counts what does not fit in the list', () => {
+    const lost = Array.from({ length: 10 }, (_, i) => `field ${i + 1}`);
+    expect(openedFileText(lost, [])).toMatch(/- field 8\n\+ 2 more$/);
   });
 });

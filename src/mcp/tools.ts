@@ -842,10 +842,26 @@ export function createTools(store: TopologyStore, deps: ToolDeps): ToolDef[] {
         const format = (a.format as string | undefined) ?? 'auto';
         const title = a.title ? String(a.title) : undefined;
 
-        if (format === 'topology-dojo') {
-          const { id, document } = store.import(a.json, title);
-          return { id, title: document.title, pages: document.pages.length };
-        }
+        /** The first warnings, and how many more there are. */
+        const shown = (warnings: string[]) => ({
+          warnings: warnings.slice(0, 20),
+          ...(warnings.length > 20
+            ? { warningsTruncated: warnings.length - 20 }
+            : {}),
+        });
+        /** Load a native document, saying what of it was left out. */
+        const importNative = () => {
+          const lost: string[] = [];
+          const { id, document } = store.import(a.json, title, lost);
+          return {
+            id,
+            title: document.title,
+            pages: document.pages.length,
+            ...(lost.length ? shown(lost) : {}),
+          };
+        };
+
+        if (format === 'topology-dojo') return importNative();
 
         // Text-based formats (Mermaid / CSV): forced, or sniffed on 'auto'
         // when the string isn't JSON.
@@ -899,10 +915,7 @@ export function createTools(store: TopologyStore, deps: ToolDeps): ToolDef[] {
 
         const isLegacy =
           format === 'legacy-studio' || detectLegacyStudio(parsedJson);
-        if (!isLegacy) {
-          const { id, document } = store.import(a.json, title);
-          return { id, title: document.title, pages: document.pages.length };
-        }
+        if (!isLegacy) return importNative();
 
         const result = convertLegacyStudio(parsedJson);
         if (!result.ok) {
@@ -911,19 +924,12 @@ export function createTools(store: TopologyStore, deps: ToolDeps): ToolDef[] {
           );
         }
         const { id, document } = store.importDocument(result.document, title);
-        const shownWarnings = result.warnings.slice(0, 20);
         return {
           id,
           title: document.title,
           pages: document.pages.length,
           format: 'legacy-studio',
-          warnings: shownWarnings,
-          ...(result.warnings.length > shownWarnings.length
-            ? {
-                warningsTruncated:
-                  result.warnings.length - shownWarnings.length,
-              }
-            : {}),
+          ...shown(result.warnings),
         };
       },
     },

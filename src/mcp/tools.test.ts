@@ -776,6 +776,23 @@ describe('MCP tools', () => {
     expect(doc2.pages[0]!.nodes[0]!.id).toBe('h');
   });
 
+  it('import_topology says what of a native document was left out', () => {
+    const { id } = call('create_topology', {}) as { id: string };
+    const doc = call('get_topology', { topologyId: id }) as object;
+    for (const format of ['auto', 'topology-dojo']) {
+      expect(call('import_topology', { json: doc, format })).not.toHaveProperty(
+        'warnings',
+      );
+      expect(
+        call('import_topology', { json: { ...doc, theme: 'x' }, format }),
+      ).toMatchObject({
+        warnings: [
+          '"theme" is not a field Topology Dojo knows, so it was left out',
+        ],
+      });
+    }
+  });
+
   describe('import_topology legacy Topology Studio support', () => {
     const loadFixture = (name: string): unknown =>
       JSON.parse(

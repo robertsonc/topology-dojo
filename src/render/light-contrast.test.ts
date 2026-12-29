@@ -23,7 +23,12 @@ import { buildBundle, loadCatalogDir } from '../catalog/build.js';
 import { Catalog } from '../catalog/catalog.js';
 import { branchWiresheetDoc } from './wiresheet-fixtures.js';
 import { fileURLToPath } from 'node:url';
-import { lightProbe as probe } from '../testing/light-probe.js';
+import {
+  lightProbe as probe,
+  PALE_COLORS,
+  paleProbe,
+} from '../testing/light-probe.js';
+import { readableOnWhite } from './theme.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -78,6 +83,46 @@ describe('light theme — composited contrast', () => {
         m.role === 'primary' && m.kind === 'stroke' && (m.width ?? 0) < 1.5,
     );
     expect(thin.map((m) => `${m.what} w=${m.width}`)).toEqual([]);
+  });
+
+  describe("pale colours of the user's own", () => {
+    const pale = renderDocumentToSVG(paleProbe(), 0, {
+      theme: 'light',
+      calm: true,
+    });
+    const paints = measure(pale, bg);
+
+    it('every label reads, whatever it names', () => {
+      const text = paints.filter((m) => m.kind === 'text');
+      for (const what of ['link', 'ge-0/0/1', 'VLAN 100', 'zone', 'sublabel'])
+        expect(
+          text.some((m) => m.what.includes(what)),
+          what,
+        ).toBe(true);
+      expect(text.filter((m) => m.what.includes('Block inbound'))).toHaveLength(
+        PALE_COLORS.length,
+      );
+      expect(fails(text)).toEqual([]);
+    });
+
+    it('what they name keeps the chosen colour', () => {
+      for (const color of PALE_COLORS)
+        expect(pale).toMatch(new RegExp(`stroke="${color}"`));
+    });
+
+    it('a colour that already reads is not changed', () => {
+      expect(readableOnWhite('#1d4ed8')).toBe('#1d4ed8');
+      expect(readableOnWhite('#00F')).toBe('#00F');
+      expect(readableOnWhite('gold')).toBe('gold');
+      expect(readableOnWhite('#ffffff')).not.toBe('#ffffff');
+    });
+
+    it('the dark theme draws every label in the chosen colour', () => {
+      const dark = renderDocumentToSVG(paleProbe(), 0, { calm: true });
+      expect(dark).not.toContain('data-tds-role');
+      const m = /fill="([^"]*)"[^>]*>Block inbound 3</.exec(dark);
+      expect(m?.[1]).toBe(PALE_COLORS[3]);
+    });
   });
 
   it('a wire sheet holds the same bar', () => {

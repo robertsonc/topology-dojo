@@ -1,8 +1,11 @@
 import fs from 'node:fs';
-import { test, expect, type Page } from '@playwright/test';
+import { pathToFileURL } from 'node:url';
+import { test, expect, type Page, type TestInfo } from '@playwright/test';
 import {
   bootEditor,
   clickNode,
+  confirmReplace,
+  exportAs,
   inspectorTab,
   menuCommand,
   newFromTemplate,
@@ -262,4 +265,163 @@ test('F07: with no storage at all the editor starts, and says so', async ({
   await page.locator('#docTitle').fill('No storage');
   await page.locator('#docTitle').press('Tab');
   await expect(page.locator('#saved')).toContainText('not saved');
+});
+
+/* ── files in and out (Section G) ──────────────────────────────────────── */
+
+const file = (name: string, text: string) => ({
+  name,
+  mimeType: 'text/plain',
+  buffer: Buffer.from(text),
+});
+
+/** Everything the page asks or says in a dialog, each one accepted. */
+function dialogs(page: Page): string[] {
+  const said: string[] = [];
+  page.on('dialog', (d) => {
+    said.push(d.message());
+    void d.accept();
+  });
+  return said;
+}
+
+test('G02: a field the editor does not know is named when a file is opened', async ({
+  page,
+}) => {
+  await open(page, { nodes: [node('n1', 400, 300)] });
+  const doc = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('topology-dojo:doc')!) as object,
+  );
+  const said = dialogs(page);
+  await page
+    .locator('#fInput')
+    .setInputFiles(
+      file(
+        'newer.json',
+        JSON.stringify({ ...doc, title: 'Newer', futureSetting: { a: 1 } }),
+      ),
+    );
+  await expect(page.locator('#docTitle')).toHaveValue('Newer');
+  expect(said).toEqual([
+    'Some of this file was not opened:\n' +
+      '- "futureSetting" is not a field Topology Dojo knows, so it was left out',
+  ]);
+  // The same file without it opens without a word.
+  await page
+    .locator('#fInput')
+    .setInputFiles(
+      file('plain.json', JSON.stringify({ ...doc, title: 'Plain' })),
+    );
+  await expect(page.locator('#docTitle')).toHaveValue('Plain');
+  expect(said).toHaveLength(1);
+});
+
+test('G05: a CSV import names the columns it drops and the devices it adds', async ({
+  page,
+}) => {
+  await open(page, { nodes: [node('n1', 400, 300)] });
+  await page
+    .locator('#fInput')
+    .setInputFiles(
+      file(
+        'site.csv',
+        '[nodes]\nid,label,rack\ncore1,Core 1,R1\nedge1,Edge 1,R2\n' +
+          '[links]\nfrom,to,mtu\ncore1,edge1,9100\ncore1,egde1,1500\n',
+      ),
+    );
+  const question = page.getByRole('alertdialog');
+  for (const text of [
+    'It has 3 nodes and 2 links.',
+    'column "rack" of the nodes table',
+    'column "mtu" of the links table',
+    '"egde1" is not in the nodes table',
+  ])
+    await expect(question).toContainText(text);
+  await confirmReplace(page);
+  await expect(page.locator('#docTitle')).toHaveValue('Imported CSV topology');
+});
+
+test.describe('G11: the flipbook', () => {
+  /** Export the open document as a flipbook and open the file offline. */
+  async function flipbook(page: Page, info: TestInfo): Promise<Page> {
+    const waiting = page.waitForEvent('download');
+    await exportAs(page, 'flipbook');
+    const path = info.outputPath('flipbook.html');
+    await (await waiting).saveAs(path);
+    const viewer = await page.context().newPage();
+    await viewer.setViewportSize({ width: 1280, height: 800 });
+    await viewer.goto(pathToFileURL(path).href);
+    return viewer;
+  }
+  const doc = [
+    { nodes: [node('n1', 200, 300), node('n2', 800, 300)] },
+    [
+      {
+        id: 'p2',
+        name: 'Two',
+        viewBox: '0 0 700 2000',
+        nodes: [node('n3', 300, 300)],
+        links: [],
+        anchors: [],
+        zones: [],
+        flowPaths: [],
+        policyMarkers: [],
+        caption: 'At the foot of a tall page',
+      },
+    ],
+  ] as const;
+
+  test('shows a whole page above the bar, wide or tall', async ({
+    page,
+  }, info) => {
+    await open(
+      page,
+      { ...doc[0], viewBox: '0 0 1050 1000', caption: 'The caption' },
+      [...doc[1]],
+    );
+    const viewer = await flipbook(page, info);
+    const bar = (await viewer.locator('.bar').boundingBox())!;
+    for (const n of [0, 1]) {
+      await viewer.locator(`[data-go="${n}"]`).click();
+      const shown = viewer.locator(`.frame.on[data-frame="${n}"]`);
+      const caption = (await shown.locator('.tds-caption').boundingBox())!;
+      expect(caption.y).toBeGreaterThan(0);
+      expect(caption.y + caption.height).toBeLessThanOrEqual(bar.y);
+      // Smaller, and not squeezed one way.
+      const scale = await shown.locator('svg').evaluate((el) => {
+        const m = (el as unknown as SVGSVGElement).getScreenCTM()!;
+        return { x: m.a, y: m.d };
+      });
+      expect(scale.x).toBeCloseTo(scale.y, 5);
+      expect(scale.x).toBeLessThan(1);
+    }
+    const scrolls = await viewer.evaluate(
+      () => document.documentElement.scrollHeight - innerHeight,
+    );
+    expect(scrolls).toBeLessThanOrEqual(0);
+  });
+
+  test('holds still for someone who asked for less motion', async ({
+    page,
+  }, info) => {
+    await open(
+      page,
+      {
+        nodes: doc[0].nodes,
+        links: [{ id: 'l1', type: 'flow', from: 'n1', to: 'n2' }],
+        transition: 'fade',
+      },
+      [...doc[1]],
+    );
+    const viewer = await flipbook(page, info);
+    const moving = viewer.locator('.frame animateMotion, .frame animate');
+    expect(await moving.count()).toBeGreaterThan(0);
+    await viewer.emulateMedia({ reducedMotion: 'reduce' });
+    await viewer.reload();
+    await expect(moving).toHaveCount(0);
+    // The link itself is still drawn.
+    await expect(viewer.locator('.frame.on [data-tds-link="l1"]')).toHaveCount(
+      1,
+    );
+  });
 });

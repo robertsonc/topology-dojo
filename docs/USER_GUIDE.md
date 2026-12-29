@@ -1612,6 +1612,11 @@ Use the **File** menu:
 Opening a file, starting a new document, or choosing a template replaces the
 active canvas. Export first when in doubt.
 
+When a Topology Dojo file opens with something missing, a message says what:
+fields this version does not know (a newer version may have written them),
+entries that could not be read, and zone members that are not on the page.
+Unknown fields on a node, link or annotation are kept in the document.
+
 Reloading the browser tab keeps the page, zoom and position you were looking
 at. They belong to that tab and are not saved in the document.
 
@@ -1645,7 +1650,9 @@ menu's **Theme** (**Dark** or **Light**): a light canvas exports light, a dark
 canvas exports dark. The light export is not just a light backdrop — the engine's
 dark-tuned constants are remapped so the page reads on white: dark label
 text, white cards and label chips, and accents darkened for contrast. Colours
-set on your own nodes, links, zones and brand palette are left as they are.
+set on your own nodes, links, zones and brand palette are left as they are,
+except as text: the label of a link, port, flow, marker or zone in a color too
+pale to read on white is drawn in a darker shade of it.
 To get the other theme, switch the theme and export again.
 
 Over MCP, pass `theme: "light"` to **render_svg**, **export_flipbook**, or
@@ -1707,7 +1714,9 @@ schedule (CSV / XLSX), from the MCP **export_topology** tool — see
 The **Export → Flipbook HTML** action (and the MCP
 **export_flipbook** tool — both use the same generator) returns a
 self-contained HTML presentation of all pages. It includes page timing,
-cut/fade behavior, looped play/pause, and page navigation.
+cut/fade behavior, looped play/pause, and page navigation. A page larger than
+the window shrinks to fit above the playback bar, and on a system set to
+reduce motion the pages change without fades or moving dots.
 
 ### draw.io, Mermaid, and CSV import
 
@@ -1726,10 +1735,14 @@ The **File → Open…** dialog also accepts:
 - **CSV data**: either `[nodes]` / `[links]` sections (headers `id`, `label`,
   `type`, `zone`, `x`, `y`, `meta.*` and `from`, `to`, `type`, `label`,
   `vlan`, …) or a bare `from,to` edge list (endpoints become hosts). Unknown
-  types fall back to host/line with line-numbered warnings.
+  types fall back to host/line with line-numbered warnings. Warnings also name
+  columns that are not supported (give a node column a `meta.` prefix to keep
+  it as metadata), positions that were not used, and a link end that is not in
+  the nodes table, which is added as a host.
 
 The MCP **import_topology** tool accepts the same text formats via
-`format: "drawio" | "mermaid" | "csv"` (or auto-detection).
+`format: "drawio" | "mermaid" | "csv"` (or auto-detection), and returns the
+same warnings.
 
 ### Public share links
 

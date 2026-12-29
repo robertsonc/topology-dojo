@@ -24,6 +24,9 @@ export interface FlipbookOptions {
   theme?: RenderTheme;
 }
 
+/** Height of the playback bar, which the frames stay clear of (px). */
+const BAR_HEIGHT = 56;
+
 /** Player chrome colours per theme (frames are themed by the renderer). */
 const CHROME = {
   dark: {
@@ -75,13 +78,15 @@ export function exportFlipbookHTML(
 <title>${escAttr(doc.title)} — flipbook</title>
 <style>
   body { margin: 0; background: ${c.body}; color: ${c.text}; font: 13px/1.4 ui-monospace, monospace; }
-  .stage { display: grid; place-items: center; min-height: calc(100vh - 56px); }
+  .stage { display: grid; place-items: center; min-height: calc(100vh - ${BAR_HEIGHT}px); }
   .frame { display: none; max-width: 96vw; }
   .frame.on { display: block; }
   .frame.fade { animation: fadein 400ms ease; }
   @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
-  .frame svg { max-width: 96vw; height: auto; }
-  .bar { position: fixed; inset: auto 0 0 0; height: 56px; display: flex; gap: 12px;
+  /* A frame larger than the window shrinks to fit above the bar: the box is
+     capped both ways and the drawing keeps its proportions inside it. */
+  .frame svg { display: block; max-width: 96vw; max-height: calc(100vh - ${BAR_HEIGHT + 16}px); }
+  .bar { position: fixed; inset: auto 0 0 0; height: ${BAR_HEIGHT}px; display: flex; gap: 12px;
          align-items: center; justify-content: center; background: ${c.bar}; }
   button { background: ${c.button}; color: ${c.text}; border: 1px solid ${c.border};
            border-radius: 6px; padding: 6px 14px; cursor: pointer; font: inherit; }
@@ -118,6 +123,13 @@ ${frames}
   function stop() { if (timer) clearTimeout(timer); timer = null; playBtn.textContent = '▶'; }
   playBtn.addEventListener('click', () => (timer ? stop() : play()));
   dotEls.forEach((d) => d.addEventListener('click', () => { stop(); show(Number(d.dataset.go), false); }));
+  // Whoever asked their system for less motion gets still pages: no dots
+  // running along the links, no pulses, no fade between pages.
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const m of document.querySelectorAll('.frame animateMotion')) m.parentNode.remove();
+    for (const a of document.querySelectorAll('.frame animate, .frame animateTransform')) a.remove();
+    for (const s of SCHEDULE) s.transition = 'cut';
+  }
   show(0, false);
   ${doc.pages.length > 1 ? 'play();' : 'stop();'}
 </script>
