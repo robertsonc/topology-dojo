@@ -10,7 +10,7 @@
  * Usage:
  *   node scripts/smoke.mjs <baseUrl> [--sha <expected-sha>] \
  *     [--expect-workspace-disabled] [--expect-profiles-disabled] \
- *     [--expect-analytics-disabled] [--json]
+ *     [--expect-analytics-disabled] [--expect-assistant-disabled] [--json]
  *
  * All checks run regardless of earlier failures. The process exits non-zero
  * only if at least one check FAILED; SKIPPED checks (a route that does not
@@ -54,6 +54,7 @@ const SHA_SETTLE_MAX_SECONDS = 30;
 const WORKSPACE_DISABLED_BODY = { error: 'workspace_disabled' };
 const PROFILES_DISABLED_BODY = { error: 'profiles_disabled' };
 const ADMIN_DISABLED_BODY = { error: 'admin_disabled' };
+const ASSISTANT_DISABLED_CODE = 'assistant_disabled';
 
 // ---------------------------------------------------------------------------
 // CLI
@@ -67,6 +68,7 @@ export function parseArgs(argv) {
     expectWorkspaceDisabled: false,
     expectProfilesDisabled: false,
     expectAnalyticsDisabled: false,
+    expectAssistantDisabled: false,
     json: false,
     help: false,
   };
@@ -83,6 +85,8 @@ export function parseArgs(argv) {
       args.expectProfilesDisabled = true;
     } else if (arg === '--expect-analytics-disabled') {
       args.expectAnalyticsDisabled = true;
+    } else if (arg === '--expect-assistant-disabled') {
+      args.expectAssistantDisabled = true;
     } else if (arg === '--json') {
       args.json = true;
     } else if (arg === '--help' || arg === '-h') {
@@ -97,7 +101,7 @@ export function parseArgs(argv) {
 
 function usage() {
   return [
-    'Usage: node scripts/smoke.mjs <baseUrl> [--sha <expected-sha>] [--wait-live <seconds>] [--expect-workspace-disabled] [--expect-profiles-disabled] [--expect-analytics-disabled] [--json]',
+    'Usage: node scripts/smoke.mjs <baseUrl> [--sha <expected-sha>] [--wait-live <seconds>] [--expect-workspace-disabled] [--expect-profiles-disabled] [--expect-analytics-disabled] [--expect-assistant-disabled] [--json]',
     '',
     'Runs an unauthenticated HTTP smoke suite against a deployed Topology Dojo',
     'origin (e.g. https://topology-dojo-staging.<account>.workers.dev). Never',
@@ -117,6 +121,10 @@ function usage() {
     '  --expect-analytics-disabled   assert GET /api/admin/summary returns',
     '                                the 503 admin_disabled contract instead',
     '                                of the normal 401',
+    '  --expect-assistant-disabled   assert GET /api/agent/history returns',
+    '                                the 503 assistant_disabled contract;',
+    '                                without it, 401 (on) and that 503 (off)',
+    '                                both pass, as the assistant is opt-in',
     '  --json                       also print a one-line JSON summary after',
     '                                the human-readable table',
     '  --wait-live <seconds>        poll GET / until the origin stops serving',
@@ -760,6 +768,54 @@ async function checkAdminUnauth(base, expectAnalyticsDisabled) {
 }
 
 /**
+ * GET /api/agent/history unauthenticated: 401 where the in-app assistant is on,
+ * 503 assistant_disabled where it is off (worker/agent-api.ts). It is opt-in, so
+ * both are normal and the detail says which was found; with
+ * --expect-assistant-disabled only the 503 passes. A deployment predating the
+ * assistant is SKIPPED.
+ */
+async function checkAssistantUnauth(base, expectAssistantDisabled) {
+  const name = 'assistant-unauth';
+  let res;
+  try {
+    res = await request(new URL('/api/agent/history', base));
+  } catch (err) {
+    return fail(name, `request failed: ${describeError(err)}`);
+  }
+  const contentType = res.headers.get('content-type') ?? '';
+  if (
+    [200, 404].includes(res.status) &&
+    !contentType.includes('application/json')
+  ) {
+    return skip(
+      name,
+      `the assistant is not implemented on this deployment yet (status ${res.status}, content-type "${contentType}")`,
+    );
+  }
+  if (res.status === 503) {
+    let data;
+    try {
+      data = await res.json();
+    } catch {
+      return fail(name, '503 response body was not valid JSON');
+    }
+    if (data?.error !== ASSISTANT_DISABLED_CODE) {
+      return fail(
+        name,
+        `expected the error "${ASSISTANT_DISABLED_CODE}", got ${JSON.stringify(data)}`,
+      );
+    }
+    return pass(name, `503 ${ASSISTANT_DISABLED_CODE}: the assistant is off`);
+  }
+  if (expectAssistantDisabled) {
+    return fail(name, `expected 503 (assistant disabled), got ${res.status}`);
+  }
+  if (res.status !== 401)
+    return fail(name, `expected 401 or 503, got ${res.status}`);
+  return pass(name, '401 without a session: the assistant is on');
+}
+
+/**
  * GET /showcase/hub-spoke.webp → 200 image. The login page's pre-login
  * showcase filmstrip depends on these static assets serving UNGATED (image
  * requests are not document navigations, so the sign-in gate must not
@@ -904,6 +960,7 @@ export async function runSmoke(
     expectWorkspaceDisabled = false,
     expectProfilesDisabled = false,
     expectAnalyticsDisabled = false,
+    expectAssistantDisabled = false,
     shaSettleSeconds = 0,
   },
 ) {
@@ -926,6 +983,10 @@ export async function runSmoke(
       () => checkProfileUnauth(baseUrl, expectProfilesDisabled),
     ],
     ['admin-unauth', () => checkAdminUnauth(baseUrl, expectAnalyticsDisabled)],
+    [
+      'assistant-unauth',
+      () => checkAssistantUnauth(baseUrl, expectAssistantDisabled),
+    ],
     ['share-404', () => checkShare404(baseUrl)],
     ['viewer-shell', () => checkViewerShell(baseUrl)],
     ['showcase', () => checkShowcase(baseUrl)],
@@ -1012,6 +1073,7 @@ async function main() {
     expectWorkspaceDisabled: args.expectWorkspaceDisabled,
     expectProfilesDisabled: args.expectProfilesDisabled,
     expectAnalyticsDisabled: args.expectAnalyticsDisabled,
+    expectAssistantDisabled: args.expectAssistantDisabled,
   });
 
   printTable(baseUrl, results);

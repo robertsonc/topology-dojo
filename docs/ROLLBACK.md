@@ -116,8 +116,9 @@ If compatibility cannot be proven, use forward recovery.
 
 The worked example below is `v3` (`TopologyDocument` /
 `WORKSPACE_ENABLED`); for `v4` substitute `AuthoringProfile` /
-`AUTHORING_PROFILE` / `PROFILES_ENABLED`, and for `v5` substitute
-`AnalyticsLog` / `ANALYTICS` / `ANALYTICS_ENABLED` — the disable values and
+`AUTHORING_PROFILE` / `PROFILES_ENABLED`, for `v5` substitute
+`AnalyticsLog` / `ANALYTICS` / `ANALYTICS_ENABLED`, and for `v6` substitute
+`TopologyChat` / `CHAT_AGENT` / `IN_UI_AGENT_ENABLED` — the disable values and
 verification commands for each flag are tabulated in `GAME_DAY.md`
 §"Forward-recovery reference". For `v3`, the new namespace is initially
 empty and legacy data moves only when the application performs lazy

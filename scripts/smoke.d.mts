@@ -12,6 +12,7 @@ export interface SmokeArgs {
   expectWorkspaceDisabled: boolean;
   expectProfilesDisabled: boolean;
   expectAnalyticsDisabled: boolean;
+  expectAssistantDisabled: boolean;
   json: boolean;
   help: boolean;
 }
@@ -27,6 +28,7 @@ export interface RunSmokeOptions {
   expectWorkspaceDisabled?: boolean;
   expectProfilesDisabled?: boolean;
   expectAnalyticsDisabled?: boolean;
+  expectAssistantDisabled?: boolean;
   /** How long the healthz check keeps retrying a sha mismatch (post-deploy settle). */
   shaSettleSeconds?: number;
 }

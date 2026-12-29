@@ -160,6 +160,7 @@ jobs:
               WORKSPACE_ENABLED:false) ARGS+=(--expect-workspace-disabled) ;;
               PROFILES_ENABLED:false) ARGS+=(--expect-profiles-disabled) ;;
               ANALYTICS_ENABLED:false) ARGS+=(--expect-analytics-disabled) ;;
+              IN_UI_AGENT_ENABLED:false) ARGS+=(--expect-assistant-disabled) ;;
             esac
           done
           node scripts/smoke.mjs "$BASE_URL" "${ARGS[@]}" | tee smoke-output.txt

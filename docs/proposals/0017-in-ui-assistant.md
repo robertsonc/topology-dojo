@@ -9,7 +9,8 @@ This is Phase 1 of the product spec: one model, signed-in users, staging
 first. It adds a Durable Object migration (`v6`) and a Workers AI binding, and
 ships switched off in production.
 
-**Status:** built, and on staging since 2026-12-28. The automated tests use a
+**Status:** built, on staging since 2026-12-28, and in production since
+2026-12-29 with the flag off. The automated tests use a
 scripted model. The real one passed the acceptance list by hand on staging,
 except that no turn of over a minute could be had; see
 [Staging results](#staging-results).
