@@ -9,6 +9,7 @@
  * accounted for: the header and the indicator say how many, so the way to
  * bring them back is never out of sight.
  */
+import type { Problem } from '../api/validate.js';
 import type { IconName } from './icons.js';
 
 export interface ProblemsSummary {
@@ -153,3 +154,28 @@ export function problemField(p: {
     return { tab: 'document', field: null };
   return null;
 }
+
+/**
+ * What a hidden problem is remembered by: its own text, on a page known by its
+ * id. Its place and its name change when pages are moved, deleted or renamed,
+ * and the choice to hide the problem outlasts that. Of pages that share an id
+ * (a file can have them; it is an error), the later ones are numbered.
+ */
+export function hiddenProblemKey(
+  problem: Problem,
+  pages: readonly { id: string; name: string }[],
+): string {
+  const at = /^page\[(\d+)\]/.exec(problem.where);
+  const page = at && pages[Number(at[1])];
+  if (!page) return `${problem.where}|${problem.message}`;
+  const named = `${at[0]} "${page.name}"`;
+  const head = problem.where.startsWith(named) ? named : at[0];
+  const twins = pages
+    .slice(0, Number(at[1]))
+    .filter((other) => other.id === page.id).length;
+  return `${hiddenPagePrefix(page.id)}${twins ? `~${twins}` : ''}${problem.where.slice(head.length)}|${problem.message}`;
+}
+
+/** What the keys of one page's hidden problems start with. */
+export const hiddenPagePrefix = (pageId: string): string =>
+  `page#${JSON.stringify(pageId)}`;

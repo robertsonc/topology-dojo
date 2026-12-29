@@ -65,6 +65,15 @@ describe('href/tooltip validation', () => {
     expect(hit?.level).toBe('warning');
   });
 
+  it('takes a blank href for no link', () => {
+    for (const href of ['', '  '])
+      expect(
+        validateDocument(doc({ node: { href } })).filter((p) =>
+          p.message.includes('href'),
+        ),
+      ).toEqual([]);
+  });
+
   it('warns on an over-long tooltip', () => {
     const problems = validateDocument(
       doc({ zone: { tooltip: 'x'.repeat(501) } }),

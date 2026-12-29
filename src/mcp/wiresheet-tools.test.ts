@@ -63,11 +63,35 @@ describe('wire sheets through the MCP render tools', () => {
     expect(r.wiresheet).toMatchObject({
       scale: '1:2.5',
       panels: 3,
-      cables: 12,
+      // Seven links; two run to nodes without a panel, so 12 plugged ends.
+      cables: 7,
     });
     expect(
       r.findings.filter((f) => f.message.startsWith('wire sheet')),
     ).toEqual([]);
+  });
+
+  it('inspect_render counts cables, not their ends', async () => {
+    const { store, call } = setup();
+    const cables = async (keep: number, overlay = false): Promise<number> => {
+      const doc = branchWiresheetDoc();
+      const page = doc.pages[0]!;
+      // The fixture's last four links run from panel to panel.
+      const plugged = page.links.slice(-4);
+      page.links = plugged.slice(0, keep);
+      if (overlay)
+        page.links.push({ id: 'vpn', type: 'tunnel', from: 'ec1', to: 'sw' });
+      const topologyId = store.import(serializeDoc(doc)).id;
+      const r = (await call('inspect_render', { topologyId })) as {
+        wiresheet: { cables: number };
+      };
+      return r.wiresheet.cables;
+    };
+    expect([await cables(0), await cables(1), await cables(2)]).toEqual([
+      0, 1, 2,
+    ]);
+    // A tunnel is plugged into no port.
+    expect(await cables(2, true)).toBe(2);
   });
 
   it('export_topology renders the sheet to PNG and PDF', async () => {

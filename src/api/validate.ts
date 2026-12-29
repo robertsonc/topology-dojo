@@ -290,7 +290,8 @@ function validateDocumentUnscoped(doc: TopologyDocument): Problem[] {
     where: string,
   ): void => {
     const h = cfg.href;
-    if (h !== undefined) {
+    // A blank address is no link, and there is nothing in it to correct.
+    if (h !== undefined && !(typeof h === 'string' && !h.trim())) {
       if (typeof h !== 'string') warn(where, 'href must be a string URL');
       else if (/^\s*javascript:/i.test(h))
         err(where, 'href must not use the javascript: scheme');

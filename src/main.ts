@@ -175,6 +175,7 @@ import { barColours } from './ui/palettes.js';
 import {
   layerOptions,
   linkFieldHtml,
+  linkFieldValue,
   parentZoneOptions,
   type RefOption,
   refSelectHtml,
@@ -250,7 +251,12 @@ import {
   type PageElements,
 } from './ui/page-elements.js';
 import { elementNames, type ElementNames } from './ui/element-names.js';
-import { problemField, problemsDockView } from './ui/problems-dock.js';
+import {
+  hiddenPagePrefix,
+  hiddenProblemKey,
+  problemField,
+  problemsDockView,
+} from './ui/problems-dock.js';
 import {
   typeOptionGroups,
   type TypeChoice,
@@ -1776,7 +1782,10 @@ function loadDoc(
         fitted: viewIsFitted(),
       }
     : null;
-  if (!sameDocument) editor.resetHistory();
+  if (!sameDocument) {
+    editor.resetHistory();
+    forgetHiddenProblems(next);
+  }
   activeSlot = slot;
   if (slot === 'local') {
     activeShareId = undefined;
@@ -2952,8 +2961,8 @@ function problemText(
 /*
  * Hidden problems: a per-browser view preference, like the badge toggle. A
  * hidden problem is still reported by `validate_topology`; it just stops
- * counting and drawing a badge here. Keyed by the problem's own text, so it
- * reappears if the underlying issue changes.
+ * counting and drawing a badge here. Keyed by its page and its own text (see
+ * `hiddenProblemKey`), so it reappears if the underlying issue changes.
  */
 const HIDDEN_PROBLEMS_KEY = 'tds-problems-hidden';
 const MAX_HIDDEN_PROBLEMS = 500;
@@ -2968,7 +2977,12 @@ try {
   hiddenProblems = new Set();
 }
 let showHiddenProblems = false;
-const problemKey = (p: Problem): string => `${p.where}|${p.message}`;
+const problemKey = (p: Problem): string => hiddenProblemKey(p, doc.pages);
+/* A just-deleted page, held so the bar can offer "Undo delete" until the
+ * chip times out or another frame is deleted. Its stashed editor history is
+ * kept alive with it, so restoring the frame restores its undo stack too. */
+let pendingFrameDelete: { page: Page; index: number; timer: number } | null =
+  null;
 function saveHiddenProblems(): void {
   try {
     localStorage.setItem(
@@ -2978,6 +2992,23 @@ function saveHiddenProblems(): void {
   } catch {
     /* storage unavailable — the choice just lasts for this session */
   }
+}
+
+/**
+ * `next` takes this document's place. Page ids repeat from one document to the
+ * next (an import calls its page `p1`), so what was hidden on a page here says
+ * nothing about the page there, unless it is the same document again.
+ */
+function forgetHiddenProblems(next: TopologyDocument): void {
+  let forgot = false;
+  for (const page of next.pages) {
+    const here = doc.pages.find((p) => p.id === page.id);
+    if (here?.name === page.name && doc.title === next.title) continue;
+    const prefix = hiddenPagePrefix(page.id);
+    for (const key of hiddenProblems)
+      if (key.startsWith(prefix)) forgot = hiddenProblems.delete(key) || forgot;
+  }
+  if (forgot) saveHiddenProblems();
 }
 
 /**
@@ -3036,11 +3067,21 @@ function setProblemsCollapsed(collapsed: boolean): void {
 function renderProblems(): void {
   if (!statusReady) return;
   const all = [...validateDocument(doc), ...analyzeLayout(doc)];
-  // Forget hidden entries whose problem no longer exists.
-  const live = new Set(all.map(problemKey));
   let pruned = false;
+  // Entries from before pages were known by their id.
+  if (hiddenProblems.size)
+    for (const p of all)
+      if (hiddenProblems.delete(`${p.where}|${p.message}`)) {
+        hiddenProblems.add(problemKey(p));
+        pruned = true;
+      }
+  // Forget hidden entries whose problem no longer exists. Those of a page just
+  // deleted wait for as long as the page can be brought back.
+  const live = new Set(all.map(problemKey));
+  const undoable =
+    pendingFrameDelete && hiddenPagePrefix(pendingFrameDelete.page.id);
   for (const key of hiddenProblems)
-    if (!live.has(key)) {
+    if (!live.has(key) && !(undoable && key.startsWith(undoable))) {
       hiddenProblems.delete(key);
       pruned = true;
     }
@@ -4758,7 +4799,11 @@ function wireFields(
         );
       } else {
         el.addEventListener('input', () => {
-          set(key, el.value, !editing);
+          set(
+            key,
+            key === 'href' ? linkFieldValue(el.value) : el.value,
+            !editing,
+          );
           editing = true;
         });
       }
@@ -5292,7 +5337,8 @@ function wireAnnotations(): void {
           } else {
             const kind = el.dataset.akind;
             el.addEventListener('input', () => {
-              let val: unknown = el.value;
+              let val: unknown =
+                key === 'href' ? linkFieldValue(el.value) : el.value;
               if (kind === 'refs')
                 val = el.value.split(/[\s,]+/).filter(Boolean);
               setA(key, val, !editing);
@@ -5713,12 +5759,6 @@ async function downscaleImage(
 
 let dragFrom = -1;
 
-/* A just-deleted page, held so the bar can offer "Undo delete" until the
- * chip times out or another frame is deleted. Its stashed editor history is
- * kept alive with it, so restoring the frame restores its undo stack too. */
-let pendingFrameDelete: { page: Page; index: number; timer: number } | null =
-  null;
-
 /** What the pages bar's play button shows while playing, or while stopped. */
 function playFlipLabel(playing: boolean): string {
   return playing
@@ -6100,6 +6140,7 @@ function deletePage(i: number): void {
   else if (i < current) current -= 1;
   showPage(doc.pages[current]!);
   renderFilmstrip();
+  renderProblems(); // the pages after it have new numbers
   markDirty();
 }
 
@@ -6111,6 +6152,7 @@ function reorderPage(from: number, to: number): void {
   doc.pages.splice(to, 0, moved!);
   current = doc.pages.indexOf(cur);
   renderFilmstrip();
+  renderProblems(); // the pages it passed have new numbers
   markDirty();
 }
 
@@ -6141,6 +6183,8 @@ function selectPage(i: number): void {
   });
   updateFramesIndicator();
   scrollActiveFrameIntoView();
+  // The list, its count and the badges are those of the page on show.
+  renderProblems();
 }
 
 /* Toolbar */

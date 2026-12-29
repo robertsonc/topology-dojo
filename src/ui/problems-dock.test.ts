@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { problemField, problemsDockView } from './problems-dock.js';
+import {
+  hiddenProblemKey,
+  problemField,
+  problemsDockView,
+} from './problems-dock.js';
 
 const base = { visible: 0, errors: 0, hidden: 0, collapsedPref: null };
 
@@ -184,5 +188,36 @@ describe('problems on other pages', () => {
     expect(v.collapsed).toBe(false);
     expect(v.statusIcon).toBe('warning');
     expect(v.statusTitle).toMatch(/^No problems on this page, 3 on other/);
+  });
+});
+
+describe('what a hidden problem is remembered by', () => {
+  const key = (where: string, pages: { id: string; name: string }[]): string =>
+    hiddenProblemKey(
+      { level: 'warning', where, message: 'has no links' },
+      pages,
+    );
+  const one = { id: 'p1', name: 'One' };
+  const two = { id: 'p2', name: 'Two "b"' };
+
+  it('is its page, wherever the page stands and whatever it is called', () => {
+    const before = key('page[1] "Two "b"" node "x"', [one, two]);
+    expect(key('page[0] "Two "b"" node "x"', [two, one])).toBe(before);
+    expect(key('page[0] "New" node "x"', [{ ...two, name: 'New' }])).toBe(
+      before,
+    );
+    expect(key('page[0] "One" node "x"', [one, two])).not.toBe(before);
+  });
+
+  it('tells apart two pages that share an id', () => {
+    const pages = [one, { id: 'p1', name: 'One' }];
+    expect(key('page[1] "One" node "x"', pages)).not.toBe(
+      key('page[0] "One" node "x"', pages),
+    );
+  });
+
+  it('is its text alone when it is about no page', () => {
+    expect(key('document', [one])).toBe('document|has no links');
+    expect(key('page[4] "Gone"', [one])).toBe('page[4] "Gone"|has no links');
   });
 });
