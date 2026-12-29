@@ -222,8 +222,9 @@ As of this review (`main` @ `e99b012`, PR #300 merged 2026-11-08):
   half of `IMPLEMENTATION_PLAN.md` initiative
   O landed 2026-07-19: alert matrix + severity model (`docs/ALERTS.md`),
   Cloudflare human checklist (`docs/CLOUDFLARE_OPERATOR_RUNBOOK.md`),
-  game-day framework + evidence template (`docs/GAME_DAY.md`), hourly (since
-  proposal 0007; daily before) + on-demand production verification
+  game-day framework + evidence template (`docs/GAME_DAY.md`), scheduled (cron
+  hourly since proposal 0007, daily before; about three runs a day in practice,
+  see `docs/ALERTS.md`) + on-demand production verification
   (`production-verify.yml`, deduplicated `production-smoke` issues, deployed
   SHA asserted against the GitHub Deployments record), a 15-check
   smoke (14 when it landed; `mcp-apikey-unauth` arrived with proposal 0005)
@@ -691,4 +692,5 @@ is recorded here, so the boxes stay unchecked until the owner confirms._
       external contributors".
 - [ ] Create the `release-freeze` label.
 - [ ] Watch the first unattended release end to end, then confirm the next
-      hourly `Production Verify` reports "deployed SHA matches the record".
+      `Production Verify` (dispatch it, the schedule runs late) reports
+      "deployed SHA matches the record".
