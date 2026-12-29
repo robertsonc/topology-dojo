@@ -153,11 +153,13 @@ describe('check-wrangler-env: synthetic fixtures', () => {
     expect(codesOf(checkWranglerConfig(config))).toEqual(['ai-gateway-shared']);
   });
 
-  it('keeps the assistant off in production until it is accepted (0017)', () => {
+  it('runs the assistant in production behind a gateway of its own (0017)', () => {
     const config = parseWranglerJsonc(
       readFileSync(WRANGLER_JSONC_PATH, 'utf8'),
     );
-    expect(config.vars?.IN_UI_AGENT_ENABLED).toBe('false');
+    expect(config.vars?.IN_UI_AGENT_ENABLED).toBe('true');
+    // The gateway holds the spending limits. An empty name would go without.
+    expect(config.vars?.IN_UI_AGENT_GATEWAY).toBe('topology-dojo-chat');
   });
 
   it('flags migration drift between staging and top-level', () => {

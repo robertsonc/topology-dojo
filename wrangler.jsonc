@@ -71,10 +71,10 @@
     // In-app assistant (proposal 0017 / migration v6): opt-in flag
     // (worker/env.ts assistantEnabled — only the literal "true" enables) for
     // the /api/agent routes and the editor's Assistant button. Every message
-    // costs Workers AI usage. Production stays "false" until the staging
-    // acceptance in proposal 0017 passes AND the gateway below exists with its
-    // spending limit. Forward-only recovery: redeploy with "false".
-    "IN_UI_AGENT_ENABLED": "false",
+    // costs Workers AI usage, for anyone who signs in, so the gateway below
+    // must exist with its spending limits. Forward-only recovery: redeploy with
+    // "false", never roll back across v6.
+    "IN_UI_AGENT_ENABLED": "true",
     // AI Gateway for the assistant's model calls (created in the dashboard;
     // see docs/DEPLOYMENT_RUNBOOK.md). Unused while the flag is off.
     "IN_UI_AGENT_GATEWAY": "topology-dojo-chat",
@@ -138,8 +138,9 @@
     // bootstrapped inert, then activated by the current top-level
     // ANALYTICS_ENABLED value. Must stay identical to staging migrations.
     { "tag": "v5", "new_sqlite_classes": ["AnalyticsLog"] },
-    // In-app assistant: the TopologyChat DO class. Append-only. Ships inert
-    // while IN_UI_AGENT_ENABLED is "false".
+    // In-app assistant: the TopologyChat DO class. Append-only. It was
+    // bootstrapped inert, then activated by the current top-level
+    // IN_UI_AGENT_ENABLED value.
     { "tag": "v6", "new_sqlite_classes": ["TopologyChat"] },
   ],
   "observability": { "enabled": true },
