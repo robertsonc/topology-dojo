@@ -5722,38 +5722,39 @@ async function downscaleImage(
   maxDim: number,
   maxBytes: number,
 ): Promise<{ uri: string; w: number; h: number }> {
-  const url = URL.createObjectURL(f);
-  try {
-    const img = new Image();
-    await new Promise<void>((res, rej) => {
-      img.onload = () => res();
-      img.onerror = () => rej(new Error('not a readable image file'));
-      img.src = url;
-    });
-    const alphaCapable = ['image/png', 'image/svg+xml', 'image/webp'].includes(
-      f.type,
-    );
-    let scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(img.width * scale));
-      canvas.height = Math.max(1, Math.round(img.height * scale));
-      canvas
-        .getContext('2d')!
-        .drawImage(img, 0, 0, canvas.width, canvas.height);
-      // First try keeps transparency (PNG); later passes trade it for size.
-      const uri =
-        alphaCapable && attempt === 0
-          ? canvas.toDataURL('image/png')
-          : canvas.toDataURL('image/jpeg', Math.max(0.4, 0.85 - attempt * 0.1));
-      if (uri.length <= maxBytes)
-        return { uri, w: canvas.width, h: canvas.height };
-      scale *= 0.7;
-    }
-    throw new Error('image is too large even after downscaling');
-  } finally {
-    URL.revokeObjectURL(url);
+  // As a data: URL: the page's security policy lets images load from there and
+  // not from a blob: URL (worker/csp.ts).
+  const url = await new Promise<string>((res, rej) => {
+    const reader = new FileReader();
+    reader.onload = () => res(String(reader.result));
+    reader.onerror = () => rej(new Error('the file could not be read'));
+    reader.readAsDataURL(f);
+  });
+  const img = new Image();
+  await new Promise<void>((res, rej) => {
+    img.onload = () => res();
+    img.onerror = () => rej(new Error('not a readable image file'));
+    img.src = url;
+  });
+  const alphaCapable = ['image/png', 'image/svg+xml', 'image/webp'].includes(
+    f.type,
+  );
+  let scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    // First try keeps transparency (PNG); later passes trade it for size.
+    const uri =
+      alphaCapable && attempt === 0
+        ? canvas.toDataURL('image/png')
+        : canvas.toDataURL('image/jpeg', Math.max(0.4, 0.85 - attempt * 0.1));
+    if (uri.length <= maxBytes)
+      return { uri, w: canvas.width, h: canvas.height };
+    scale *= 0.7;
   }
+  throw new Error('image is too large even after downscaling');
 }
 
 let dragFrom = -1;

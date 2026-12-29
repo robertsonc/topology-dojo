@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
+import { CSP } from './worker/csp.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -45,6 +46,9 @@ function vendorCacheBust(): Plugin {
 export default defineConfig({
   root: '.',
   plugins: [vendorCacheBust()],
+  // What the Worker sends with the app in production (worker/csp.ts).
+  server: { headers: { 'content-security-policy': CSP } },
+  preview: { headers: { 'content-security-policy': CSP } },
   build: {
     target: 'es2022',
     outDir: 'dist',
