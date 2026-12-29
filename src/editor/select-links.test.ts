@@ -237,16 +237,24 @@ describe('links selected together with nodes', () => {
     expect(h.editor.page.links.every((l) => l.locked)).toBe(true);
   });
 
-  it('Cut never deletes a link the clipboard did not take', () => {
+  it('Cut takes every selected link, and paste brings every one back', () => {
     const h = harness(scene());
     h.editor.selectAll();
     h.click(800, 450, { shiftKey: true }); // node d out: cd leads out
     h.click(500, 450, { shiftKey: true }); // node c out as well
-    expect(links(h)).toContain('cd');
-    h.editor.cut(); // a, b, an1 and the link between a and b
-    expect(h.editor.page.links.map((l) => l.id)).toEqual(['cd']);
+    expect(links(h)).toEqual(['ab', 'bc', 'cd', 'c-an']);
+    h.editor.cut(); // a, b, an1 and the four links
+    expect(h.editor.page.links).toEqual([]);
     h.editor.paste();
-    expect(h.editor.page.links).toHaveLength(2);
+    const page = h.editor.page;
+    const [a, b] = page.nodes.slice(-2).map((n) => n.id);
+    // What was cut is joined to its copy; c and d never left the page.
+    expect(page.links.map((l) => [l.from, l.to])).toEqual([
+      [a, b],
+      [b, 'c'],
+      ['c', 'd'],
+      ['c', page.anchors[0]!.id],
+    ]);
   });
 
   it('is not renamed, and undo drops only what is gone', () => {

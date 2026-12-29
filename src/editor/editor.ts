@@ -34,7 +34,7 @@ import {
 import { builtinNodeLabel, isBuiltinNodeType } from '../api/builtins.js';
 import { nodeLabelLines } from '../render/node-labels.js';
 import { nodeLabelRect } from '../render/label-placement.js';
-import { cloneElements } from './clone.js';
+import { cloneAnnotations, cloneElements } from './clone.js';
 import { courseBeside } from './parallel-links.js';
 import {
   zoneEdgeAt,
@@ -62,6 +62,7 @@ import type {
   DocumentStep,
   StepDirection,
 } from '../workspace/document-step.js';
+import { sameSource, type Sourced } from '../api/source.js';
 import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
 import { captionBounds } from '../render/caption.js';
 import {
@@ -333,6 +334,37 @@ const CENTRE_LABEL_KEYS: ReadonlySet<string> = new Set([
 /** How far (x and y) a pasted or duplicated copy lands from its original. */
 const CLONE_STEP = 24;
 
+/** Elements copied as one block: whatever belongs to it travels with it. */
+interface Block {
+  nodes: NodeConfig[];
+  links: LinkConfig[];
+  anchors: AnchorConfig[];
+  /** The flows that run inside the block from their first stop to the last. */
+  flowPaths: FlowPathConfig[];
+  /** The badges on the block's nodes. */
+  policyMarkers: PolicyMarkerConfig[];
+}
+
+/** What copy and cut leave for paste. */
+interface Clip extends Block {
+  /**
+   * Links that lead out of the block, or were taken without any block: a
+   * paste joins them to the things they joined, where those are on the page.
+   */
+  loose: LinkConfig[];
+  /**
+   * The zones the nodes are in, each with those of its members that were
+   * taken. `whole`: that is all of them.
+   */
+  zones: { zone: ZoneConfig; whole: boolean }[];
+  /** What was cut out of the frame's emphasis. `all`: nothing was left in it. */
+  emphasis: { ids: string[]; all: boolean };
+  /** Taken off the page (cut), so a paste puts it back where it belonged. */
+  cut: boolean;
+  /** The page it was taken from; null once another document is open. */
+  home: string | null;
+}
+
 /** How much room `quickConnect` keeps from the glyphs already on the page:
  * enough that neither covers the other's caption. */
 const SPOT_CLEARANCE = 40;
@@ -563,6 +595,8 @@ export class Editor {
   private selAnchors: ReadonlySet<string> = new Set<string>();
   private anchorSeq = 0;
   private zoneSeq = 0;
+  private flowSeq = 0;
+  private markerSeq = 0;
   /** The selected zone region (clicked on canvas), or null. */
   private zoneSel: string | null = null;
   /**
@@ -599,11 +633,7 @@ export class Editor {
     moved: boolean;
   } | null = null;
   /** Copy/paste buffer (cloned elements, page-independent). */
-  private clipboard: {
-    nodes: NodeConfig[];
-    links: LinkConfig[];
-    anchors: AnchorConfig[];
-  } | null = null;
+  private clipboard: Clip | null = null;
   /** Format-painter buffer: a copied node/link style to brush onto others. */
   private formatClip: {
     kind: 'node' | 'link';
@@ -2730,6 +2760,17 @@ export class Editor {
   }
 
   /**
+   * Call before `setPage` when another document takes the place of this one:
+   * its history goes, and what is on the clipboard no longer has a page to go
+   * back to. Ids repeat across documents (see `resetHistory`), so a zone or a
+   * node here with the same id is not the one it was taken from.
+   */
+  leaveDocument(): void {
+    this.resetHistory();
+    if (this.clipboard) this.clipboard.home = null;
+  }
+
+  /**
    * Record a change to several pages, already made, as one undo step on each
    * page it changed and on the page being shown, so Ctrl+Z right after it
    * takes it back wherever the person is looking.
@@ -2993,6 +3034,12 @@ export class Editor {
   }
   private newZoneId(): string {
     return `z${Date.now().toString(36)}${(this.zoneSeq++).toString(36)}`;
+  }
+  private newFlowPathId(): string {
+    return `fp${Date.now().toString(36)}${(this.flowSeq++).toString(36)}`;
+  }
+  private newMarkerId(): string {
+    return `pm${Date.now().toString(36)}${(this.markerSeq++).toString(36)}`;
   }
   private newAnchorId(): string {
     return `a${Date.now().toString(36)}${(this.anchorSeq++).toString(36)}`;
@@ -3823,17 +3870,14 @@ export class Editor {
 
   /**
    * What copy, cut and duplicate take with them: the selected nodes and
-   * anchors, the links that stay whole inside that block, and the anchors
-   * those links end on. An anchor is a wire's loose end: a link from a
+   * anchors, the links that stay whole inside that block, the anchors those
+   * links end on, the flows that stay whole inside it, and the policy markers
+   * on its nodes. An anchor is a wire's loose end: a link from a
    * selected element to an anchor travels with the element, and takes the
    * anchor along whether or not it was selected itself. A link to a node
    * that is not selected is left behind, as before.
    */
-  private carried(): {
-    nodes: NodeConfig[];
-    links: LinkConfig[];
-    anchors: AnchorConfig[];
-  } | null {
+  private carried(): Block | null {
     if (this.sel.size === 0 && this.selAnchors.size === 0) return null;
     const picked = (id: string): boolean =>
       this.sel.has(id) || this.selAnchors.has(id);
@@ -3851,36 +3895,105 @@ export class Editor {
           if (anchorIds.has(end)) taken.add(end);
       return whole;
     });
+    const nodes = this.page.nodes.filter((n) => this.sel.has(n.id));
+    const anchors = this.page.anchors.filter((a) => taken.has(a.id));
+    const inside = new Set([...nodes, ...anchors].map((el) => el.id));
     return {
-      nodes: this.page.nodes.filter((n) => this.sel.has(n.id)),
+      nodes,
       links,
-      anchors: this.page.anchors.filter((a) => taken.has(a.id)),
+      anchors,
+      flowPaths: this.page.flowPaths.filter(
+        (f) =>
+          f.waypoints?.length > 0 && f.waypoints.every((id) => inside.has(id)),
+      ),
+      policyMarkers: this.page.policyMarkers.filter((m) =>
+        this.sel.has(m.nodeId),
+      ),
     };
   }
 
-  /** Copy the selection (see `carried`) into the clipboard. */
-  copySelection(): void {
-    const block = this.carried();
-    if (block) this.clipboard = structuredClone(block);
+  /** The clipboard for `block` and the `loose` links; null when both are empty. */
+  private clip(
+    block: Block | null,
+    loose: LinkConfig[],
+    cut: boolean,
+  ): Clip | null {
+    if (!block && loose.length === 0) return null;
+    const { nodes, links, anchors } = block ?? {
+      nodes: [],
+      links: [],
+      anchors: [],
+    };
+    const taken = new Set(
+      [...nodes, ...links, ...anchors, ...loose].map((el) => el.id),
+    );
+    const lit = this.page.emphasis ?? [];
+    return structuredClone({
+      nodes,
+      links,
+      anchors,
+      flowPaths: block?.flowPaths ?? [],
+      policyMarkers: block?.policyMarkers ?? [],
+      loose,
+      zones: this.page.zones.flatMap((zone) => {
+        const members = this.zoneMemberIds(zone.id);
+        const inside = members.filter((id) => this.sel.has(id));
+        if (inside.length === 0) return [];
+        return [
+          {
+            zone: { ...zone, nodes: inside },
+            whole: inside.length === members.length,
+          },
+        ];
+      }),
+      emphasis: {
+        ids: lit.filter((id) => taken.has(id)),
+        all: lit.every((id) => taken.has(id)),
+      },
+      cut,
+      home: this.page.id,
+    });
   }
 
   /**
-   * Copy then delete the selection. What went to the clipboard leaves the
-   * page: besides the selection, an anchor that was only carried along goes
+   * Copy the selection (see `carried`) into the clipboard. Links selected on
+   * their own are copied as they are; next to a block, only the ones inside
+   * it are.
+   */
+  copySelection(): void {
+    const block = this.carried();
+    const clip = this.clip(block, block ? [] : this.pickedLinks(), false);
+    if (clip) this.clipboard = clip;
+  }
+
+  /** The selected links, in page order. */
+  private pickedLinks(): LinkConfig[] {
+    const ids = new Set(this.selectedLinkIds());
+    return this.page.links.filter((l) => ids.has(l.id));
+  }
+
+  /**
+   * Copy then delete the selection, every selected link included: one that
+   * leads out of the block, or is selected on its own, is kept as a loose link
+   * (see `Clip`). What went to the clipboard leaves the page: besides the
+   * selection, an anchor that was only carried along goes
    * too when the cut leaves it without any link (it would stay behind as a
    * stray point, and the paste brings back its copy). Locked elements are
    * copied but stay where they are (see `deleteSelected`).
    */
   cut(): void {
     const block = this.carried();
-    if (!block) return;
-    this.clipboard = structuredClone(block);
+    const whole = new Set(block?.links);
+    const loose = this.pickedLinks().filter((l) => !whole.has(l));
+    const clip = this.clip(block, loose, true);
+    if (!clip) return;
+    this.clipboard = clip;
     // The links the delete below takes with it: those with an end that goes
     // (a locked node stays, and so do its links).
     const doomed = this.deletable();
     const goes = (id: string): boolean =>
       doomed.nodes.has(id) || doomed.anchors.has(id);
-    const orphaned = block.anchors
+    const orphaned = (block?.anchors ?? [])
       .filter((a) => !this.selAnchors.has(a.id))
       .filter((a) =>
         this.page.links.every(
@@ -3889,20 +4002,21 @@ export class Editor {
             goes(l.from === a.id ? l.to : l.from),
         ),
       );
-    // Links selected with the block go only as part of it: one the clipboard
-    // did not take (it leads out of the block) stays on the page.
     this.setSelection({
       nodes: this.sel,
       anchors: [...this.selAnchors, ...orphaned.map((a) => a.id)],
+      links: this.selectedLinkIds(),
     });
     this.deleteSelected();
   }
 
   /** Whether the clipboard holds something that `paste()` would place. */
   canPaste(): boolean {
+    const clip = this.clipboard;
+    if (!clip) return false;
     return (
-      !!this.clipboard &&
-      this.clipboard.nodes.length + this.clipboard.anchors.length > 0
+      clip.nodes.length + clip.anchors.length > 0 ||
+      this.looseCopies(clip).length > 0
     );
   }
 
@@ -3920,14 +4034,17 @@ export class Editor {
    * exactly where the copy would go (an earlier paste at the same spot) the
    * copy steps on, down and to the right, so repeated pastes fan out instead
    * of stacking on one spot where they look like a single node.
+   *
+   * Links without a block have no place of their own: they go between the two
+   * things they joined, wherever those are now.
    */
   paste(opts: { at?: { x: number; y: number }; inPlace?: boolean } = {}): void {
     const clip = this.clipboard;
     if (!clip) return;
     const lead = clip.nodes[0] ?? clip.anchors[0];
-    if (!lead) return;
+    if (!lead) return this.placeLoose(clip);
     if (opts.inPlace) {
-      this.placeClones(clip, 0, 0);
+      this.placeClones(clip, 0, 0, clip);
       return;
     }
     const taken = (x: number, y: number): boolean =>
@@ -3952,7 +4069,7 @@ export class Editor {
       const x = lead.x + dx;
       const y = lead.y + dy;
       if (x >= v.x && x <= v.x + v.w && y >= v.y && y <= v.y + v.h) {
-        this.placeClones(clip, dx, dy);
+        this.placeClones(clip, dx, dy, clip);
         return;
       }
       target = { x: v.x + v.w / 2, y: v.y + v.h / 2 };
@@ -3964,7 +4081,113 @@ export class Editor {
       this.snapVal(target.x - (Math.min(...xs) + Math.max(...xs)) / 2),
       this.snapVal(target.y - (Math.min(...ys) + Math.max(...ys)) / 2),
     );
-    this.placeClones(clip, dx, dy);
+    this.placeClones(clip, dx, dy, clip);
+  }
+
+  /**
+   * The clipboard's loose links as they would be pasted on this page now. An
+   * end that was copied too (`points`: original → copy) moves to the copy; the
+   * other must be on the page, or the link is left out. A link that was cut
+   * comes back as itself, which keeps what refers to it (a flow's hop) right.
+   * While the original is still there this is a second link beside it, as
+   * Duplicate makes one.
+   */
+  private looseCopies(
+    clip: Clip,
+    points: ReadonlyMap<string, string> = new Map(),
+  ): LinkConfig[] {
+    if (clip.home === null) return [];
+    const here = new Set(
+      [...this.page.nodes, ...this.page.anchors].map((el) => el.id),
+    );
+    const used = new Set([...here, ...this.page.links.map((l) => l.id)]);
+    const at = (id: string): string | undefined =>
+      points.get(id) ?? (here.has(id) ? id : undefined);
+    return clip.loose.flatMap((l) => {
+      const from = at(l.from);
+      const to = at(l.to);
+      if (from === undefined || to === undefined) return [];
+      const copy: LinkConfig = { ...structuredClone(l), from, to };
+      if (!used.has(l.id)) return [copy];
+      copy.id = this.newLinkId();
+      delete copy.source;
+      delete copy.locked;
+      if (from === l.from && to === l.to)
+        Object.assign(
+          copy,
+          courseBeside(l, this.page.links, from, to, (end) =>
+            resolvePos(this.page, end),
+          ),
+        );
+      return [copy];
+    });
+  }
+
+  /** Paste links that were taken without any block, and select them. */
+  private placeLoose(clip: Clip): void {
+    const links = this.looseCopies(clip);
+    if (links.length === 0) return;
+    this.snapshot();
+    this.page.links.push(...links);
+    this.emitAdds('links', links);
+    this.restoreEmphasis(clip, new Map(links.map((l) => [l.id, l.id])));
+    this.renderArt();
+    this.onChange();
+    this.setSelection({ links: links.map((l) => l.id) });
+    this.renderOverlay();
+  }
+
+  /**
+   * Put pasted nodes (`points`: original → copy) into the zones their
+   * originals were in. Something cut goes back into its zones, the way a drag
+   * leaves it in them; a copy on the page it was copied from does not join. On
+   * another page the same zone (ids carry over from page to page) takes them,
+   * and one that is not there comes along if the block holds all of it.
+   */
+  private pasteZones(clip: Clip, points: ReadonlyMap<string, string>): void {
+    const atHome = clip.home === this.page.id;
+    if (atHome && !clip.cut) return;
+    const made = new Map<string, ZoneConfig>();
+    for (const { zone, whole } of clip.zones) {
+      const nodes = zone.nodes.flatMap((id) => points.get(id) ?? []);
+      const same =
+        clip.home === null
+          ? undefined
+          : this.page.zones.find((z) => z.id === zone.id);
+      if (same) {
+        same.nodes = [...(same.nodes ?? []), ...nodes];
+        this.emitPatch('zones', same.id, { set: { nodes: [...same.nodes] } });
+      } else if (whole && !atHome) {
+        made.set(zone.id, {
+          ...structuredClone(zone),
+          id: this.newZoneId(),
+          nodes,
+        });
+      }
+    }
+    if (made.size === 0) return;
+    const here = new Set(this.page.zones.map((z) => z.id));
+    for (const zone of made.values()) {
+      if (zone.parentZone === undefined) continue;
+      const parent = made.get(zone.parentZone);
+      if (parent) zone.parentZone = parent.id;
+      else if (clip.home === null || !here.has(zone.parentZone))
+        delete zone.parentZone;
+    }
+    this.page.zones.push(...made.values());
+    this.emitAdds('zones', [...made.values()]);
+  }
+
+  /** Spotlight what a cut took out of this frame's emphasis again. */
+  private restoreEmphasis(clip: Clip, ids: ReadonlyMap<string, string>): void {
+    if (!clip.cut || clip.home !== this.page.id) return;
+    // The list is gone though the cut left something in it: it was cleared
+    // since, and stays cleared.
+    if (!this.page.emphasis && !clip.emphasis.all) return;
+    const back = clip.emphasis.ids.flatMap((id) => ids.get(id) ?? []);
+    if (back.length === 0) return;
+    this.page.emphasis = [...new Set([...(this.page.emphasis ?? []), ...back])];
+    this.emitPagePatch({ set: { emphasis: [...this.page.emphasis] } });
   }
 
   /* ── format painter ───────────────────────────────────────────────
@@ -4088,16 +4311,13 @@ export class Editor {
 
   /**
    * Add copies of the elements, moved by (dx, dy) from where the originals
-   * are (one step down and to the right by default), and select them.
+   * are, and select them. `clip` is the clipboard when it is a paste: what the
+   * block was part of (links out of it, zones, the emphasis) is put back.
    */
-  private placeClones(
-    src: { nodes: NodeConfig[]; links: LinkConfig[]; anchors: AnchorConfig[] },
-    dx = CLONE_STEP,
-    dy = dx,
-  ): void {
+  private placeClones(src: Block, dx: number, dy: number, clip?: Clip): void {
     if (src.nodes.length === 0 && src.anchors.length === 0) return;
     this.snapshot();
-    const { nodes, links, anchors } = cloneElements(
+    const { nodes, links, anchors, ids } = cloneElements(
       src.nodes,
       src.links,
       {
@@ -4118,12 +4338,51 @@ export class Editor {
       ),
     );
     dropStrayCalloutTargets(nodes, here);
+    const { flowPaths, policyMarkers } = cloneAnnotations(
+      src.flowPaths,
+      src.policyMarkers,
+      ids,
+      {
+        flowId: () => this.newFlowPathId(),
+        markerId: () => this.newMarkerId(),
+      },
+    );
+    // The same for a marker's flow that did not come along.
+    const flows = new Set(
+      [...(clip?.home === null ? [] : this.page.flowPaths), ...flowPaths].map(
+        (f) => f.id,
+      ),
+    );
+    for (const m of policyMarkers)
+      if (m.flowPathId !== undefined && !flows.has(m.flowPathId))
+        delete m.flowPathId;
+    // An identity from a source system stays with the original while that is
+    // on the page: the next import would merge two elements that share one.
+    dropTakenSource(flowPaths, this.page.flowPaths);
+    dropTakenSource(policyMarkers, this.page.policyMarkers);
+    const loose = clip ? this.looseCopies(clip, ids.points) : [];
+    links.push(...loose);
     this.page.nodes.push(...nodes);
     this.page.links.push(...links);
     this.page.anchors.push(...anchors);
+    this.page.flowPaths.push(...flowPaths);
+    this.page.policyMarkers.push(...policyMarkers);
     this.emitAdds('nodes', nodes);
     this.emitAdds('links', links);
     this.emitAdds('anchors', anchors);
+    this.emitAdds('flowPaths', flowPaths);
+    this.emitAdds('policyMarkers', policyMarkers);
+    if (clip) {
+      this.pasteZones(clip, ids.points);
+      this.restoreEmphasis(
+        clip,
+        new Map([
+          ...loose.map((l): [string, string] => [l.id, l.id]),
+          ...ids.points,
+          ...ids.links,
+        ]),
+      );
+    }
     this.renderArt();
     this.onChange();
     this.setSelection({
@@ -7055,6 +7314,15 @@ function dropStrayCalloutTargets(
       !(typeof n.target === 'string' && reachable.has(n.target))
     )
       delete n.target;
+}
+
+/** Drop the source identity of the `copies` whose original is on the page. */
+function dropTakenSource(copies: Sourced[], onPage: readonly Sourced[]): void {
+  for (const c of copies)
+    if (
+      onPage.some((e) => e.source && c.source && sameSource(e.source, c.source))
+    )
+      delete c.source;
 }
 
 /** True when two id sets hold the same ids. */

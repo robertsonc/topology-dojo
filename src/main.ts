@@ -1783,7 +1783,7 @@ function loadDoc(
       }
     : null;
   if (!sameDocument) {
-    editor.resetHistory();
+    editor.leaveDocument();
     forgetHiddenProblems(next);
   }
   activeSlot = slot;

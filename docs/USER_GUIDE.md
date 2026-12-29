@@ -670,6 +670,16 @@ positions around its auto position; the center cell restores auto placement.
   one step down and to the right of where it was copied from; repeated pastes
   step on instead of stacking. When that spot is out of view (you panned
   away, or pasted onto another page) it lands in the middle of the view.
+- What belongs to the copied elements comes along: the links and flows that run
+  between them, and the policy badges on them. After a **cut**, paste also puts
+  the elements back into the zones they were cut from, and joins the links you
+  had selected to what they joined before. A **copy** on the same page joins no
+  zone; to copy a zone with its contents, duplicate the zone. On another page, a
+  zone comes along when all of its elements do, and a zone that is already there
+  takes them in.
+- A link can be cut or copied on its own. Paste puts it between the same two
+  ends, beside the original if that is still there, so it only works on a page
+  that has both ends.
 - **Ctrl/Cmd+Shift+V** pastes **in place**: at the exact coordinates it was
   copied from. Use it to put the same device at the same position on another
   page of a flipbook.
