@@ -425,3 +425,30 @@ test.describe('G11: the flipbook', () => {
     );
   });
 });
+
+test('H03: Problems says that the wiring of modelled devices is not checked', async ({
+  page,
+}) => {
+  const bound = (sku: string) => ({ hw: { model: sku } });
+  await open(page, {
+    nodes: [node('n1', 300, 300), node('n2', 700, 300)],
+    links: [{ id: 'l1', type: 'line', from: 'n1', to: 'n2' }],
+  });
+  const note = page.locator('#prob-hidden-note');
+  await expect(page.locator('#prob-count')).toHaveText('0');
+  await expect(note).toHaveText('');
+
+  await open(page, {
+    nodes: [
+      node('n1', 300, 300, bound('sw-a')),
+      node('n2', 700, 300, bound('sw-b')),
+    ],
+    links: [{ id: 'l1', type: 'line', from: 'n1', to: 'n2' }],
+  });
+  await expect(note).toHaveText('wiring not checked');
+  await page.locator('#problems-toggle').click();
+  await expect(page.locator('#prob-wiring')).toBeVisible();
+  await expect(page.locator('#prob-wiring')).toContainText(
+    'not checked in the editor',
+  );
+});

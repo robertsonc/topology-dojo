@@ -21,6 +21,9 @@ export interface ProblemsSummary {
   hidden: number;
   /** Problems of other pages, while only this page's are shown. */
   elsewhere?: number;
+  /** Devices are bound to hardware models, whose wiring rules need the
+   * catalog, which the browser does not have: nobody checked them here. */
+  wiringUnchecked?: boolean;
   /**
    * The user's own choice for the dock: true = closed, false = open, null if
    * they have never opened or closed it.
@@ -33,7 +36,8 @@ export interface ProblemsDockView {
   collapsed: boolean;
   /** The count badge on the dock header: the problems that are shown. */
   count: string;
-  /** Header note: problems on other pages and hidden ones, empty when none. */
+  /** Header note: problems on other pages, hidden ones, and wiring that was not
+   * checked; empty when none. */
   hiddenNote: string;
   /** The worst level among the shown problems. */
   severity: 'error' | 'warn' | 'none';
@@ -55,6 +59,7 @@ export function problemsDockView(p: ProblemsSummary): ProblemsDockView {
   const hiddenNote = [
     elsewhere > 0 ? `${elsewhere} on other pages` : '',
     p.hidden > 0 ? `${p.hidden} hidden` : '',
+    p.wiringUnchecked ? 'wiring not checked' : '',
   ]
     .filter(Boolean)
     .join(', ');
@@ -63,7 +68,7 @@ export function problemsDockView(p: ProblemsSummary): ProblemsDockView {
   // as something to list: closing the dock whenever none are shown would
   // take the "show / restore" footer away from under the pointer.
   const collapsed =
-    p.visible === 0 && p.hidden === 0 && elsewhere === 0
+    p.visible === 0 && p.hidden === 0 && elsewhere === 0 && !p.wiringUnchecked
       ? true
       : (p.collapsedPref ?? true);
 
@@ -85,6 +90,10 @@ export function problemsDockView(p: ProblemsSummary): ProblemsDockView {
     statusIcon = 'check';
     statusLabel = hiddenNote;
     statusTitle = `No problems shown, ${hiddenNote} — open Problems to show or restore them`;
+  } else if (p.wiringUnchecked) {
+    statusIcon = 'check';
+    statusLabel = hiddenNote;
+    statusTitle = 'No problems found, wiring not checked — open Problems';
   } else {
     statusIcon = 'check';
     statusLabel = '';
@@ -99,6 +108,19 @@ export function problemsDockView(p: ProblemsSummary): ProblemsDockView {
     statusLabel,
     statusTitle,
   };
+}
+
+/**
+ * What the list says about the wiring of hardware-bound devices: that it was
+ * not checked here, against which catalog it is judged, and who can.
+ */
+export function wiringNote(catalogVersion: string | undefined): string {
+  return (
+    'Wiring between devices with a hardware model (ports, speeds, optics) is ' +
+    'not checked in the editor. Ask the assistant or a connected agent to ' +
+    'validate this diagram' +
+    (catalogVersion ? `; it uses hardware catalog ${catalogVersion}.` : '.')
+  );
 }
 
 /** Where in the properties panel a problem is fixed: the tab that shows it

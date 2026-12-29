@@ -3,6 +3,7 @@ import {
   hiddenProblemKey,
   problemField,
   problemsDockView,
+  wiringNote,
 } from './problems-dock.js';
 
 const base = { visible: 0, errors: 0, hidden: 0, collapsedPref: null };
@@ -44,6 +45,22 @@ describe('problemsDockView', () => {
     expect(view.collapsed).toBe(false);
     expect(view.count).toBe('0');
     expect(view.hiddenNote).toBe('1 hidden');
+  });
+
+  it('does not call a diagram clean when its wiring was not checked', () => {
+    const view = problemsDockView({
+      ...base,
+      wiringUnchecked: true,
+      collapsedPref: false,
+    });
+    expect(view.count).toBe('0');
+    expect(view.hiddenNote).toBe('wiring not checked');
+    expect(view.statusLabel).toBe('wiring not checked');
+    expect(view.statusTitle).toContain('wiring not checked');
+    // There is something to read in the list, so it opens.
+    expect(view.collapsed).toBe(false);
+    expect(wiringNote('0123456789ab')).toContain('catalog 0123456789ab');
+    expect(wiringNote(undefined)).not.toContain('catalog');
   });
 
   it('says how many problems are hidden, in the header and the status bar', () => {

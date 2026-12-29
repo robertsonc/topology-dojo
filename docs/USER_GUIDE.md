@@ -2399,7 +2399,9 @@ parameters are in the [MCP guide](../src/mcp/README.md#exports).
 The MCP servers carry a hardware catalog of real device models (panel
 geometry, interface names, speeds, optics). It is an agent-side capability:
 the browser editor has no catalog and draws these pages as ordinary logical
-pages.
+pages. Its **Problems** panel cannot judge the wiring of devices bound to a
+model, and says so; the assistant and connected agents can
+(**validate_topology**).
 
 1. **list_hardware** / **describe_hardware** find a model and its interfaces.
 2. **bind_hardware** binds a node to a model (`sku`, `stackMembers`, `face`).

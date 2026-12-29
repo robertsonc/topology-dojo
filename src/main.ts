@@ -245,6 +245,7 @@ import {
 import { enablePaletteDrag } from './ui/palette-drag.js';
 import { findInDocument, type FindMatch } from './ui/find.js';
 import type { WheelMode } from './editor/wheel.js';
+import { docHasBindings } from './api/hardware.js';
 import { importConfirmText, openedFileText } from './ui/replace-document.js';
 import {
   indexPageElements,
@@ -257,6 +258,7 @@ import {
   hiddenProblemKey,
   problemField,
   problemsDockView,
+  wiringNote,
 } from './ui/problems-dock.js';
 import {
   typeOptionGroups,
@@ -3103,11 +3105,13 @@ function renderProblems(): void {
   const hiddenCount = scoped.length - problems.length;
   const elsewhere = all.filter(shown).length - problems.length;
   const errors = problems.filter((p) => p.level === 'error').length;
+  const wiringUnchecked = docHasBindings(doc);
   problemsView = problemsDockView({
     visible: problems.length,
     errors,
     hidden: hiddenCount,
     elsewhere,
+    wiringUnchecked,
     collapsedPref: problemsPref,
   });
 
@@ -3196,6 +3200,9 @@ function renderProblems(): void {
             ? 'No problems on this page.'
             : 'No problems — validation and layout are clean.'
       }</div>`) +
+    (wiringUnchecked
+      ? `<div class="hint prob-empty" id="prob-wiring">${esc(wiringNote(doc.catalogVersion))}</div>`
+      : '') +
     footer;
 
   problemsPanel
