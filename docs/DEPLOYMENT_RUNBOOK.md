@@ -299,8 +299,8 @@ every event):
 > since `v5`; the two later flags, `API_KEYS_ENABLED` (staging `"true"`,
 > production `"false"`) and `LIVE_DATA_ENABLED` (`"false"` in both), have no
 > Durable Object or migration and are routine releases to change. `v6`
-> (`TopologyChat`, proposal 0017) is in the repository and has not been released:
-> see its section below. The `v3`–`v5` sections below are completed rollout examples,
+> (`TopologyChat`, proposal 0017) was released to production on 2026-12-29 with
+> `IN_UI_AGENT_ENABLED` `"false"`; its Gate C is pending, see its section below. The `v3`–`v5` sections below are completed rollout examples,
 > retained because they show the required three-gate pattern. For a new tag,
 > copy the pattern with the new class/binding/flag; do not repeat a completed
 > bootstrap or treat these examples as pending work. Where an example says
@@ -444,7 +444,7 @@ gate fails **closed** if it is ever unset.
    Note: analytics only capture data **going forward**; there is no historical
    backfill of logins that happened before activation.
 
-### Pending: migration `v6` — `TopologyChat` (in-app assistant)
+### Pending activation: migration `v6` — `TopologyChat` (in-app assistant)
 
 Proposal [0017](proposals/0017-in-ui-assistant.md). `IN_UI_AGENT_ENABLED` is
 **opt-in** (only `"true"` enables it) and is `"false"` in production, so the
@@ -480,15 +480,21 @@ of December 2026; they were not run from this repository.
    to the staging script, where the flag is `"true"`. The Worker now has a
    Workers AI binding: if the upload is refused for a permission, the staging
    deploy token needs Workers AI access. Run the smoke, then the staging
-   acceptance list in the proposal. For the forward-recovery drill, redeploy
-   staging with the flag `"false"` and check that the editor, workspaces and
-   `/mcp` are unaffected and that timelines still show earlier assistant turns.
+   acceptance list in the proposal. _Done 2026-12-28 on `a060721`._
 2. **Gate B — production bootstrap (inert).** The merge is held at
    `migration-guard`. Release it by dispatching `release.yml` from `main` with
    `apply_migration_tag=v6`. Confirm `v6` and the `CHAT_AGENT` binding, run the
-   normal smoke, and check that the editor shows no Assistant button.
-3. **Gate C — activation.** After the staging acceptance passes and the
-   production gateway exists, merge a one-line PR that sets the top-level
+   normal smoke, and check that the editor shows no Assistant button. _Released
+   2026-12-29: `3e1d3e8`, version `d44f8834-d5ec-41d6-a574-a2a181f50f6c`._
+3. **Forward-recovery drill, on staging.** The owner moved it here from Gate A,
+   as production has nothing to switch off before Gate C. Dispatch
+   `deploy-staging.yml` with `assistant_enabled=false`; its smoke
+   asserts the 503, and a `ref` too old for that check is refused. Check that the
+   editor, workspaces and `/mcp` are unaffected and that timelines still show
+   earlier assistant turns. Then dispatch it with every override at `config`,
+   whose smoke asserts that the assistant is back.
+4. **Gate C — activation.** After the drill passes and the production gateway
+   exists, merge a one-line PR that sets the top-level
    `"IN_UI_AGENT_ENABLED": "true"`. Watch the `assistant_turn` log lines and the
    gateway's spend through the observation window. Recover by deploying the
    flag as `"false"`; never roll back across `v6`.
@@ -501,24 +507,25 @@ of December 2026; they were not run from this repository.
 environment at any time. The full check list (locked by
 `src/testing/smoke-checks.test.ts`; update both together):
 
-| Check               | Request                                       | Expected                                                                                                 |
-| ------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `healthz`           | `GET /healthz`                                | `200 { ok: true, sha, workspaceEnabled }`, no secret data; with `--sha`, the deployed-commit assert      |
-| `readyz-unauth`     | `GET /readyz`                                 | `401` — the deep probe must never run unauthenticated                                                    |
-| `app`               | `GET /` without session                       | `200` landing page with guest entry (`/try`); a pre-guest-mode deploy's redirect to `/login` also passes |
-| `guest-entry`       | `GET /try`, then `GET /` with `tdg_guest=1`   | `302 /` setting `tdg_guest`, then `200` app shell without a session; skip on a pre-guest-mode deploy     |
-| `login`             | `GET /login`                                  | `200`, login page with the GitHub affordance                                                             |
-| `me-unauth`         | `GET /api/me`                                 | `401`                                                                                                    |
-| `oauth-metadata`    | `GET /.well-known/oauth-authorization-server` | `200`, valid metadata                                                                                    |
-| `mcp-unauth`        | `POST /mcp` without credentials               | `401`                                                                                                    |
-| `mcp-apikey-unauth` | `POST /mcp` with an unknown `tdk_` API key    | `401` (proposal 0005: unknown keys are rejected like missing credentials, flag on or off)                |
-| `workspaces-unauth` | `GET /api/workspaces`                         | `401`; with `--expect-workspace-disabled`, exactly `503 {"error":"workspace_disabled"}`                  |
-| `profile-unauth`    | `GET /api/profile/preferences`                | `401`; with `--expect-profiles-disabled`, exactly `503 {"error":"profiles_disabled"}`                    |
-| `admin-unauth`      | `GET /api/admin/summary`                      | `401`; with `--expect-analytics-disabled`, exactly `503 {"error":"admin_disabled"}`                      |
-| `share-404`         | `GET /api/topology/nonexistent`               | `404`, controlled JSON error                                                                             |
-| `viewer-shell`      | `GET /v/<nonexistent>` as navigation          | `200` app shell **without** sign-in (public share view stays ungated)                                    |
-| `showcase`          | `GET /showcase/hub-spoke.webp`                | `200` image, ungated (login-page filmstrip asset)                                                        |
-| `fault-inert`       | `GET /__staging/fault` (no token)             | Anything **except** a synthetic fault — proves the staging-only fault gate never fires uncredentialed    |
+| Check               | Request                                       | Expected                                                                                                                                                                                                   |
+| ------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `healthz`           | `GET /healthz`                                | `200 { ok: true, sha, workspaceEnabled }`, no secret data; with `--sha`, the deployed-commit assert                                                                                                        |
+| `readyz-unauth`     | `GET /readyz`                                 | `401` — the deep probe must never run unauthenticated                                                                                                                                                      |
+| `app`               | `GET /` without session                       | `200` landing page with guest entry (`/try`); a pre-guest-mode deploy's redirect to `/login` also passes                                                                                                   |
+| `guest-entry`       | `GET /try`, then `GET /` with `tdg_guest=1`   | `302 /` setting `tdg_guest`, then `200` app shell without a session; skip on a pre-guest-mode deploy                                                                                                       |
+| `login`             | `GET /login`                                  | `200`, login page with the GitHub affordance                                                                                                                                                               |
+| `me-unauth`         | `GET /api/me`                                 | `401`                                                                                                                                                                                                      |
+| `oauth-metadata`    | `GET /.well-known/oauth-authorization-server` | `200`, valid metadata                                                                                                                                                                                      |
+| `mcp-unauth`        | `POST /mcp` without credentials               | `401`                                                                                                                                                                                                      |
+| `mcp-apikey-unauth` | `POST /mcp` with an unknown `tdk_` API key    | `401` (proposal 0005: unknown keys are rejected like missing credentials, flag on or off)                                                                                                                  |
+| `workspaces-unauth` | `GET /api/workspaces`                         | `401`; with `--expect-workspace-disabled`, exactly `503 {"error":"workspace_disabled"}`                                                                                                                    |
+| `profile-unauth`    | `GET /api/profile/preferences`                | `401`; with `--expect-profiles-disabled`, exactly `503 {"error":"profiles_disabled"}`                                                                                                                      |
+| `admin-unauth`      | `GET /api/admin/summary`                      | `401`; with `--expect-analytics-disabled`, exactly `503 {"error":"admin_disabled"}`                                                                                                                        |
+| `assistant-unauth`  | `GET /api/agent/history`                      | `401` where the assistant is on, `503 assistant_disabled` where it is off; with `--expect-assistant <on\|off>`, only that one. A deploy and the nightly staging smoke demand the state that the flags give |
+| `share-404`         | `GET /api/topology/nonexistent`               | `404`, controlled JSON error                                                                                                                                                                               |
+| `viewer-shell`      | `GET /v/<nonexistent>` as navigation          | `200` app shell **without** sign-in (public share view stays ungated)                                                                                                                                      |
+| `showcase`          | `GET /showcase/hub-spoke.webp`                | `200` image, ungated (login-page filmstrip asset)                                                                                                                                                          |
+| `fault-inert`       | `GET /__staging/fault` (no token)             | Anything **except** a synthetic fault — proves the staging-only fault gate never fires uncredentialed                                                                                                      |
 
 `GET /readyz` with a signed-in session is the deeper readiness check (a
 `TOPOLOGY_KV` round-trip, a `TOPOLOGY_REGISTRY` DO echo, and — when
@@ -538,8 +545,8 @@ deployment whose run died after `wrangler deploy` is reported as an
 deduplicated `production-smoke` issue that a later green run closes.
 Staging drills can temporarily override feature flags per deploy through
 `deploy-staging.yml`'s `workspace_enabled` / `profiles_enabled` /
-`analytics_enabled` inputs (staging-only; production flag changes are always
-a reviewed `wrangler.jsonc` commit) — see `GAME_DAY.md`.
+`analytics_enabled` / `assistant_enabled` inputs (staging-only; production flag
+changes are always a reviewed `wrangler.jsonc` commit) — see `GAME_DAY.md`.
 
 ### Browser OAuth smoke
 

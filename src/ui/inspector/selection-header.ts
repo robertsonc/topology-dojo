@@ -52,6 +52,24 @@ export const MORE_COMMANDS: readonly (CommandId | null)[] = [
   'edit.delete',
 ];
 
+/** What the title says when it is pointed at: the id too, unless it is it. */
+const titleTip = ({ title, id }: Pick<SelectionHeader, 'title' | 'id'>) =>
+  id && id !== title ? `${title} (${id})` : title;
+
+/**
+ * Show a new name in a header that is already drawn. The panel is not drawn
+ * again while a field in it is being typed in, and the name may be that field.
+ */
+export function retitleSelectionHeader(
+  root: ParentNode,
+  h: Pick<SelectionHeader, 'title' | 'id'>,
+): void {
+  const el = root.querySelector<HTMLElement>('.insp-head .insp-title');
+  if (!el) return;
+  el.textContent = h.title;
+  el.title = titleTip(h);
+}
+
 export function selectionHeaderHtml(
   h: SelectionHeader,
   commands: CommandRegistry<CommandId>,
@@ -69,12 +87,11 @@ export function selectionHeaderHtml(
     (showId
       ? `<span class="insp-id data" title="Id">${esc(h.id!)}</span>`
       : '');
-  const tip = showId ? `${h.title} (${h.id})` : h.title;
   return (
     `<div class="insp-head" data-kind="${h.kind}">` +
     `<span class="insp-glyph">${icon(KIND_ICONS[h.kind], { size: 20 })}</span>` +
     `<span class="insp-name">` +
-    `<span class="insp-title" title="${esc(tip)}">${esc(h.title)}</span>` +
+    `<span class="insp-title" title="${esc(titleTip(h))}">${esc(h.title)}</span>` +
     `<span class="insp-sub"><span class="insp-h insp-kind">${esc(h.kindLabel)}</span>${sub}</span>` +
     `</span>` +
     `<span class="insp-actions">${lock}` +

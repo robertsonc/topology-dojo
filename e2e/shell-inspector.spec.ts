@@ -543,6 +543,30 @@ test('an anchor waypoint is named in words, and picked from its own group', asyn
   await expect(plain.locator('select.refadd optgroup')).toHaveCount(0);
 });
 
+/* ── the name in the header ──────────────────────────────────────────────── */
+
+test('the header follows a name while it is typed, and the field keeps the caret', async ({
+  page,
+}) => {
+  await bootEditor(page);
+  await clickNode(page, 'fw');
+  const title = page.locator('#inspector .insp-title');
+  const label = page.locator('#inspector input[data-key="label"]');
+  await label.fill('');
+  await label.pressSequentially('Edge <1>');
+  await expect(title).toHaveText('Edge <1>');
+  await expect(title).toHaveAttribute('title', 'Edge <1> (fw)');
+  await expect(label).toBeFocused();
+  await expect(label).toHaveValue('Edge <1>');
+
+  // Without a label the node goes by its id, as when it is selected again.
+  await label.fill('');
+  const unnamed = await title.innerText();
+  await clickLink(page, 'ec-fw');
+  await clickNode(page, 'fw');
+  await expect(title).toHaveText(unnamed);
+});
+
 /* ── the Type dropdown ───────────────────────────────────────────────────── */
 
 test('the Type dropdown lists types by label, grouped like the node library', async ({

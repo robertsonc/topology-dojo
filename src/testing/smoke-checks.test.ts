@@ -10,7 +10,8 @@
  *   - flags disabled → the three `--expect-*-disabled` contracts pass, and a
  *     run WITHOUT those expectations fails exactly those three checks — the
  *     mismatch detection the game-day forward-disable drills rely on
- *     (docs/GAME_DAY.md).
+ *     (docs/GAME_DAY.md). The assistant is opt-in, so its check passes either
+ *     way unless it is expected to be off.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseArgs, runSmoke } from '../../scripts/smoke.mjs';
@@ -36,6 +37,7 @@ describe('parseArgs — the new expectation flags', () => {
     expect(args.expectWorkspaceDisabled).toBe(false);
     expect(args.expectProfilesDisabled).toBe(false);
     expect(args.expectAnalyticsDisabled).toBe(false);
+    expect(args.expectAssistant).toBeUndefined();
   });
 
   it('parses each --expect-*-disabled flag independently', () => {
@@ -43,10 +45,13 @@ describe('parseArgs — the new expectation flags', () => {
       'https://example.test',
       '--expect-profiles-disabled',
       '--expect-analytics-disabled',
+      '--expect-assistant',
+      'off',
     ]);
     expect(args.expectWorkspaceDisabled).toBe(false);
     expect(args.expectProfilesDisabled).toBe(true);
     expect(args.expectAnalyticsDisabled).toBe(true);
+    expect(args.expectAssistant).toBe('off');
     expect(args.baseUrl).toBe('https://example.test');
   });
 });
@@ -69,6 +74,7 @@ describe('smoke suite against a fully-enabled deployment', () => {
         WORKSPACE_ENABLED: 'true',
         PROFILES_ENABLED: 'true',
         ANALYTICS_ENABLED: 'true',
+        IN_UI_AGENT_ENABLED: 'true',
       },
     });
     base = (await handle.miniflare.ready).href;
@@ -99,11 +105,25 @@ describe('smoke suite against a fully-enabled deployment', () => {
       'workspaces-unauth',
       'profile-unauth',
       'admin-unauth',
+      'assistant-unauth',
       'share-404',
       'viewer-shell',
       'showcase',
       'fault-inert',
     ]);
+  }, 30_000);
+
+  it('says that the assistant is on, and fails if it should be off', async () => {
+    const check = async (expectAssistant?: 'on' | 'off') =>
+      (await runSmoke(base, { expectAssistant })).find(
+        (r) => r.name === 'assistant-unauth',
+      );
+    for (const expected of [undefined, 'on'] as const)
+      expect(await check(expected)).toMatchObject({
+        status: 'pass',
+        detail: expect.stringContaining('is on'),
+      });
+    expect(await check('off')).toMatchObject({ status: 'fail' });
   }, 30_000);
 
   it('fails the healthz check on a SHA mismatch (deployed-SHA verification)', async () => {
@@ -129,7 +149,7 @@ describe('smoke suite against a flags-disabled deployment', () => {
         GITHUB_CLIENT_SECRET,
         GIT_SHA: FIXTURE_SHA,
         // The forward-disable posture: workspaces explicitly off; profiles
-        // and analytics disabled by omission (both are opt-in flags).
+        // analytics and the assistant disabled by omission (opt-in flags).
         WORKSPACE_ENABLED: 'false',
       },
     });
@@ -140,12 +160,13 @@ describe('smoke suite against a flags-disabled deployment', () => {
     await handle?.dispose();
   });
 
-  it('passes with the three disabled-contract expectations set', async () => {
+  it('passes with the four disabled-contract expectations set', async () => {
     const results = await runSmoke(base, {
       sha: FIXTURE_SHA,
       expectWorkspaceDisabled: true,
       expectProfilesDisabled: true,
       expectAnalyticsDisabled: true,
+      expectAssistant: 'off',
     });
     const failures = results.filter((r) => r.status !== 'pass');
     expect(failures.map((r) => `${r.name}: ${r.status} — ${r.detail}`)).toEqual(
@@ -153,7 +174,7 @@ describe('smoke suite against a flags-disabled deployment', () => {
     );
   }, 30_000);
 
-  it('fails exactly the three flag checks when the disabled state is not expected', async () => {
+  it('fails exactly the three flag checks (the assistant may be off) when the disabled state is not expected', async () => {
     const results = await runSmoke(base, { sha: FIXTURE_SHA });
     const byName = statusByName(results);
     expect(byName['workspaces-unauth']).toBe('fail');
@@ -167,5 +188,9 @@ describe('smoke suite against a flags-disabled deployment', () => {
         ),
     );
     expect(otherFailures).toEqual([]);
+
+    // Switching it back on is verified as well: "off" is no longer good enough.
+    const back = await runSmoke(base, { expectAssistant: 'on' });
+    expect(statusByName(back)['assistant-unauth']).toBe('fail');
   }, 30_000);
 });

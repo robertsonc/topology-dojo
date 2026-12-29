@@ -111,6 +111,22 @@ jobs:
             console.log((section?.migrations ?? []).map((m) => m.tag).join(","));
           ')
           echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+      # What the smoke must find: on or off, from this commit's flags and the
+      # drill overrides. A commit from before that check can be deployed, but not
+      # with an override that its own smoke script would not verify.
+      - name: Read whether the assistant should be on
+        id: assistant
+        env:
+          WRANGLER_ENV: ${{ inputs.wrangler_env }}
+          EXTRA_VARS: ${{ inputs.extra_vars }}
+        run: |
+          if [ -f scripts/expected-assistant.mjs ]; then
+            STATE=$(node scripts/expected-assistant.mjs)
+            echo "state=$STATE" >> "$GITHUB_OUTPUT"
+          elif [[ " $EXTRA_VARS" == *" IN_UI_AGENT_ENABLED:"* ]]; then
+            echo "::error::this commit's smoke script cannot check the assistant; choose a newer ref or leave assistant_enabled at config"
+            exit 1
+          fi
       # Every dynamic value is passed through `env:` and appended as a
       # discrete argument — never interpolated into the script text — because
       # `sha` and `extra_vars` ultimately originate from workflow_dispatch
@@ -146,12 +162,16 @@ jobs:
           SHA: ${{ inputs.sha }}
           BASE_URL: ${{ inputs.smoke_base_url }}
           EXPECT_WORKSPACE_DISABLED: ${{ inputs.expect_workspace_disabled }}
+          EXPECT_ASSISTANT: ${{ steps.assistant.outputs.state }}
           EXTRA_VARS: ${{ inputs.extra_vars }}
         run: |
           set -o pipefail
           ARGS=(--sha "$SHA" --wait-live 180 --json)
           if [ "$EXPECT_WORKSPACE_DISABLED" = "true" ]; then
             ARGS+=(--expect-workspace-disabled)
+          fi
+          if [ -n "$EXPECT_ASSISTANT" ]; then
+            ARGS+=(--expect-assistant "$EXPECT_ASSISTANT")
           fi
           # A drill that disabled a feature via extra_vars must assert the
           # disabled contract (503) instead of the enabled one (401).

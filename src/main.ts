@@ -209,6 +209,7 @@ import {
   wireSections,
 } from './ui/inspector/sections.js';
 import {
+  retitleSelectionHeader,
   selectionHeaderHtml,
   wireSelectionHeader,
   type SelectionHeader,
@@ -897,10 +898,16 @@ let inspectorReady = false;
  * While focus is inside the panel the change is the panel's own (a field
  * being typed in, a control just used), and its handlers already redraw what
  * needs it — redrawing here too would take the field out from under the
- * caret.
+ * caret. Only the name in the header follows, as it may be what is typed.
  */
 function refreshInspectorAfterChange(): void {
-  if (!inspectorReady || inspector.contains(document.activeElement)) return;
+  if (!inspectorReady) return;
+  if (inspector.contains(document.activeElement)) {
+    panelNames = null;
+    const heading = selectionTitle();
+    if (heading) retitleSelectionHeader(inspector, heading);
+    return;
+  }
   renderInspector();
 }
 
@@ -4375,8 +4382,7 @@ function renderInspector(): void {
       headerHtml({
         kind: 'node',
         kindLabel: 'Node',
-        title: endpointLabel(node.id),
-        id: node.id,
+        ...selectionTitle()!,
         typeSelect: typeSelect(node.type, nodeCatalog(doc.customNodes)),
         locked: editor.selectionLocked(),
       }) +
@@ -4398,8 +4404,7 @@ function renderInspector(): void {
       headerHtml({
         kind: 'link',
         kindLabel: 'Link',
-        title: `${endpointLabel(link.from)} → ${endpointLabel(link.to)}`,
-        id: link.id,
+        ...selectionTitle()!,
         typeSelect: typeSelect(link.type, linkCatalog()),
         locked: editor.selectionLocked(),
       }) +
@@ -4423,7 +4428,7 @@ function renderInspector(): void {
       headerHtml({
         kind: 'anchor',
         kindLabel: 'Anchor',
-        title: endpointLabel(anchor.id),
+        ...selectionTitle()!,
       }) +
       `<div class="insp-rows insp-top">` +
       `<div class="insp-row"><span>Position</span><span class="insp-pair">` +
@@ -4435,13 +4440,11 @@ function renderInspector(): void {
   } else if (zone) {
     // A zone region was clicked on canvas — edit it directly (the same control
     // surface as the annotations list, wired by wireAnnotations()).
-    const label = String((zone as { label?: unknown }).label ?? '').trim();
     html +=
       headerHtml({
         kind: 'zone',
         kindLabel: 'Zone',
-        title: label || (names().zones.get(zone.id) ?? 'Zone'),
-        id: zone.id,
+        ...selectionTitle()!,
       }) + zoneEditorHtml(zone);
   } else {
     // Several elements: no single-element editor, but arranging, annotating and
@@ -4601,6 +4604,30 @@ function renderInspector(): void {
       '#inspector-wrap [role="tab"][aria-selected="true"]',
     ),
   );
+}
+
+/** The name of the one element the Selection tab shows, and its id where the
+ * name is a label. Null for a selection of several, or of nothing. */
+function selectionTitle(): Pick<SelectionHeader, 'title' | 'id'> | null {
+  const link = editor.getSelectedLink();
+  if (link)
+    return {
+      title: `${endpointLabel(link.from)} → ${endpointLabel(link.to)}`,
+      id: link.id,
+    };
+  const node = editor.selectedLinkIds().length
+    ? null
+    : editor.getSelectedNode();
+  if (node) return { title: endpointLabel(node.id), id: node.id };
+  const anchor = editor.getSelectedAnchor();
+  if (anchor) return { title: endpointLabel(anchor.id) };
+  const zone = editor.getSelectedZone();
+  if (!zone) return null;
+  const label = String((zone as { label?: unknown }).label ?? '').trim();
+  return {
+    title: label || (names().zones.get(zone.id) ?? 'Zone'),
+    id: zone.id,
+  };
 }
 
 /** The Selection tab's header, with the shell's command registry. */

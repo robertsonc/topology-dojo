@@ -52,6 +52,12 @@ on:
         type: choice
         options: [config, 'true', 'false']
         default: config
+      assistant_enabled:
+        description: 'IN_UI_AGENT_ENABLED override (game-day drills)'
+        required: false
+        type: choice
+        options: [config, 'true', 'false']
+        default: config
 
 permissions:
   contents: read
@@ -86,9 +92,10 @@ jobs:
           WORKSPACE_OVERRIDE: ${{ inputs.workspace_enabled }}
           PROFILES_OVERRIDE: ${{ inputs.profiles_enabled }}
           ANALYTICS_OVERRIDE: ${{ inputs.analytics_enabled }}
+          ASSISTANT_OVERRIDE: ${{ inputs.assistant_enabled }}
         run: |
           vars=""
-          for pair in "WORKSPACE_ENABLED:$WORKSPACE_OVERRIDE" "PROFILES_ENABLED:$PROFILES_OVERRIDE" "ANALYTICS_ENABLED:$ANALYTICS_OVERRIDE"; do
+          for pair in "WORKSPACE_ENABLED:$WORKSPACE_OVERRIDE" "PROFILES_ENABLED:$PROFILES_OVERRIDE" "ANALYTICS_ENABLED:$ANALYTICS_OVERRIDE" "IN_UI_AGENT_ENABLED:$ASSISTANT_OVERRIDE"; do
             case "${pair#*:}" in
               true|false) vars="$vars $pair" ;;
             esac
