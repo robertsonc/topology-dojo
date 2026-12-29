@@ -9,6 +9,8 @@ import path from 'node:path';
 import {
   bootEditor,
   fixturesDir,
+  inspectorSection,
+  inspectorTab,
   menuCommand,
   openFixture,
   readAutosave,
@@ -102,4 +104,74 @@ test('a replaced document starts with no undo history', async ({ page }) => {
   await expect(page.locator('#tUndo')).toBeDisabled();
   await page.keyboard.press('Control+z');
   await expect.poll(() => statusCount(page, 'nodes')).toBe(n0);
+});
+
+test.describe('A saved diagram with problems opens again', () => {
+  const node = (id: string, x: number) => ({
+    id,
+    type: 'router',
+    x,
+    y: 300,
+    label: id,
+  });
+  const saved = {
+    title: 'Saved',
+    customNodes: [],
+    pages: [
+      {
+        id: 'p1',
+        name: 'One',
+        viewBox: '0 0 1050 700',
+        nodes: [node('a', 300), node('b', 600), node('alone', 850)],
+        links: [{ id: 'l', type: 'line', from: 'a', to: 'b' }],
+        anchors: [{ id: 'dot', x: 100, y: 100 }],
+        zones: [],
+        flowPaths: [{ id: 'f', waypoints: ['a'] }],
+        policyMarkers: [{ id: 'm', type: 'permit', at: 'gone' }],
+      },
+    ],
+  };
+
+  // What the Problems list shows is drawn during start-up. An error there
+  // leaves a page without tools, on every reload.
+  for (const [what, page] of [
+    ['a flow that is not finished', { policyMarkers: [] }],
+    ['a marker on something deleted', { flowPaths: [] }],
+    ['several kinds at once', {}],
+  ] as const)
+    test(`with ${what}`, async ({ page: tab }) => {
+      const errors: string[] = [];
+      tab.on('pageerror', (error) => errors.push(String(error)));
+      await bootEditor(tab);
+      const doc = { ...saved, pages: [{ ...saved.pages[0], ...page }] };
+      await tab.evaluate((json) => {
+        // After the editor's own save on the way out.
+        window.addEventListener('pagehide', () =>
+          localStorage.setItem('topology-dojo:doc', json),
+        );
+      }, JSON.stringify(doc));
+      await tab.reload();
+
+      await expect(tab.locator('#docTitle')).toHaveValue('Saved');
+      await expect(tab.locator('.pitem').first()).toBeVisible();
+      await expect(tab.locator('#prob-count')).not.toHaveText('0');
+      expect(errors).toEqual([]);
+    });
+
+  test('after adding a flow without waypoints', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(String(error)));
+    await bootEditor(page);
+    await inspectorTab(page, 'page');
+    await inspectorSection(page, 'Annotations');
+    await page.locator('[data-add="flowPath"]').click();
+    await expect(page.locator('#prob-count')).not.toHaveText('0');
+    await expect
+      .poll(async () => JSON.stringify(await readAutosave(page)))
+      .toContain('"waypoints":[]');
+    await page.reload();
+    await expect(page.locator('.pitem').first()).toBeVisible();
+    await expect(page.locator('#prob-count')).not.toHaveText('0');
+    expect(errors).toEqual([]);
+  });
 });

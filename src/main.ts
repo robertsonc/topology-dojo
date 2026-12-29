@@ -3289,7 +3289,6 @@ problemsToggle.addEventListener('click', () =>
 );
 
 statusReady = true;
-renderProblems();
 
 /* ── Bars over the canvas: Find and the path analysis bar ────────────────
  * Centred over the canvas, under its top edge (the top bar, and the shared
@@ -8265,6 +8264,10 @@ function esc(s: string): string {
 renderFilmstrip();
 renderInspector();
 inspectorReady = true;
+// Here and not where it is defined: what it lists depends on the saved
+// document, and for some of that it needs things that are set up further down.
+// Failing here would leave a page that does not start, on every reload.
+renderProblems();
 renderStatus();
 renderMinimap();
 
