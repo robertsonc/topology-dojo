@@ -108,6 +108,23 @@ export const ASSISTANT_DAY_LIMIT: RateLimitSpec = {
   windowMs: 24 * 60 * 60_000,
 };
 
+/**
+ * The day limit of this deployment. Staging may set its own
+ * (`IN_UI_AGENT_DAILY_LIMIT`), to compare versions of the assistant over many
+ * turns. Anywhere else the setting does nothing: it bounds what is spent.
+ */
+export function assistantDayLimit(env: {
+  DIAGNOSTICS_ENV?: string;
+  IN_UI_AGENT_DAILY_LIMIT?: string;
+}): RateLimitSpec {
+  const limit = Number(env.IN_UI_AGENT_DAILY_LIMIT);
+  return env.DIAGNOSTICS_ENV === 'staging' &&
+    Number.isInteger(limit) &&
+    limit > 0
+    ? { ...ASSISTANT_DAY_LIMIT, limit }
+    : ASSISTANT_DAY_LIMIT;
+}
+
 export const RATE_LIMITS: Record<RateLimitBucket, RateLimitSpec> = {
   mutating: MUTATING_LIMIT,
   share: SHARE_LIMIT,

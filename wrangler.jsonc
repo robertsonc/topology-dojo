@@ -202,6 +202,9 @@
         // staging's own, so its spending limit and usage are separate.
         "IN_UI_AGENT_ENABLED": "true",
         "IN_UI_AGENT_GATEWAY": "topology-dojo-chat-staging",
+        // Room to compare versions of the assistant over many turns. Ignored
+        // without DIAGNOSTICS_ENV "staging" (src/mcp/rate-limit.ts).
+        "IN_UI_AGENT_DAILY_LIMIT": "300",
         // Staging-only synthetic-fault gate (worker/staging-fault.ts, game-day
         // drills — docs/GAME_DAY.md). Must be exactly "staging", must exist
         // ONLY here: check-wrangler-env.mjs fails the build if any

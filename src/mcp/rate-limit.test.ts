@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ASSISTANT_DAY_LIMIT,
   MAX_HTML_EXPORT_BYTES,
   MAX_SVG_EXPORT_BYTES,
   MUTATING_LIMIT,
@@ -8,6 +9,7 @@ import {
   SHARE_MCP_TOOL,
   SNAPSHOT_GET_LIMIT,
   assertExportWithinLimit,
+  assistantDayLimit,
   consumeFixedWindow,
   consumeSlidingWindow,
   formatMib,
@@ -221,6 +223,22 @@ describe('snapshot key / client IP helpers', () => {
     expect(
       snapshotClientIp(new Request('https://example.test/api/topology/x')),
     ).toBeNull();
+  });
+
+  it('lets only staging set its own assistant day limit', () => {
+    const own = { IN_UI_AGENT_DAILY_LIMIT: '300' };
+    expect(assistantDayLimit({ ...own, DIAGNOSTICS_ENV: 'staging' })).toEqual({
+      ...ASSISTANT_DAY_LIMIT,
+      limit: 300,
+    });
+    expect(assistantDayLimit(own)).toBe(ASSISTANT_DAY_LIMIT);
+    for (const bad of ['', '0', '-5', 'many', undefined])
+      expect(
+        assistantDayLimit({
+          DIAGNOSTICS_ENV: 'staging',
+          IN_UI_AGENT_DAILY_LIMIT: bad,
+        }),
+      ).toBe(ASSISTANT_DAY_LIMIT);
   });
 
   it('keeps registry quota keys out of the tdoc: persist prefix', () => {

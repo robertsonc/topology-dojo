@@ -16,6 +16,7 @@ import {
 } from '../src/server/api-key.js';
 import type { DocStorage } from '../src/mcp/persist-store.js';
 import {
+  assistantDayLimit,
   RATE_LIMITS,
   consumeSlidingWindow,
   registryRateLimitKey,
@@ -298,7 +299,8 @@ export class TopologyRegistry
 
   /**
    * Admit one assistant turn for this owner: at most one runs at a time across
-   * all their diagrams, 6 a minute and 50 a day. All three are checked before
+   * all their diagrams, 6 a minute and 50 a day
+   * (`assistantDayLimit`). All three are checked before
    * anything is recorded, so a refused turn uses up nothing. The lock expires
    * after `ttlMs` in case the chat object is lost before it can release it.
    */
@@ -317,7 +319,9 @@ export class TopologyRegistry
         const outcome = consumeSlidingWindow(
           (await tx.get<number[]>(key)) ?? [],
           now,
-          RATE_LIMITS[bucket],
+          bucket === 'assistant-day'
+            ? assistantDayLimit(this.env)
+            : RATE_LIMITS[bucket],
         );
         if (!outcome.result.allowed)
           return { ok: false, reason: 'quota', limit: outcome.result };

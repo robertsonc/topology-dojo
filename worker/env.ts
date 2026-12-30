@@ -181,6 +181,9 @@ export interface WorkerEnv {
    * directly, with only the app's own limits.
    */
   IN_UI_AGENT_GATEWAY?: string;
+  /** Messages to the assistant a day, per user. Only staging's counts
+   * (`assistantDayLimit`). */
+  IN_UI_AGENT_DAILY_LIMIT?: string;
   /**
    * The single GitHub numeric id (as a string) allowed to reach the admin
    * dashboard (`/api/admin/*`). The gate is **fail-closed**: with this unset,
