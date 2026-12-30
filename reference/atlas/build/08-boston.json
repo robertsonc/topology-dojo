@@ -1,0 +1,129 @@
+{
+  "slug": "08-boston",
+  "title": "Boston / Media studio",
+  "palette": [
+    "#5ed7ff",
+    "#f294ee",
+    "#8f98ff",
+    "#f9c364"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "leaf1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Stage A",
+      "color": "#5ed7ff",
+      "rect": [
+        58,
+        114,
+        364,
+        344
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "leaf2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Edit bays",
+      "color": "#f294ee",
+      "rect": [
+        458,
+        114,
+        364,
+        344
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "leaf3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Archive",
+      "color": "#5ed7ff",
+      "rect": [
+        858,
+        114,
+        364,
+        344
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "leaf4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Stage B",
+      "color": "#f294ee",
+      "rect": [
+        1258,
+        114,
+        364,
+        344
+      ]
+    }
+  ],
+  "num": 8,
+  "series": "BR-09   /   IP CLOS",
+  "site": "Boston",
+  "code": "BR-09",
+  "arch": "IP Clos",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "SPINES"
+    ],
+    [
+      "04",
+      "ACCESS LEAVES"
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#5ed7ff",
+      "SD-WAN"
+    ],
+    [
+      "#f294ee",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "IP Clos"
+    ],
+    [
+      "#8f98ff",
+      "Wired LAN"
+    ],
+    [
+      "#f9c364",
+      "PoE"
+    ],
+    [
+      "#f9c364",
+      "Wi-Fi"
+    ]
+  ]
+}

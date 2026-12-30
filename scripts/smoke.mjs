@@ -836,7 +836,7 @@ async function checkAssistantOnce(base) {
 }
 
 /**
- * GET /showcase/hub-spoke.webp → 200 image. The login page's pre-login
+ * GET /showcase/01-multicloud.webp → 200 image. The login page's pre-login
  * showcase filmstrip depends on these static assets serving UNGATED (image
  * requests are not document navigations, so the sign-in gate must not
  * apply). A redirect to /login here is a gating regression that would blank
@@ -846,7 +846,7 @@ async function checkShowcase(base) {
   const name = 'showcase';
   let res;
   try {
-    res = await request(new URL('/showcase/hub-spoke.webp', base));
+    res = await request(new URL('/showcase/01-multicloud.webp', base));
   } catch (err) {
     return fail(name, `request failed: ${describeError(err)}`);
   }

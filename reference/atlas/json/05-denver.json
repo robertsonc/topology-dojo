@@ -1,0 +1,1007 @@
+{
+  "title": "Denver / Outpatient clinic",
+  "pages": [
+    {
+      "id": "atlas-05-denver",
+      "name": "Denver / Outpatient clinic",
+      "viewBox": "0 0 1680 1120",
+      "linkAttach": {
+        "pad": 2,
+        "distribute": true
+      },
+      "nodes": [
+        {
+          "id": "sdwan",
+          "type": "cloud",
+          "x": 680,
+          "y": 200,
+          "label": "SD-WAN",
+          "color": "#69f6e0",
+          "meta": {
+            "role": "sdwan",
+            "site": "Denver",
+            "code": "BR-04",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · SD-WAN overlay · SD-WAN",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "internet",
+          "type": "cloud",
+          "x": 1000,
+          "y": 200,
+          "label": "Internet",
+          "color": "#87acff",
+          "meta": {
+            "role": "internet",
+            "site": "Denver",
+            "code": "BR-04",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Internet underlay · Internet",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "edge1",
+          "type": "ec",
+          "x": 740,
+          "y": 420,
+          "label": "Edge 01",
+          "color": "#69f6e0",
+          "meta": {
+            "role": "edge",
+            "site": "Denver",
+            "code": "BR-04",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · SD-WAN edge · Edge 01",
+          "labelPlacement": "w",
+          "variant": "physical",
+          "labelOffsetX": -44
+        },
+        {
+          "id": "edge2",
+          "type": "ec",
+          "x": 940,
+          "y": 420,
+          "label": "Edge 02",
+          "color": "#87acff",
+          "meta": {
+            "role": "edge",
+            "site": "Denver",
+            "code": "BR-04",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · SD-WAN edge · Edge 02",
+          "labelPlacement": "e",
+          "variant": "physical",
+          "labelOffsetX": 44
+        },
+        {
+          "id": "core1",
+          "type": "switchEnterprise",
+          "x": 680,
+          "y": 680,
+          "label": "Core 01",
+          "color": "#69f6e0",
+          "meta": {
+            "role": "core",
+            "site": "Denver",
+            "code": "BR-04",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Collapsed core · Core 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "core2",
+          "type": "switchEnterprise",
+          "x": 1000,
+          "y": 680,
+          "label": "Core 02",
+          "color": "#87acff",
+          "meta": {
+            "role": "core",
+            "site": "Denver",
+            "code": "BR-04",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Collapsed core · Core 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access1",
+          "type": "switch",
+          "x": 440,
+          "y": 400,
+          "label": "Access 01",
+          "color": "#69f6e0",
+          "meta": {
+            "role": "access",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Reception",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Access switch · Access 01",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired1",
+          "type": "host",
+          "x": 220,
+          "y": 300,
+          "label": "Front desk",
+          "color": "#ffa7ce",
+          "meta": {
+            "role": "wired",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Reception",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wired endpoint · Front desk",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap1",
+          "type": "ap",
+          "x": 260,
+          "y": 480,
+          "label": "AP 01",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "ap",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Reception",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless access point · AP 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi1",
+          "type": "mobile",
+          "x": 100,
+          "y": 480,
+          "label": "Check-in tablet",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Reception",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless client · Check-in tablet",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access2",
+          "type": "switch",
+          "x": 1240,
+          "y": 400,
+          "label": "Access 02",
+          "color": "#87acff",
+          "meta": {
+            "role": "access",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Imaging",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Access switch · Access 02",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired2",
+          "type": "server",
+          "x": 1460,
+          "y": 300,
+          "label": "PACS server",
+          "color": "#ffa7ce",
+          "meta": {
+            "role": "wired",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Imaging",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wired endpoint · PACS server",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap2",
+          "type": "ap",
+          "x": 1420,
+          "y": 480,
+          "label": "AP 02",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "ap",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Imaging",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless access point · AP 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi2",
+          "type": "mobile",
+          "x": 1580,
+          "y": 480,
+          "label": "Reading tablet",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Imaging",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless client · Reading tablet",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access3",
+          "type": "switch",
+          "x": 440,
+          "y": 820,
+          "label": "Access 03",
+          "color": "#69f6e0",
+          "meta": {
+            "role": "access",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Exam rooms",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Access switch · Access 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired3",
+          "type": "host",
+          "x": 220,
+          "y": 720,
+          "label": "Exam station",
+          "color": "#ffa7ce",
+          "meta": {
+            "role": "wired",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Exam rooms",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wired endpoint · Exam station",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap3",
+          "type": "ap",
+          "x": 260,
+          "y": 900,
+          "label": "AP 03",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "ap",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Exam rooms",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless access point · AP 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi3",
+          "type": "iot",
+          "x": 100,
+          "y": 900,
+          "label": "Care cart",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Exam rooms",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless client · Care cart",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access4",
+          "type": "switch",
+          "x": 1240,
+          "y": 820,
+          "label": "Access 04",
+          "color": "#87acff",
+          "meta": {
+            "role": "access",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Pharmacy",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Access switch · Access 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired4",
+          "type": "printer",
+          "x": 1460,
+          "y": 720,
+          "label": "Label printer",
+          "color": "#ffa7ce",
+          "meta": {
+            "role": "wired",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Pharmacy",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wired endpoint · Label printer",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap4",
+          "type": "ap",
+          "x": 1420,
+          "y": 900,
+          "label": "AP 04",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "ap",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Pharmacy",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless access point · AP 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi4",
+          "type": "mobile",
+          "x": 1580,
+          "y": 900,
+          "label": "Scanner",
+          "color": "#77d2ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Denver",
+            "code": "BR-04",
+            "area": "Pharmacy",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Denver · Wireless client · Scanner",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        }
+      ],
+      "links": [
+        {
+          "id": "sdwan-edge1",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge1",
+          "color": "#69f6e0",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Denver · SD-WAN ↔ Edge 01 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "sdwan-edge2",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge2",
+          "color": "#69f6e0",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Denver · SD-WAN ↔ Edge 02 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "internet-edge1",
+          "type": "line",
+          "from": "internet",
+          "to": "edge1",
+          "color": "#87acff",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Internet ↔ Edge 01 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "internet-edge2",
+          "type": "line",
+          "from": "internet",
+          "to": "edge2",
+          "color": "#87acff",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Internet ↔ Edge 02 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge1-core1",
+          "type": "line",
+          "from": "edge1",
+          "to": "core1",
+          "color": "#69f6e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Edge 01 ↔ Core 01 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge1-core2",
+          "type": "line",
+          "from": "edge1",
+          "to": "core2",
+          "color": "#69f6e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Edge 01 ↔ Core 02 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge2-core1",
+          "type": "line",
+          "from": "edge2",
+          "to": "core1",
+          "color": "#87acff",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Edge 02 ↔ Core 01 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge2-core2",
+          "type": "line",
+          "from": "edge2",
+          "to": "core2",
+          "color": "#87acff",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Edge 02 ↔ Core 02 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "core1-access1",
+          "type": "line",
+          "from": "core1",
+          "to": "access1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 01 ↔ Access 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "core2-access1",
+          "type": "line",
+          "from": "core2",
+          "to": "access1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 02 ↔ Access 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "access1-wired1",
+          "type": "line",
+          "from": "access1",
+          "to": "wired1",
+          "color": "#ffa7ce",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Access 01 ↔ Front desk · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "access1-ap1",
+          "type": "poe",
+          "from": "access1",
+          "to": "ap1",
+          "color": "#77d2ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Denver · Access 01 ↔ AP 01 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "ap1-wifi1",
+          "type": "wifi",
+          "from": "ap1",
+          "to": "wifi1",
+          "color": "#77d2ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Denver · AP 01 ↔ Check-in tablet · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "core1-access2",
+          "type": "line",
+          "from": "core1",
+          "to": "access2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 01 ↔ Access 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core2-access2",
+          "type": "line",
+          "from": "core2",
+          "to": "access2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 02 ↔ Access 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access2-wired2",
+          "type": "line",
+          "from": "access2",
+          "to": "wired2",
+          "color": "#ffa7ce",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Access 02 ↔ PACS server · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access2-ap2",
+          "type": "poe",
+          "from": "access2",
+          "to": "ap2",
+          "color": "#77d2ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Denver · Access 02 ↔ AP 02 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap2-wifi2",
+          "type": "wifi",
+          "from": "ap2",
+          "to": "wifi2",
+          "color": "#77d2ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Denver · AP 02 ↔ Reading tablet · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core1-access3",
+          "type": "line",
+          "from": "core1",
+          "to": "access3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 01 ↔ Access 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "core2-access3",
+          "type": "line",
+          "from": "core2",
+          "to": "access3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 02 ↔ Access 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "access3-wired3",
+          "type": "line",
+          "from": "access3",
+          "to": "wired3",
+          "color": "#ffa7ce",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Access 03 ↔ Exam station · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "access3-ap3",
+          "type": "poe",
+          "from": "access3",
+          "to": "ap3",
+          "color": "#77d2ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Denver · Access 03 ↔ AP 03 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "ap3-wifi3",
+          "type": "wifi",
+          "from": "ap3",
+          "to": "wifi3",
+          "color": "#77d2ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Denver · AP 03 ↔ Care cart · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "core1-access4",
+          "type": "line",
+          "from": "core1",
+          "to": "access4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 01 ↔ Access 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core2-access4",
+          "type": "line",
+          "from": "core2",
+          "to": "access4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Core 02 ↔ Access 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access4-wired4",
+          "type": "line",
+          "from": "access4",
+          "to": "wired4",
+          "color": "#ffa7ce",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Denver · Access 04 ↔ Label printer · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access4-ap4",
+          "type": "poe",
+          "from": "access4",
+          "to": "ap4",
+          "color": "#77d2ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Denver · Access 04 ↔ AP 04 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap4-wifi4",
+          "type": "wifi",
+          "from": "ap4",
+          "to": "wifi4",
+          "color": "#77d2ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Denver · AP 04 ↔ Scanner · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        }
+      ],
+      "anchors": [],
+      "zones": [
+        {
+          "id": "area1",
+          "nodes": [
+            "access1",
+            "wired1",
+            "ap1",
+            "wifi1"
+          ],
+          "label": "Reception",
+          "color": "#69f6e0",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Reception"
+        },
+        {
+          "id": "area2",
+          "nodes": [
+            "access2",
+            "wired2",
+            "ap2",
+            "wifi2"
+          ],
+          "label": "Imaging",
+          "color": "#87acff",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "right",
+          "paddingTop": 32,
+          "tooltip": "Imaging"
+        },
+        {
+          "id": "area3",
+          "nodes": [
+            "access3",
+            "wired3",
+            "ap3",
+            "wifi3"
+          ],
+          "label": "Exam rooms",
+          "color": "#69f6e0",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Exam rooms"
+        },
+        {
+          "id": "area4",
+          "nodes": [
+            "access4",
+            "wired4",
+            "ap4",
+            "wifi4"
+          ],
+          "label": "Pharmacy",
+          "color": "#87acff",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "right",
+          "paddingTop": 32,
+          "tooltip": "Pharmacy"
+        }
+      ],
+      "flowPaths": [
+        {
+          "id": "route1",
+          "waypoints": [
+            "wifi1",
+            "ap1",
+            "access1",
+            "core1",
+            "edge1",
+            "sdwan"
+          ],
+          "followLinks": true,
+          "color": "#69f6e0",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        },
+        {
+          "id": "route4",
+          "waypoints": [
+            "wifi4",
+            "ap4",
+            "access4",
+            "core2",
+            "edge2",
+            "internet"
+          ],
+          "followLinks": true,
+          "color": "#87acff",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        }
+      ],
+      "policyMarkers": [],
+      "duration": 9000,
+      "transition": "fade",
+      "lineJumps": "gap",
+      "caption": "Two core switches serve reception, imaging, exam rooms and the on-site pharmacy."
+    }
+  ],
+  "customNodes": [],
+  "sheet": {
+    "size": "custom",
+    "border": false,
+    "titleBlock": {
+      "show": false
+    }
+  },
+  "palette": {
+    "id": "custom",
+    "accent": "#69f6e0",
+    "secondary": "#87acff",
+    "name": "Atlas 05"
+  },
+  "layers": [
+    {
+      "id": "internet",
+      "name": "Internet underlay",
+      "kind": "underlay",
+      "color": "#87acff",
+      "defaultVisible": true
+    },
+    {
+      "id": "fabric",
+      "name": "Collapsed core",
+      "kind": "underlay",
+      "color": "#69f6e0",
+      "defaultVisible": true
+    },
+    {
+      "id": "lan",
+      "name": "Wired access",
+      "kind": "underlay",
+      "color": "#ffa7ce",
+      "defaultVisible": true
+    },
+    {
+      "id": "power",
+      "name": "PoE access points",
+      "kind": "underlay",
+      "color": "#77d2ff",
+      "defaultVisible": true
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi clients",
+      "kind": "service",
+      "color": "#77d2ff",
+      "defaultVisible": true
+    },
+    {
+      "id": "sdwan",
+      "name": "SD-WAN overlay",
+      "kind": "overlay",
+      "color": "#69f6e0",
+      "defaultVisible": true
+    },
+    {
+      "id": "traces",
+      "name": "Illustrative paths",
+      "kind": "service",
+      "color": "#ebf6ff",
+      "defaultVisible": true
+    }
+  ]
+}

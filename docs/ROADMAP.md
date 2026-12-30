@@ -711,12 +711,13 @@ _Since PR #292 (2026-11-03) the sign-in page is the cinematic landing page
 (`worker/landing.ts`, assets under `public/landing/`); the film-strip below
 is one section of it._
 
-A pre-login film-strip on the sign-in page shows four topologies authored
-through the MCP server (a hub-and-spoke WAN, a data-center spine-leaf fabric,
-an SD-WAN/SASE path, a three-tier app with a DMZ) as looping animated WebP
-stills, served ungated (image sub-resources aren't document navigations, so
-they're never behind the sign-in gate) and self-contained (no dependency on
-any ephemeral `/v/:id` share snapshot, so the landing page never rots).
+The public front door and sign-in page share the Atlas gallery. Its ten
+animated diagrams show a four-cloud SD-WAN, a 1.6 Tb/s dark fiber link
+between two spine-leaf data centers, and eight branches split between
+collapsed core and IP Clos designs. The WebPs are public static assets
+with no dependency on a share URL. People who prefer reduced motion see
+a list of the examples. The [editable diagrams and rendering instructions](../reference/atlas/README.md)
+live outside the public assets.
 
 ### Phase 1 — adoption blockers (PR #283, 2026-10-23)
 

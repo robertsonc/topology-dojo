@@ -9,6 +9,27 @@
  * return-path protections.
  * Assets under /landing/ are served by Workers ASSETS to anonymous visitors.
  */
+// Keep both halves of the animation and the reduced-motion labels in sync.
+// All three fields are static template text. Never interpolate user content.
+const SHOWCASE = [
+  ['01-multicloud', 'MULTICLOUD / SD-WAN', 'An SD-WAN backbone joins AWS, Azure, GCP, OCI, two campuses and two data centers'],
+  ['02-dark-fiber', 'DARK FIBER / 1.6 Tb/s', 'Kansas City and Ashburn spine-leaf fabrics joined by a 1.6 Tb/s dark fiber interconnect'],
+  ['03-seattle', 'SEATTLE / DESIGN STUDIO', 'A collapsed core connects wired workstations and Wi-Fi to SD-WAN and the internet'],
+  ['04-portland', 'PORTLAND / DISTRIBUTION CENTER', 'A distribution center connects wired and wireless devices through an IP Clos fabric to SD-WAN and the internet'],
+  ['05-denver', 'DENVER / OUTPATIENT CLINIC', 'A clinic connects its wired and Wi-Fi networks to SD-WAN and the internet through a collapsed core'],
+  ['06-minneapolis', 'MINNEAPOLIS / RESEARCH LAB', 'An IP Clos fabric connects the lab’s wired and wireless equipment to SD-WAN and the internet'],
+  ['07-chicago', 'CHICAGO / RETAIL FLAGSHIP', 'A retail network uses a collapsed core to connect wired and Wi-Fi clients to SD-WAN and the internet'],
+  ['08-boston', 'BOSTON / MEDIA STUDIO', 'A media studio routes wired and Wi-Fi traffic through an IP Clos fabric to SD-WAN and the internet'],
+  ['09-phoenix', 'PHOENIX / HOTEL', 'A hotel’s wired and wireless networks share a collapsed core with SD-WAN and internet access'],
+  ['10-miami', 'MIAMI / MARINE TERMINAL', 'An IP Clos fabric connects wired and Wi-Fi devices at the terminal to SD-WAN and the internet'],
+] as const;
+
+function showcaseFrames(duplicate: boolean): string {
+  return SHOWCASE.map(([slug, caption, alt]) =>
+    `<figure class="frame"${duplicate ? ' aria-hidden="true"' : ''}><img src="/showcase/${slug}.webp" alt="${duplicate ? '' : alt}" loading="lazy" width="600" height="400"/><figcaption>${caption}</figcaption></figure>`
+  ).join('\n');
+}
+
 const TEMPLATE = `<!doctype html>
 <html lang="en">
 <head>
@@ -62,14 +83,8 @@ const TEMPLATE = `<!doctype html>
 <section class="showcase-section wrap" id="examples" aria-labelledby="examples-title">
   <div class="section-kicker">MADE IN THE DOJO</div>
   <div class="section-top"><h2 id="examples-title">Real diagrams. A shared visual language.</h2><p>Topology examples authored with Topology Dojo. The cinematic hero above is an illustration, not a live network feed.</p></div>
-  <div class="strip"><div class="reel"><figure class="frame"><img src="/showcase/hub-spoke.webp" alt="Hub-and-spoke WAN topology with six branches converging on a hub" loading="lazy" width="300" height="200"/><figcaption>HUB / SPOKE</figcaption></figure>
-<figure class="frame"><img src="/showcase/spine-leaf.webp" alt="Spine-leaf data center fabric with dual-homed hosts" loading="lazy" width="300" height="200"/><figcaption>SPINE / LEAF</figcaption></figure>
-<figure class="frame"><img src="/showcase/sdwan.webp" alt="SD-WAN branch connected to an SASE point of presence" loading="lazy" width="300" height="200"/><figcaption>SD-WAN / SASE</figcaption></figure>
-<figure class="frame"><img src="/showcase/three-tier.webp" alt="Three-tier web application with a firewall and DMZ web tier" loading="lazy" width="300" height="200"/><figcaption>THREE / TIER</figcaption></figure><figure class="frame" aria-hidden="true"><img src="/showcase/hub-spoke.webp" alt="" loading="lazy" width="300" height="200"/><figcaption>HUB / SPOKE</figcaption></figure>
-<figure class="frame" aria-hidden="true"><img src="/showcase/spine-leaf.webp" alt="" loading="lazy" width="300" height="200"/><figcaption>SPINE / LEAF</figcaption></figure>
-<figure class="frame" aria-hidden="true"><img src="/showcase/sdwan.webp" alt="" loading="lazy" width="300" height="200"/><figcaption>SD-WAN / SASE</figcaption></figure>
-<figure class="frame" aria-hidden="true"><img src="/showcase/three-tier.webp" alt="" loading="lazy" width="300" height="200"/><figcaption>THREE / TIER</figcaption></figure></div></div>
-  <div class="still-fallback" aria-hidden="true"><span>HUB / SPOKE</span><span>SPINE / LEAF</span><span>SD-WAN / SASE</span><span>THREE / TIER</span></div>
+  <div class="strip"><div class="reel">${showcaseFrames(false)}${showcaseFrames(true)}</div></div>
+  <div class="still-fallback">${SHOWCASE.map(([, caption]) => `<span>${caption}</span>`).join('')}</div>
 </section>
 </main><footer class="end wrap"><span><b>TOPOLOGY DOJO</b> &middot; THE NETWORK CANVAS</span><span>DESIGN IT. EXPLAIN IT. SHARE IT.</span></footer>
 </body>

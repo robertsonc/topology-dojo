@@ -1,0 +1,1067 @@
+{
+  "title": "Phoenix / Resort hotel",
+  "pages": [
+    {
+      "id": "atlas-09-phoenix",
+      "name": "Phoenix / Resort hotel",
+      "viewBox": "0 0 1680 1120",
+      "linkAttach": {
+        "pad": 2,
+        "distribute": true
+      },
+      "nodes": [
+        {
+          "id": "sdwan",
+          "type": "cloud",
+          "x": 160,
+          "y": 560,
+          "label": "SD-WAN",
+          "color": "#ffbc64",
+          "meta": {
+            "role": "sdwan",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · SD-WAN overlay · SD-WAN",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "internet",
+          "type": "cloud",
+          "x": 1520,
+          "y": 560,
+          "label": "Internet",
+          "color": "#ff8076",
+          "meta": {
+            "role": "internet",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Internet underlay · Internet",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "edge1",
+          "type": "ec",
+          "x": 420,
+          "y": 560,
+          "label": "Edge 01",
+          "color": "#ffbc64",
+          "meta": {
+            "role": "edge",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · SD-WAN edge · Edge 01",
+          "labelPlacement": "s",
+          "variant": "physical",
+          "labelOffset": 41
+        },
+        {
+          "id": "edge2",
+          "type": "ec",
+          "x": 1260,
+          "y": 560,
+          "label": "Edge 02",
+          "color": "#ff8076",
+          "meta": {
+            "role": "edge",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · SD-WAN edge · Edge 02",
+          "labelPlacement": "s",
+          "variant": "physical",
+          "labelOffset": 41
+        },
+        {
+          "id": "core1",
+          "type": "switchEnterprise",
+          "x": 680,
+          "y": 560,
+          "label": "Core 01",
+          "color": "#ffbc64",
+          "meta": {
+            "role": "core",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Collapsed core · Core 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "core2",
+          "type": "switchEnterprise",
+          "x": 1000,
+          "y": 560,
+          "label": "Core 02",
+          "color": "#ff8076",
+          "meta": {
+            "role": "core",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Collapsed core · Core 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access1",
+          "type": "switch",
+          "x": 640,
+          "y": 280,
+          "label": "Access 01",
+          "color": "#ffbc64",
+          "meta": {
+            "role": "access",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Guest floors",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Access switch · Access 01",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired1",
+          "type": "voip",
+          "x": 480,
+          "y": 220,
+          "label": "Room phone",
+          "color": "#50f2cb",
+          "meta": {
+            "role": "wired",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Guest floors",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wired endpoint · Room phone",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap1",
+          "type": "ap",
+          "x": 380,
+          "y": 320,
+          "label": "AP 01",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "ap",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Guest floors",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless access point · AP 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi1",
+          "type": "mobile",
+          "x": 140,
+          "y": 320,
+          "label": "Guest",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "wireless",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Guest floors",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless client · Guest",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access2",
+          "type": "switch",
+          "x": 1040,
+          "y": 280,
+          "label": "Access 02",
+          "color": "#ff8076",
+          "meta": {
+            "role": "access",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Lobby",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Access switch · Access 02",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired2",
+          "type": "host",
+          "x": 1200,
+          "y": 220,
+          "label": "Concierge PC",
+          "color": "#50f2cb",
+          "meta": {
+            "role": "wired",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Lobby",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wired endpoint · Concierge PC",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap2",
+          "type": "ap",
+          "x": 1300,
+          "y": 320,
+          "label": "AP 02",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "ap",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Lobby",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless access point · AP 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi2",
+          "type": "mobile",
+          "x": 1540,
+          "y": 320,
+          "label": "Front desk",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "wireless",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Lobby",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless client · Front desk",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access3",
+          "type": "switch",
+          "x": 640,
+          "y": 840,
+          "label": "Access 03",
+          "color": "#ffbc64",
+          "meta": {
+            "role": "access",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Conference",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Access switch · Access 03",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired3",
+          "type": "iot",
+          "x": 480,
+          "y": 900,
+          "label": "AV controller",
+          "color": "#50f2cb",
+          "meta": {
+            "role": "wired",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Conference",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wired endpoint · AV controller",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap3",
+          "type": "ap",
+          "x": 380,
+          "y": 800,
+          "label": "AP 03",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "ap",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Conference",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless access point · AP 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi3",
+          "type": "host",
+          "x": 140,
+          "y": 800,
+          "label": "Presenter",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "wireless",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Conference",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless client · Presenter",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access4",
+          "type": "switch",
+          "x": 1040,
+          "y": 840,
+          "label": "Access 04",
+          "color": "#ff8076",
+          "meta": {
+            "role": "access",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Facilities",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Access switch · Access 04",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired4",
+          "type": "iot",
+          "x": 1200,
+          "y": 900,
+          "label": "HVAC gateway",
+          "color": "#50f2cb",
+          "meta": {
+            "role": "wired",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Facilities",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wired endpoint · HVAC gateway",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap4",
+          "type": "ap",
+          "x": 1300,
+          "y": 800,
+          "label": "AP 04",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "ap",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Facilities",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless access point · AP 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi4",
+          "type": "mobile",
+          "x": 1540,
+          "y": 800,
+          "label": "Technician",
+          "color": "#fb89c0",
+          "meta": {
+            "role": "wireless",
+            "site": "Phoenix",
+            "code": "BR-11",
+            "area": "Facilities",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Phoenix · Wireless client · Technician",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        }
+      ],
+      "links": [
+        {
+          "id": "sdwan-edge1",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge1",
+          "color": "#ffbc64",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Phoenix · SD-WAN ↔ Edge 01 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "sdwan-edge2",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge2",
+          "color": "#ffbc64",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Phoenix · SD-WAN ↔ Edge 02 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "waypoints": [
+            {
+              "x": 160,
+              "y": 690
+            },
+            {
+              "x": 840,
+              "y": 690
+            },
+            {
+              "x": 1260,
+              "y": 690
+            }
+          ],
+          "lineStyle": "curved",
+          "fromPort": "s",
+          "toPort": "s",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "edge1-core1",
+          "type": "line",
+          "from": "edge1",
+          "to": "core1",
+          "color": "#ffbc64",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Edge 01 ↔ Core 01 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "edge1-core2",
+          "type": "line",
+          "from": "edge1",
+          "to": "core2",
+          "color": "#ffbc64",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Edge 01 ↔ Core 02 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "waypoints": [
+            {
+              "x": 420,
+              "y": 485
+            },
+            {
+              "x": 840,
+              "y": 485
+            },
+            {
+              "x": 1000,
+              "y": 485
+            }
+          ],
+          "lineStyle": "curved",
+          "fromPort": "n",
+          "toPort": "n"
+        },
+        {
+          "id": "internet-edge2",
+          "type": "line",
+          "from": "internet",
+          "to": "edge2",
+          "color": "#ff8076",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Internet ↔ Edge 02 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "internet-edge1",
+          "type": "line",
+          "from": "internet",
+          "to": "edge1",
+          "color": "#ff8076",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Internet ↔ Edge 01 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "waypoints": [
+            {
+              "x": 1520,
+              "y": 430
+            },
+            {
+              "x": 840,
+              "y": 430
+            },
+            {
+              "x": 420,
+              "y": 430
+            }
+          ],
+          "lineStyle": "curved",
+          "fromPort": "n",
+          "toPort": "n"
+        },
+        {
+          "id": "edge2-core2",
+          "type": "line",
+          "from": "edge2",
+          "to": "core2",
+          "color": "#ff8076",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Edge 02 ↔ Core 02 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "edge2-core1",
+          "type": "line",
+          "from": "edge2",
+          "to": "core1",
+          "color": "#ff8076",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Edge 02 ↔ Core 01 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "waypoints": [
+            {
+              "x": 1260,
+              "y": 635
+            },
+            {
+              "x": 840,
+              "y": 635
+            },
+            {
+              "x": 680,
+              "y": 635
+            }
+          ],
+          "lineStyle": "curved",
+          "fromPort": "s",
+          "toPort": "s"
+        },
+        {
+          "id": "core1-access1",
+          "type": "line",
+          "from": "core1",
+          "to": "access1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 01 ↔ Access 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "n",
+          "toPort": "s"
+        },
+        {
+          "id": "core2-access1",
+          "type": "line",
+          "from": "core2",
+          "to": "access1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 02 ↔ Access 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "n",
+          "toPort": "s"
+        },
+        {
+          "id": "access1-wired1",
+          "type": "line",
+          "from": "access1",
+          "to": "wired1",
+          "color": "#50f2cb",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Access 01 ↔ Room phone · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "access1-ap1",
+          "type": "poe",
+          "from": "access1",
+          "to": "ap1",
+          "color": "#fb89c0",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Phoenix · Access 01 ↔ AP 01 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "ap1-wifi1",
+          "type": "wifi",
+          "from": "ap1",
+          "to": "wifi1",
+          "color": "#fb89c0",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Phoenix · AP 01 ↔ Guest · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "core1-access2",
+          "type": "line",
+          "from": "core1",
+          "to": "access2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 01 ↔ Access 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "n",
+          "toPort": "s"
+        },
+        {
+          "id": "core2-access2",
+          "type": "line",
+          "from": "core2",
+          "to": "access2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 02 ↔ Access 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "n",
+          "toPort": "s"
+        },
+        {
+          "id": "access2-wired2",
+          "type": "line",
+          "from": "access2",
+          "to": "wired2",
+          "color": "#50f2cb",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Access 02 ↔ Concierge PC · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access2-ap2",
+          "type": "poe",
+          "from": "access2",
+          "to": "ap2",
+          "color": "#fb89c0",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Phoenix · Access 02 ↔ AP 02 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap2-wifi2",
+          "type": "wifi",
+          "from": "ap2",
+          "to": "wifi2",
+          "color": "#fb89c0",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Phoenix · AP 02 ↔ Front desk · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core1-access3",
+          "type": "line",
+          "from": "core1",
+          "to": "access3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 01 ↔ Access 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "core2-access3",
+          "type": "line",
+          "from": "core2",
+          "to": "access3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 02 ↔ Access 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "access3-wired3",
+          "type": "line",
+          "from": "access3",
+          "to": "wired3",
+          "color": "#50f2cb",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Access 03 ↔ AV controller · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "access3-ap3",
+          "type": "poe",
+          "from": "access3",
+          "to": "ap3",
+          "color": "#fb89c0",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Phoenix · Access 03 ↔ AP 03 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "ap3-wifi3",
+          "type": "wifi",
+          "from": "ap3",
+          "to": "wifi3",
+          "color": "#fb89c0",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Phoenix · AP 03 ↔ Presenter · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "core1-access4",
+          "type": "line",
+          "from": "core1",
+          "to": "access4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 01 ↔ Access 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "core2-access4",
+          "type": "line",
+          "from": "core2",
+          "to": "access4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Core 02 ↔ Access 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "access4-wired4",
+          "type": "line",
+          "from": "access4",
+          "to": "wired4",
+          "color": "#50f2cb",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Phoenix · Access 04 ↔ HVAC gateway · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access4-ap4",
+          "type": "poe",
+          "from": "access4",
+          "to": "ap4",
+          "color": "#fb89c0",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Phoenix · Access 04 ↔ AP 04 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap4-wifi4",
+          "type": "wifi",
+          "from": "ap4",
+          "to": "wifi4",
+          "color": "#fb89c0",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Phoenix · AP 04 ↔ Technician · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        }
+      ],
+      "anchors": [],
+      "zones": [
+        {
+          "id": "area1",
+          "nodes": [
+            "access1",
+            "wired1",
+            "ap1",
+            "wifi1"
+          ],
+          "label": "Guest floors",
+          "color": "#ffbc64",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Guest floors"
+        },
+        {
+          "id": "area2",
+          "nodes": [
+            "access2",
+            "wired2",
+            "ap2",
+            "wifi2"
+          ],
+          "label": "Lobby",
+          "color": "#ff8076",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "right",
+          "paddingTop": 32,
+          "tooltip": "Lobby"
+        },
+        {
+          "id": "area3",
+          "nodes": [
+            "access3",
+            "wired3",
+            "ap3",
+            "wifi3"
+          ],
+          "label": "Conference",
+          "color": "#ffbc64",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Conference"
+        },
+        {
+          "id": "area4",
+          "nodes": [
+            "access4",
+            "wired4",
+            "ap4",
+            "wifi4"
+          ],
+          "label": "Facilities",
+          "color": "#ff8076",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "right",
+          "paddingTop": 32,
+          "tooltip": "Facilities"
+        }
+      ],
+      "flowPaths": [
+        {
+          "id": "route1",
+          "waypoints": [
+            "wifi1",
+            "ap1",
+            "access1",
+            "core1",
+            "edge1",
+            "sdwan"
+          ],
+          "followLinks": true,
+          "color": "#ffbc64",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        },
+        {
+          "id": "route4",
+          "waypoints": [
+            "wifi4",
+            "ap4",
+            "access4",
+            "core2",
+            "edge2",
+            "internet"
+          ],
+          "followLinks": true,
+          "color": "#ff8076",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        }
+      ],
+      "policyMarkers": [],
+      "duration": 9000,
+      "transition": "fade",
+      "lineJumps": "gap",
+      "caption": "Two core switches serve the guest floors, lobby, conference center and building controls."
+    }
+  ],
+  "customNodes": [],
+  "sheet": {
+    "size": "custom",
+    "border": false,
+    "titleBlock": {
+      "show": false
+    }
+  },
+  "palette": {
+    "id": "custom",
+    "accent": "#ffbc64",
+    "secondary": "#ff8076",
+    "name": "Atlas 09"
+  },
+  "layers": [
+    {
+      "id": "internet",
+      "name": "Internet underlay",
+      "kind": "underlay",
+      "color": "#ff8076",
+      "defaultVisible": true
+    },
+    {
+      "id": "fabric",
+      "name": "Collapsed core",
+      "kind": "underlay",
+      "color": "#ffbc64",
+      "defaultVisible": true
+    },
+    {
+      "id": "lan",
+      "name": "Wired access",
+      "kind": "underlay",
+      "color": "#50f2cb",
+      "defaultVisible": true
+    },
+    {
+      "id": "power",
+      "name": "PoE access points",
+      "kind": "underlay",
+      "color": "#fb89c0",
+      "defaultVisible": true
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi clients",
+      "kind": "service",
+      "color": "#fb89c0",
+      "defaultVisible": true
+    },
+    {
+      "id": "sdwan",
+      "name": "SD-WAN overlay",
+      "kind": "overlay",
+      "color": "#ffbc64",
+      "defaultVisible": true
+    },
+    {
+      "id": "traces",
+      "name": "Illustrative paths",
+      "kind": "service",
+      "color": "#ebf6ff",
+      "defaultVisible": true
+    }
+  ]
+}

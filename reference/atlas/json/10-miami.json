@@ -1,0 +1,1101 @@
+{
+  "title": "Miami / Marine terminal",
+  "pages": [
+    {
+      "id": "atlas-10-miami",
+      "name": "Miami / Marine terminal",
+      "viewBox": "0 0 1680 1120",
+      "linkAttach": {
+        "pad": 2,
+        "distribute": true
+      },
+      "nodes": [
+        {
+          "id": "sdwan",
+          "type": "cloud",
+          "x": 680,
+          "y": 180,
+          "label": "SD-WAN",
+          "color": "#3fe4fb",
+          "meta": {
+            "role": "sdwan",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · SD-WAN overlay · SD-WAN",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "internet",
+          "type": "cloud",
+          "x": 1000,
+          "y": 180,
+          "label": "Internet",
+          "color": "#52f6b1",
+          "meta": {
+            "role": "internet",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Internet underlay · Internet",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "edge1",
+          "type": "ec",
+          "x": 620,
+          "y": 340,
+          "label": "Edge 01",
+          "color": "#3fe4fb",
+          "meta": {
+            "role": "edge",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · SD-WAN edge · Edge 01",
+          "labelPlacement": "w",
+          "variant": "physical",
+          "labelOffsetX": -44
+        },
+        {
+          "id": "edge2",
+          "type": "ec",
+          "x": 1060,
+          "y": 340,
+          "label": "Edge 02",
+          "color": "#52f6b1",
+          "meta": {
+            "role": "edge",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · SD-WAN edge · Edge 02",
+          "labelPlacement": "e",
+          "variant": "physical",
+          "labelOffsetX": 44
+        },
+        {
+          "id": "border1",
+          "type": "switchEnterprise",
+          "x": 740,
+          "y": 520,
+          "label": "Border 01",
+          "color": "#3fe4fb",
+          "meta": {
+            "role": "border",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Border leaf · Border 01",
+          "labelPlacement": "w",
+          "labelOffsetX": -56
+        },
+        {
+          "id": "border2",
+          "type": "switchEnterprise",
+          "x": 940,
+          "y": 520,
+          "label": "Border 02",
+          "color": "#52f6b1",
+          "meta": {
+            "role": "border",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Border leaf · Border 02",
+          "labelPlacement": "e",
+          "labelOffsetX": 56
+        },
+        {
+          "id": "spine1",
+          "type": "switchEnterprise",
+          "x": 700,
+          "y": 740,
+          "label": "Spine 01",
+          "color": "#3fe4fb",
+          "meta": {
+            "role": "spine",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Spine · Spine 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "spine2",
+          "type": "switchEnterprise",
+          "x": 980,
+          "y": 740,
+          "label": "Spine 02",
+          "color": "#52f6b1",
+          "meta": {
+            "role": "spine",
+            "site": "Miami",
+            "code": "BR-18",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Spine · Spine 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "leaf1",
+          "type": "switch",
+          "x": 360,
+          "y": 460,
+          "label": "Leaf 01",
+          "color": "#3fe4fb",
+          "meta": {
+            "role": "leaf",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier one",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Access leaf · Leaf 01",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired1",
+          "type": "iot",
+          "x": 220,
+          "y": 360,
+          "label": "Crane PLC",
+          "color": "#c69aff",
+          "meta": {
+            "role": "wired",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier one",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wired endpoint · Crane PLC",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap1",
+          "type": "ap",
+          "x": 260,
+          "y": 540,
+          "label": "AP 01",
+          "color": "#ffc264",
+          "meta": {
+            "role": "ap",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier one",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless access point · AP 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi1",
+          "type": "mobile",
+          "x": 100,
+          "y": 540,
+          "label": "Field crew",
+          "color": "#ffc264",
+          "meta": {
+            "role": "wireless",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier one",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless client · Field crew",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "leaf2",
+          "type": "switch",
+          "x": 1320,
+          "y": 460,
+          "label": "Leaf 02",
+          "color": "#52f6b1",
+          "meta": {
+            "role": "leaf",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier two",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Access leaf · Leaf 02",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "wired2",
+          "type": "camera",
+          "x": 1460,
+          "y": 360,
+          "label": "Dock camera",
+          "color": "#c69aff",
+          "meta": {
+            "role": "wired",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier two",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wired endpoint · Dock camera",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap2",
+          "type": "ap",
+          "x": 1420,
+          "y": 540,
+          "label": "AP 02",
+          "color": "#ffc264",
+          "meta": {
+            "role": "ap",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier two",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless access point · AP 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi2",
+          "type": "mobile",
+          "x": 1580,
+          "y": 540,
+          "label": "Handheld",
+          "color": "#ffc264",
+          "meta": {
+            "role": "wireless",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Pier two",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless client · Handheld",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "leaf3",
+          "type": "switch",
+          "x": 440,
+          "y": 820,
+          "label": "Leaf 03",
+          "color": "#3fe4fb",
+          "meta": {
+            "role": "leaf",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Yard",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Access leaf · Leaf 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired3",
+          "type": "iot",
+          "x": 220,
+          "y": 720,
+          "label": "RFID reader",
+          "color": "#c69aff",
+          "meta": {
+            "role": "wired",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Yard",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wired endpoint · RFID reader",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap3",
+          "type": "ap",
+          "x": 260,
+          "y": 900,
+          "label": "AP 03",
+          "color": "#ffc264",
+          "meta": {
+            "role": "ap",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Yard",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless access point · AP 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi3",
+          "type": "iot",
+          "x": 100,
+          "y": 900,
+          "label": "Yard tractor",
+          "color": "#ffc264",
+          "meta": {
+            "role": "wireless",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Yard",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless client · Yard tractor",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "leaf4",
+          "type": "switch",
+          "x": 1240,
+          "y": 820,
+          "label": "Leaf 04",
+          "color": "#52f6b1",
+          "meta": {
+            "role": "leaf",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Gatehouse",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Access leaf · Leaf 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired4",
+          "type": "host",
+          "x": 1460,
+          "y": 720,
+          "label": "Gate terminal",
+          "color": "#c69aff",
+          "meta": {
+            "role": "wired",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Gatehouse",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wired endpoint · Gate terminal",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap4",
+          "type": "ap",
+          "x": 1420,
+          "y": 900,
+          "label": "AP 04",
+          "color": "#ffc264",
+          "meta": {
+            "role": "ap",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Gatehouse",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless access point · AP 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi4",
+          "type": "mobile",
+          "x": 1580,
+          "y": 900,
+          "label": "Guard tablet",
+          "color": "#ffc264",
+          "meta": {
+            "role": "wireless",
+            "site": "Miami",
+            "code": "BR-18",
+            "area": "Gatehouse",
+            "architecture": "IP Clos"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Miami · Wireless client · Guard tablet",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        }
+      ],
+      "links": [
+        {
+          "id": "sdwan-edge1",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge1",
+          "color": "#3fe4fb",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Miami · SD-WAN ↔ Edge 01 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "sdwan-edge2",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge2",
+          "color": "#3fe4fb",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Miami · SD-WAN ↔ Edge 02 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "internet-edge1",
+          "type": "line",
+          "from": "internet",
+          "to": "edge1",
+          "color": "#52f6b1",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Internet ↔ Edge 01 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "internet-edge2",
+          "type": "line",
+          "from": "internet",
+          "to": "edge2",
+          "color": "#52f6b1",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Internet ↔ Edge 02 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge1-border1",
+          "type": "line",
+          "from": "edge1",
+          "to": "border1",
+          "color": "#3fe4fb",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Edge 01 ↔ Border 01 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge1-border2",
+          "type": "line",
+          "from": "edge1",
+          "to": "border2",
+          "color": "#3fe4fb",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Edge 01 ↔ Border 02 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge2-border1",
+          "type": "line",
+          "from": "edge2",
+          "to": "border1",
+          "color": "#52f6b1",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Edge 02 ↔ Border 01 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "edge2-border2",
+          "type": "line",
+          "from": "edge2",
+          "to": "border2",
+          "color": "#52f6b1",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Edge 02 ↔ Border 02 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "border1-spine1",
+          "type": "line",
+          "from": "border1",
+          "to": "spine1",
+          "color": "#3fe4fb",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Border 01 ↔ Spine 01 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "border1-spine2",
+          "type": "line",
+          "from": "border1",
+          "to": "spine2",
+          "color": "#3fe4fb",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Border 01 ↔ Spine 02 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "border2-spine1",
+          "type": "line",
+          "from": "border2",
+          "to": "spine1",
+          "color": "#52f6b1",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Border 02 ↔ Spine 01 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "border2-spine2",
+          "type": "line",
+          "from": "border2",
+          "to": "spine2",
+          "color": "#52f6b1",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Border 02 ↔ Spine 02 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "s",
+          "toPort": "n"
+        },
+        {
+          "id": "spine1-leaf1",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 01 ↔ Leaf 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "spine2-leaf1",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 02 ↔ Leaf 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "leaf1-wired1",
+          "type": "line",
+          "from": "leaf1",
+          "to": "wired1",
+          "color": "#c69aff",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Leaf 01 ↔ Crane PLC · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "leaf1-ap1",
+          "type": "poe",
+          "from": "leaf1",
+          "to": "ap1",
+          "color": "#ffc264",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Miami · Leaf 01 ↔ AP 01 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "ap1-wifi1",
+          "type": "wifi",
+          "from": "ap1",
+          "to": "wifi1",
+          "color": "#ffc264",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Miami · AP 01 ↔ Field crew · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "spine1-leaf2",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 01 ↔ Leaf 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "spine2-leaf2",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 02 ↔ Leaf 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "leaf2-wired2",
+          "type": "line",
+          "from": "leaf2",
+          "to": "wired2",
+          "color": "#c69aff",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Leaf 02 ↔ Dock camera · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "leaf2-ap2",
+          "type": "poe",
+          "from": "leaf2",
+          "to": "ap2",
+          "color": "#ffc264",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Miami · Leaf 02 ↔ AP 02 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap2-wifi2",
+          "type": "wifi",
+          "from": "ap2",
+          "to": "wifi2",
+          "color": "#ffc264",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Miami · AP 02 ↔ Handheld · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "spine1-leaf3",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 01 ↔ Leaf 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "spine2-leaf3",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 02 ↔ Leaf 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "leaf3-wired3",
+          "type": "line",
+          "from": "leaf3",
+          "to": "wired3",
+          "color": "#c69aff",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Leaf 03 ↔ RFID reader · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "leaf3-ap3",
+          "type": "poe",
+          "from": "leaf3",
+          "to": "ap3",
+          "color": "#ffc264",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Miami · Leaf 03 ↔ AP 03 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "ap3-wifi3",
+          "type": "wifi",
+          "from": "ap3",
+          "to": "wifi3",
+          "color": "#ffc264",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Miami · AP 03 ↔ Yard tractor · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "w",
+          "toPort": "e"
+        },
+        {
+          "id": "spine1-leaf4",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 01 ↔ Leaf 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "spine2-leaf4",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Spine 02 ↔ Leaf 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "leaf4-wired4",
+          "type": "line",
+          "from": "leaf4",
+          "to": "wired4",
+          "color": "#c69aff",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Miami · Leaf 04 ↔ Gate terminal · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "leaf4-ap4",
+          "type": "poe",
+          "from": "leaf4",
+          "to": "ap4",
+          "color": "#ffc264",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Miami · Leaf 04 ↔ AP 04 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap4-wifi4",
+          "type": "wifi",
+          "from": "ap4",
+          "to": "wifi4",
+          "color": "#ffc264",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Miami · AP 04 ↔ Guard tablet · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        }
+      ],
+      "anchors": [],
+      "zones": [
+        {
+          "id": "area1",
+          "nodes": [
+            "leaf1",
+            "wired1",
+            "ap1",
+            "wifi1"
+          ],
+          "label": "Pier one",
+          "color": "#3fe4fb",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Pier one"
+        },
+        {
+          "id": "area2",
+          "nodes": [
+            "leaf2",
+            "wired2",
+            "ap2",
+            "wifi2"
+          ],
+          "label": "Pier two",
+          "color": "#52f6b1",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "right",
+          "paddingTop": 32,
+          "tooltip": "Pier two"
+        },
+        {
+          "id": "area3",
+          "nodes": [
+            "leaf3",
+            "wired3",
+            "ap3",
+            "wifi3"
+          ],
+          "label": "Yard",
+          "color": "#3fe4fb",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Yard"
+        },
+        {
+          "id": "area4",
+          "nodes": [
+            "leaf4",
+            "wired4",
+            "ap4",
+            "wifi4"
+          ],
+          "label": "Gatehouse",
+          "color": "#52f6b1",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "right",
+          "paddingTop": 32,
+          "tooltip": "Gatehouse"
+        }
+      ],
+      "flowPaths": [
+        {
+          "id": "route1",
+          "waypoints": [
+            "wifi1",
+            "ap1",
+            "leaf1",
+            "spine1",
+            "border1",
+            "edge1",
+            "sdwan"
+          ],
+          "followLinks": true,
+          "color": "#3fe4fb",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        },
+        {
+          "id": "route4",
+          "waypoints": [
+            "wifi4",
+            "ap4",
+            "leaf4",
+            "spine2",
+            "border2",
+            "edge2",
+            "internet"
+          ],
+          "followLinks": true,
+          "color": "#52f6b1",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        }
+      ],
+      "policyMarkers": [],
+      "duration": 9000,
+      "transition": "fade",
+      "lineJumps": "gap",
+      "caption": "A routed access fabric connects two piers, the container yard and the gatehouse to a pair of WAN edges."
+    }
+  ],
+  "customNodes": [],
+  "sheet": {
+    "size": "custom",
+    "border": false,
+    "titleBlock": {
+      "show": false
+    }
+  },
+  "palette": {
+    "id": "custom",
+    "accent": "#3fe4fb",
+    "secondary": "#52f6b1",
+    "name": "Atlas 10"
+  },
+  "layers": [
+    {
+      "id": "internet",
+      "name": "Internet underlay",
+      "kind": "underlay",
+      "color": "#52f6b1",
+      "defaultVisible": true
+    },
+    {
+      "id": "fabric",
+      "name": "IP Clos",
+      "kind": "underlay",
+      "color": "#3fe4fb",
+      "defaultVisible": true
+    },
+    {
+      "id": "lan",
+      "name": "Wired access",
+      "kind": "underlay",
+      "color": "#c69aff",
+      "defaultVisible": true
+    },
+    {
+      "id": "power",
+      "name": "PoE access points",
+      "kind": "underlay",
+      "color": "#ffc264",
+      "defaultVisible": true
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi clients",
+      "kind": "service",
+      "color": "#ffc264",
+      "defaultVisible": true
+    },
+    {
+      "id": "sdwan",
+      "name": "SD-WAN overlay",
+      "kind": "overlay",
+      "color": "#3fe4fb",
+      "defaultVisible": true
+    },
+    {
+      "id": "traces",
+      "name": "Illustrative paths",
+      "kind": "service",
+      "color": "#ebf6ff",
+      "defaultVisible": true
+    }
+  ]
+}

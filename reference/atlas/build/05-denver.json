@@ -1,0 +1,129 @@
+{
+  "slug": "05-denver",
+  "title": "Denver / Outpatient clinic",
+  "palette": [
+    "#69f6e0",
+    "#87acff",
+    "#ffa7ce",
+    "#77d2ff"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "access1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Reception",
+      "color": "#69f6e0",
+      "rect": [
+        36,
+        184,
+        494,
+        376
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "access2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Imaging",
+      "color": "#87acff",
+      "rect": [
+        1150,
+        184,
+        494,
+        376
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "access3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Exam rooms",
+      "color": "#69f6e0",
+      "rect": [
+        36,
+        618,
+        494,
+        376
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "access4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Pharmacy",
+      "color": "#87acff",
+      "rect": [
+        1150,
+        618,
+        494,
+        376
+      ]
+    }
+  ],
+  "num": 5,
+  "series": "BR-04   /   COLLAPSED CORE",
+  "site": "Denver",
+  "code": "BR-04",
+  "arch": "Collapsed core",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "CORES"
+    ],
+    [
+      "04",
+      "ACCESS SW."
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#69f6e0",
+      "SD-WAN"
+    ],
+    [
+      "#87acff",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "Core uplink"
+    ],
+    [
+      "#ffa7ce",
+      "Wired LAN"
+    ],
+    [
+      "#77d2ff",
+      "PoE"
+    ],
+    [
+      "#77d2ff",
+      "Wi-Fi"
+    ]
+  ]
+}

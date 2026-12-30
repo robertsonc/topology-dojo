@@ -1,0 +1,129 @@
+{
+  "slug": "06-minneapolis",
+  "title": "Minneapolis / Research lab",
+  "palette": [
+    "#c299ff",
+    "#65caff",
+    "#68f0e0",
+    "#ff97c6"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "leaf1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Microscopy",
+      "color": "#c299ff",
+      "rect": [
+        58,
+        662,
+        364,
+        344
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "leaf2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Simulation",
+      "color": "#65caff",
+      "rect": [
+        458,
+        662,
+        364,
+        344
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "leaf3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Data lab",
+      "color": "#c299ff",
+      "rect": [
+        858,
+        662,
+        364,
+        344
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "leaf4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Robotics",
+      "color": "#65caff",
+      "rect": [
+        1258,
+        662,
+        364,
+        344
+      ]
+    }
+  ],
+  "num": 6,
+  "series": "BR-06   /   IP CLOS",
+  "site": "Minneapolis",
+  "code": "BR-06",
+  "arch": "IP Clos",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "SPINES"
+    ],
+    [
+      "04",
+      "ACCESS LEAVES"
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#c299ff",
+      "SD-WAN"
+    ],
+    [
+      "#65caff",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "IP Clos"
+    ],
+    [
+      "#68f0e0",
+      "Wired LAN"
+    ],
+    [
+      "#ff97c6",
+      "PoE"
+    ],
+    [
+      "#ff97c6",
+      "Wi-Fi"
+    ]
+  ]
+}

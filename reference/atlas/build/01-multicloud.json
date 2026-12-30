@@ -1,0 +1,186 @@
+{
+  "slug": "01-multicloud",
+  "title": "Multicloud backbone",
+  "palette": [
+    "#4cebd0",
+    "#83bfff",
+    "#d9a0ff",
+    "#ffbb6e"
+  ],
+  "zones": [
+    {
+      "id": "zs1",
+      "list": [
+        "s1",
+        "s1e0",
+        "s1e1"
+      ],
+      "label": "AWS",
+      "color": "#ffb141",
+      "rect": [
+        54,
+        120,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs2",
+      "list": [
+        "s2",
+        "s2e0",
+        "s2e1"
+      ],
+      "label": "Azure",
+      "color": "#55baff",
+      "rect": [
+        454,
+        120,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs3",
+      "list": [
+        "s3",
+        "s3e0",
+        "s3e1"
+      ],
+      "label": "GCP",
+      "color": "#6af4a7",
+      "rect": [
+        854,
+        120,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs4",
+      "list": [
+        "s4",
+        "s4e0",
+        "s4e1"
+      ],
+      "label": "OCI",
+      "color": "#ff7979",
+      "rect": [
+        1254,
+        120,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs5",
+      "list": [
+        "s5",
+        "s5e0",
+        "s5e1"
+      ],
+      "label": "San Jose Campus",
+      "color": "#74d4ff",
+      "rect": [
+        54,
+        702,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs6",
+      "list": [
+        "s6",
+        "s6e0",
+        "s6e1"
+      ],
+      "label": "Kansas City  /  DC-A",
+      "color": "#49f2ce",
+      "rect": [
+        454,
+        702,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs7",
+      "list": [
+        "s7",
+        "s7e0",
+        "s7e1"
+      ],
+      "label": "Ashburn  /  DC-B",
+      "color": "#bd96ff",
+      "rect": [
+        854,
+        702,
+        372,
+        298
+      ]
+    },
+    {
+      "id": "zs8",
+      "list": [
+        "s8",
+        "s8e0",
+        "s8e1"
+      ],
+      "label": "Austin Campus",
+      "color": "#ff8bb8",
+      "rect": [
+        1254,
+        702,
+        372,
+        298
+      ]
+    }
+  ],
+  "num": 1,
+  "stats": [
+    [
+      "04",
+      "CLOUDS"
+    ],
+    [
+      "02",
+      "CAMPUSES"
+    ],
+    [
+      "02",
+      "DCs"
+    ],
+    [
+      "16",
+      "EDGES"
+    ]
+  ],
+  "series": "INTERCLOUD",
+  "legend": [
+    [
+      "#ffb141",
+      "AWS"
+    ],
+    [
+      "#55baff",
+      "Azure"
+    ],
+    [
+      "#6af4a7",
+      "GCP"
+    ],
+    [
+      "#ff7979",
+      "OCI"
+    ],
+    [
+      "#4cebd0",
+      "Kansas City"
+    ],
+    [
+      "#d9a0ff",
+      "Ashburn"
+    ]
+  ]
+}

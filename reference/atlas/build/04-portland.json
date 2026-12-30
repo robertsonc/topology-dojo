@@ -1,0 +1,129 @@
+{
+  "slug": "04-portland",
+  "title": "Portland / Distribution center",
+  "palette": [
+    "#ffad52",
+    "#ff7577",
+    "#70e2fb",
+    "#ffde87"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "leaf1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Receiving",
+      "color": "#ffad52",
+      "rect": [
+        926,
+        126,
+        704,
+        206
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "leaf2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Sortation",
+      "color": "#ff7577",
+      "rect": [
+        926,
+        346,
+        704,
+        206
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "leaf3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Picking",
+      "color": "#ffad52",
+      "rect": [
+        926,
+        566,
+        704,
+        206
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "leaf4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Dispatch",
+      "color": "#ff7577",
+      "rect": [
+        926,
+        786,
+        704,
+        206
+      ]
+    }
+  ],
+  "num": 4,
+  "series": "BR-02   /   IP CLOS",
+  "site": "Portland",
+  "code": "BR-02",
+  "arch": "IP Clos",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "SPINES"
+    ],
+    [
+      "04",
+      "ACCESS LEAVES"
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#ffad52",
+      "SD-WAN"
+    ],
+    [
+      "#ff7577",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "IP Clos"
+    ],
+    [
+      "#70e2fb",
+      "Wired LAN"
+    ],
+    [
+      "#ffde87",
+      "PoE"
+    ],
+    [
+      "#ffde87",
+      "Wi-Fi"
+    ]
+  ]
+}
