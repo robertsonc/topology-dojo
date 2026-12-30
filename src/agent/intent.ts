@@ -259,8 +259,7 @@ const MIXED = new RegExp(
     'others',
     `other (\\d+|${SPOKES})`,
     // "9 connect to one hub and ...", but not "all 18 connect to ...".
-    // and not "of the hubs, 2 are in different DCs".
-    '(?<!all |of the (sdwan )?hubs?,? )\\d+ (connect|attach|link|go|use|to|are (all )?(connected|attached|linked|homed|single|dual))',
+    '(?<!all )\\d+ (connect|attach|link|go|use|to|are (all )?(\\w+ed to|homed|single|dual))',
     'remaining',
     'half',
     `some (of )?(the |them|${SPOKES})`,
@@ -273,7 +272,12 @@ const MIXED = new RegExp(
     .join('|'),
 );
 
-function attachOf(text: string): FabricAttach | undefined {
+function attachOf(request: string): FabricAttach | undefined {
+  // "Of the hubs, 2 are linked to one hub" is not about the spokes.
+  const text = request.replace(
+    /(^|[.;:,]) ?of the (\d+ )?(sdwan )?hubs?\b[^.;]*/g,
+    '$1',
+  );
   if (MIXED.test(text)) return undefined;
   const found = ATTACH.filter(([, pattern]) => {
     const match = pattern.exec(text);

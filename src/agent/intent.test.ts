@@ -178,6 +178,8 @@ describe('what a request asks for', () => {
 
   it.each([
     ['every spoke connects to every hub', 'allHubs'],
+    ['every spoke connects to all of the hubs', 'allHubs'],
+    ['every spoke connects to all of the 4 SD-WAN hubs', 'allHubs'],
     ['connect each of the spokes to all 4 SD-WAN hubs', 'allHubs'],
     ['the spokes are single-homed', 'singleHub'],
     ['each spoke connects to one hub', 'singleHub'],
@@ -199,6 +201,11 @@ describe('what a request asks for', () => {
     ['9 connect to one hub, 9 to all hubs', undefined],
     ['all 18 connect to a single hub', 'singleHub'],
     ['9 are linked to one hub, 9 to all hubs', undefined],
+    ['9 are assigned to one hub, 9 are assigned to both hubs', undefined],
+    [
+      'of the hubs, 2 are linked to one hub. Each spoke connects to all hubs',
+      'allHubs',
+    ],
     [
       'of the hubs, 2 are in different DCs. Each spoke connects to all hubs',
       'allHubs',
