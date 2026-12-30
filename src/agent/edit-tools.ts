@@ -25,6 +25,7 @@ import {
 import { mirrorPairKey } from '../api/tiers.js';
 import type { ToolDef } from '../mcp/tools.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
+import { pageFramedForExport } from '../render/content-bounds.js';
 import type { LinkConfig } from '../vendor/topology-ds.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
@@ -242,6 +243,37 @@ function freeId(page: Page, wanted: string): string {
   let id = base;
   for (let n = 2; elementOf(page, id); n++) id = `${base}-${n}`;
   return id;
+}
+
+/** The page with other ids for its elements where one is in `taken`. */
+function withoutIds(page: Page, taken: ReadonlySet<string>): Page {
+  const all = [...page.nodes, ...page.links, ...page.zones].map((e) => e.id);
+  if (!all.some((id) => taken.has(id))) return page;
+  const used = new Set([...taken, ...all]);
+  const renamed = new Map<string, string>();
+  for (const id of all) {
+    if (!taken.has(id)) continue;
+    let free = id;
+    for (let n = 2; used.has(free); n++) free = `${id}-${n}`;
+    used.add(free);
+    renamed.set(id, free);
+  }
+  const now = (id: string): string => renamed.get(id) ?? id;
+  return {
+    ...page,
+    nodes: page.nodes.map((node) => ({ ...node, id: now(node.id) })),
+    links: page.links.map((link) => ({
+      ...link,
+      id: now(link.id),
+      from: now(link.from),
+      to: now(link.to),
+    })),
+    zones: page.zones.map((zone) => ({
+      ...zone,
+      id: now(zone.id),
+      nodes: zone.nodes.map(now),
+    })),
+  };
 }
 
 /** The fields the model gave, without the ones it may not set this way. */
@@ -652,9 +684,6 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       (open && ELEMENT_COLLECTIONS.every((kind) => !open[kind].length)
         ? open.id
         : drawn.id);
-    const ids = new Set(
-      [...drawn.nodes, ...drawn.links, ...drawn.zones].map(({ id }) => id),
-    );
     let next: typeof built;
     onStaged(
       turn.edit((document) => {
@@ -666,9 +695,20 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           page = { ...blankPage(name), id: target };
           document.pages.push(page);
         }
+        // An id that something else on the page has stays with that.
+        const own = new Set(built?.ids);
+        const theirs = new Set(
+          ELEMENT_COLLECTIONS.flatMap((kind) =>
+            page![kind].map(({ id }) => id),
+          ).filter((id) => !own.has(id)),
+        );
+        const fresh = withoutIds(fabric.page, theirs);
+        const ids = new Set(
+          [...fresh.nodes, ...fresh.links, ...fresh.zones].map(({ id }) => id),
+        );
         // What is not in the new one goes, with all that hangs on it. The rest
         // is only exchanged, so what was linked to it still is.
-        for (const id of built?.ids ?? [])
+        for (const id of own)
           if (!ids.has(id) && elementOf(page, id)) removeElement(page, id);
         if (built)
           document.layers = document.layers?.filter(
@@ -693,16 +733,18 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         for (const { id, x, y } of others(page.nodes))
           turn.place(target, id, { near: { x, y } });
         // An id the app placed before now has a position of its own.
-        for (const { id } of drawn.nodes) turn.place(target, id, null);
-        page.viewBox = drawn.viewBox;
-        page.nodes = [...drawn.nodes, ...others(page.nodes)];
+        for (const { id } of fresh.nodes) turn.place(target, id, null);
+        page.viewBox = fresh.viewBox;
+        page.nodes = [...fresh.nodes, ...others(page.nodes)];
         page.links = [
-          ...drawn.links.map((link) =>
+          ...fresh.links.map((link) =>
             link.layer ? { ...link, layer: layerIds.get(link.layer)! } : link,
           ),
           ...others(page.links),
         ];
-        page.zones = [...drawn.zones, ...others(page.zones)];
+        page.zones = [...fresh.zones, ...others(page.zones)];
+        // What was added by hand may lie outside a smaller one.
+        if (theirs.size) page.viewBox = pageFramedForExport(page).viewBox;
         next = {
           pageId: target,
           ids: [...ids],

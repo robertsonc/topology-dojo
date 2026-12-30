@@ -46,6 +46,7 @@ describe('what a request asks for', () => {
         borderLeaf: { count: 2, scope: 'perDc' },
         spoke: { count: 18, scope: 'total' },
       },
+      anew: ['spine', 'leaf', 'borderLeaf', 'spoke'],
       hubs: true,
       borderToHub: true,
       tunnels: true,
@@ -122,6 +123,23 @@ describe('what a request asks for', () => {
       { dcs: 2, leaf: '4 either', spoke: '18 total' },
     ],
     [
+      // Brackets about something else.
+      'Build 2 DCs (Dallas and Austin) with 4 spines and 8 leaves in total',
+      { dcs: 2, spine: '4 total', leaf: '8 total' },
+    ],
+    [
+      'Build 2 DCs (Dallas and Austin) with 4 spines and 8 leaves',
+      { dcs: 2, spine: '4 either', leaf: '8 either' },
+    ],
+    [
+      'Build 2 DCs: Dallas and Austin, with 4 spines',
+      { dcs: 2, spine: '4 either' },
+    ],
+    [
+      'Build 2 DCs (Dallas and Austin): 2 spines and 4 leaves',
+      { dcs: 2, spine: '2 perDc', leaf: '4 perDc' },
+    ],
+    [
       'Build 2 DCs and 18 spokes connected to 2 hubs',
       { dcs: 2, hub: '2 either', spoke: '18 total' },
     ],
@@ -172,10 +190,26 @@ describe('what a request asks for', () => {
     ['spokes connect to the hubs', undefined],
     ['half the spokes connect to one hub', undefined],
     ['spokes 1-9 connect to one hub and the rest to all hubs', undefined],
+    ['except spoke 3, every spoke connects to every hub', undefined],
+    ['the first 9 spokes connect to one hub', undefined],
+    ['the last 3 connect to one hub', undefined],
+    ['some spokes connect to one hub', undefined],
+    ['the other spokes connect to one hub', undefined],
+    // These words are about something other than a part of the spokes.
+    ['hubs linked to each other, every spoke connects to every hub', 'allHubs'],
+    ['with some labels, every spoke connects to every hub', 'allHubs'],
   ])('policy: %s', (words, attach) => {
     expect(asked(`Build 2 DCs with 2 hubs and 4 spines, ${words}`).attach).toBe(
       attach,
     );
+  });
+
+  it('policy: in a request told in steps', () => {
+    expect(
+      asked(
+        'First build 2 DCs with 2 hubs and 18 spokes. Connect each spoke to all hubs',
+      ).attach,
+    ).toBe('allHubs');
   });
 });
 
@@ -186,6 +220,20 @@ describe('what else the words settle', () => {
     ['no SD-WAN, plain links to the hubs', { hubs: true, tunnels: false }],
     ['border leaves connect to the hubs', { hubs: true, borderToHub: true }],
     ['hubs attached to the border leaves', { hubs: true, borderToHub: true }],
+    ['the border leaves and hubs must be connected', { borderToHub: true }],
+    [
+      'the hubs and the border leaves are wired together',
+      { borderToHub: true },
+    ],
+    [
+      'border leafs and SD-WAN hubs linked to each other',
+      { borderToHub: true },
+    ],
+    ['connect the border leaves and the hubs', { borderToHub: true }],
+    ['border leaves and hubs must not be connected', { borderToHub: false }],
+    ['border leaves do not connect to the hubs', { borderToHub: false }],
+    ['border leaves and hubs connected to the spokes', { borderToHub: false }],
+    ['border leaves and hubs and spokes', { borderToHub: false }],
     // In one list, and not said to be linked.
     ['2 border leaves, hubs linked to spokes', { borderToHub: false }],
   ])('%s', (words, expected) => {
@@ -347,6 +395,18 @@ describe('a part left out', () => {
         documentOf(built({ dcs: 1 }), legend),
       ),
     ).toContainEqual(expect.stringContaining('2 data centers were asked for'));
+  });
+
+  it('is not excused by old ones when new ones are to be made', () => {
+    const page = { ...without(/spine|leaf/, built({ dcs: 1 })), id: 'p1' };
+    const before = documentOf({ ...without(/spoke/, page), id: 'p1' });
+    for (const request of [
+      'Build 2 hubs and 18 spokes',
+      'Build 2 hubs and 18 spokes, with the spokes linked to the 2 hubs',
+    ])
+      expect(unmetRequest(asked(request), before, documentOf(page))).toEqual([
+        expect.stringContaining('2 SD-WAN hubs were asked for and 0 are there'),
+      ]);
   });
 
   it('may be one that was there before', () => {

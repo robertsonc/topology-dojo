@@ -29,6 +29,8 @@ export interface RequestedCount {
 export interface RequestedFabric {
   dcs?: number;
   counts: Partial<Record<Role, RequestedCount>>;
+  /** Counted as something to make, not as something that is there. */
+  anew: Role[];
   attach?: FabricAttach;
   /** Hubs are spoken of, with a number or without. */
   hubs: boolean;
@@ -202,7 +204,8 @@ const PER_DC =
 const REST_OF_LIST =
   /^(,? ?(and )?\d+( border)?( access)? (spines?|leaf|leafs|leaves)( switches)?)+/;
 const IN_ALL = /^,? ?(in total|total|in all|overall|altogether)\b/;
-const OPENS_DC = /[(:]|\beach\b/;
+/** "2 DCs (2 spines", "2 DCs: 2 spines", "2 DCs, each with 2 spines". */
+const OPENS_DC = /\(|: ?(with )?\d|\beach\b/;
 
 function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const { count } = thing;
@@ -211,12 +214,17 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const list = thing.what === 'hub' || thing.what === 'spoke' ? '' : after;
   if (PER_DC.test(after) || PER_DC.test(list.replace(REST_OF_LIST, '')))
     return { count, scope: 'perDc' };
-  if (IN_ALL.test(after)) return { count, scope: 'total' };
+  if (IN_ALL.test(after) || IN_ALL.test(list.replace(REST_OF_LIST, '')))
+    return { count, scope: 'total' };
   if (thing.what === 'spoke') return { count, scope: 'total' };
   // "2 DCs (2 spines, 2 leaves)": what makes up a data center is told for
   // each. Hubs are as often counted for the whole WAN.
   if (thing.what !== 'hub' && dc && dc.end <= thing.start) {
-    const between = text.slice(dc.end, thing.start);
+    // Up to its number. "2 DCs (Dallas and Austin) with 4 spines": those
+    // brackets are about something else.
+    const between = text
+      .slice(dc.end, thing.start + 1)
+      .replace(/\([^()]*\)/g, '');
     if (OPENS_DC.test(between) && !/[.;](?! ?each\b)/.test(between))
       return { count, scope: 'perDc' };
   }
@@ -243,8 +251,23 @@ const ATTACH: readonly [FabricAttach, RegExp][] = [
 ];
 
 /** Some spokes one way and some another. */
-const MIXED =
-  /\b(rest|others?|remaining|half|some|except|first|last|spokes? \d+)\b/;
+const SPOKES = '(sdwan |remote )?(spokes?|branch|branches|sites?)';
+const MIXED = new RegExp(
+  [
+    'rest(?! of the (network|diagram|page))',
+    'others',
+    `other (\\d+ )?${SPOKES}`,
+    'remaining',
+    'half',
+    `some (of )?(the |them|${SPOKES})`,
+    'except',
+    // "First build ..., last connect ..." only say in what order.
+    `(first|last) (${SPOKES}|\\d+ (${SPOKES}|to|connect|go|use|are)|half)`,
+    'spokes? \\d+',
+  ]
+    .map((words) => `\\b${words}\\b`)
+    .join('|'),
+);
 
 function attachOf(text: string): FabricAttach | undefined {
   if (MIXED.test(text)) return undefined;
@@ -258,14 +281,30 @@ function attachOf(text: string): FabricAttach | undefined {
   return found.length === 1 ? found[0]![0] : undefined;
 }
 
+const BORDERS = 'border( leaf| leafs| leaves)?( switch| switches)?';
+const HUBS = '(the |all |sdwan |local )*hubs?';
+const BOTH = [`${BORDERS} and ${HUBS}`, `hubs? and (the |all )*${BORDERS}`];
+/** "to each other" and the like: not to a third thing. */
+const NOT_ELSEWHERE = '(?! (to|with|into) (?!each other|1 another))';
+
 /** Said to be connected, not only named in one list. */
 const BORDER_TO_HUB = new RegExp(
-  ['border', 'hubs?']
-    .map(
+  [
+    ...['border', 'hubs?'].map(
       (one, i, ends) =>
-        `\\b${one}\\b[^.;,\\d]*\\b(connect|link|attach|uplink|wire|peer|join|go)[a-z]*\\b[^.;,]*\\b${ends[1 - i]}\\b`,
-    )
-    .join('|'),
+        `\\b${one}\\b(?![^.;,\\d]*\\b(not|never|without)\\b)[^.;,\\d]*\\b(connect|link|attach|uplink|wire|peer|join|go)[a-z]*\\b[^.;,]*\\b${ends[1 - i]}\\b`,
+    ),
+    // "the border leaves and the hubs must be connected"
+    ...BOTH.map(
+      (both) =>
+        `\\b${both}( (must|should|need|needs|to|be|are|all|both|each|fully|directly))* (connect|link|attach|wire|peer|join|interconnect)(ed|d)?\\b${NOT_ELSEWHERE}`,
+    ),
+    // "connect the border leaves and the hubs"
+    ...BOTH.map(
+      (both) =>
+        `\\b(connect|link|attach|wire|peer|join|interconnect) (the |all |both )*${both}\\b${NOT_ELSEWHERE}`,
+    ),
+  ].join('|'),
 );
 
 /**
@@ -312,6 +351,13 @@ export function requestedFabric(request: string): RequestedFabric | null {
   if (Object.keys(counts).length + (dc ? 1 : 0) < 2) return null;
 
   const attach = attachOf(text);
+  // "Build 2 hubs" wants new ones; "18 spokes to the 2 hubs" may not.
+  const anew = ROLES.filter((role) => {
+    const first = things.find((thing) => thing.what === role);
+    return (
+      counts[role] && first && !COMES_BACK.test(text.slice(0, first.start))
+    );
+  });
   // "no hubs", "without SD-WAN" speak of what is not wanted.
   const wanted = text.replace(
     /\b(no|not|without|never)( (any|the|a|an|to|use|using|over|sdwan))* (hubs?|sdwan|tunnels?|overlays?|vpn|ipsec)\b/g,
@@ -320,6 +366,7 @@ export function requestedFabric(request: string): RequestedFabric | null {
   return {
     ...(dc ? { dcs: dc.count } : {}),
     counts,
+    anew,
     ...(attach ? { attach } : {}),
     hubs: /\bhubs?\b/.test(wanted),
     borderToHub: BORDER_TO_HUB.test(wanted),
@@ -672,6 +719,7 @@ export function unmetRequest(
     const there = new Drawn(old?.nodes ?? [], []);
     const meant = new Set(
       wanted
+        .filter((role) => !asked.anew.includes(role))
         .filter((role) => !drawn.having(role).length)
         .flatMap((role) => there.having(role).map((n) => n.id)),
     );

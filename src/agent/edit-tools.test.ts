@@ -797,9 +797,9 @@ describe('building a network from counts', () => {
 
       expect(turn.document.pages).toHaveLength(pages);
       const page = turn.document.pages.find((p) => p.id === pageId)!;
-      // 34 of its own and the cloud; the spoke added by hand became its own.
-      expect(page.nodes).toHaveLength(35);
-      expect(new Set(names(page.nodes)).size).toBe(35);
+      // 34 of its own, the cloud and the spoke added by hand.
+      expect(page.nodes).toHaveLength(36);
+      expect(new Set(page.nodes.map((n) => n.id)).size).toBe(36);
       expect(
         page.links.filter((l) => l.from === 'inet').map((l) => l.to),
       ).toEqual(['dc1-hub-1', 'dc2-hub-1']);
@@ -810,6 +810,50 @@ describe('building a network from counts', () => {
         ),
       ).toEqual([]);
     }
+  });
+
+  it('leaves an id to the device that has it', async () => {
+    const { call, turn } = open({});
+    await call('build_fabric', COUNTS);
+    const pageId = turn.document.pages.find((p) => p.nodes.length)!.id;
+    await call('add_elements', {
+      pageId,
+      nodes: [{ ...device('spoke-19'), label: 'Lab' }],
+      links: [{ from: 'spoke-19', to: 'dc1-hub-1' }],
+    });
+    const page = () => turn.document.pages.find((p) => p.id === pageId)!;
+    const lab = () => page().nodes.find((n) => n.id === 'spoke-19');
+    // Twice: the renamed one is replaced as the others are.
+    for (const spokes of [20, 20, 18]) {
+      expect((await call('build_fabric', { ...COUNTS, spokes })).ok).toBe(true);
+      expect(lab()?.label).toBe('Lab');
+      expect(page().nodes).toHaveLength(16 + spokes + 1);
+      const around = (id: string) =>
+        page().links.filter((l) => l.from === id || l.to === id).length;
+      expect(around('spoke-19')).toBe(1);
+      expect(around('spoke-19-2')).toBe(spokes > 18 ? 4 : 0);
+    }
+    expect(turn.problems()).toEqual([]);
+  });
+
+  it('keeps in the frame what was added beside a larger one', async () => {
+    const { call, turn } = open({});
+    await call('build_fabric', { ...COUNTS, spokes: 30 });
+    const pageId = turn.document.pages.find((p) => p.nodes.length)!.id;
+    const page = () => turn.document.pages.find((p) => p.id === pageId)!;
+    const right = () => {
+      const [x, , w] = page().viewBox.split(' ').map(Number);
+      return x! + w!;
+    };
+    const x = right() - 40;
+    turn.edit((document) => {
+      document.pages
+        .find((p) => p.id === pageId)!
+        .anchors.push({ id: 'a', x, y: 300 });
+    }, pageId);
+    await call('build_fabric', { ...COUNTS, spokes: 6 });
+    expect(page().anchors).toHaveLength(1);
+    expect(right()).toBeGreaterThan(x);
   });
 
   it('works after the open page was removed', async () => {
