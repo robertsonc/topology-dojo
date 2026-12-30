@@ -176,6 +176,18 @@ describe('what a request asks for', () => {
       { dcs: 2, spine: '4 total', leaf: '4 perDc', borderLeaf: '2 perDc' },
     ],
     [
+      'Build 2 DCs, each with a total of 4 spines and 8 leaves per DC',
+      { dcs: 2, spine: '4 perDc', leaf: '8 perDc' },
+    ],
+    [
+      'Build 2 DCs. Each DC has a total of 4 spines and 8 leaves',
+      { dcs: 2, spine: '4 perDc', leaf: '8 perDc' },
+    ],
+    [
+      'Build 2 DCs, per DC: 4 spines and 8 leaves in total in each DC',
+      { dcs: 2, spine: '4 perDc', leaf: '8 perDc' },
+    ],
+    [
       'Build 2 DCs: Dallas and Austin, with 4 spines',
       { dcs: 2, spine: '4 either' },
     ],

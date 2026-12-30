@@ -211,6 +211,8 @@ const REST_OF_LIST =
 const IN_ALL =
   /^,? ?(in total|total|in all|overall|altogether|(split |spread |shared |divided )?(evenly )?(across|between|over|among) (the |both |all |these )*(\d+ )?(dcs|datacenters)\b)/;
 const TOTAL_OF = /\btotal of $/;
+const EACH_TOTAL_OF =
+  /\b(each|every|per)( (dc|datacenter|fabric|site|1))?:?( (with|has|have|having|gets|contains|containing|of))?( a)? total of $/;
 /** "2 DCs (2 spines", "2 DCs: 2 spines", "2 DCs, each with 2 spines". */
 const OPENS_DC = /\(|: ?(with )?\d|\beach\b/;
 
@@ -219,11 +221,18 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const perDc = { count, scope: 'perDc' } as const;
   const total = { count, scope: 'total' } as const;
   // What is said of this one count comes first.
+  const before = text.slice(0, thing.start);
   const after = text.slice(thing.end);
-  if (PER_DC.test(after)) return perDc;
+  // "each with a total of 4 spines", "8 leaves in total in each DC"
+  if (
+    PER_DC.test(after) ||
+    PER_DC.test(after.replace(IN_ALL, '')) ||
+    EACH_TOTAL_OF.test(before)
+  )
+    return perDc;
   if (
     IN_ALL.test(after) ||
-    TOTAL_OF.test(text.slice(0, thing.start)) ||
+    TOTAL_OF.test(before) ||
     /\btotal\b/.test(text.slice(thing.start, thing.end)) ||
     thing.what === 'spoke'
   )
@@ -238,7 +247,8 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
       : '';
   const inSentence = !/[.;](?! ?each\b)/.test(between);
   // "2 DCs, each with 2 spines, 4 leaves in total": not the spines.
-  if (inSentence && /\beach\b/.test(between)) return perDc;
+  if (inSentence && /\b(each|per dc|per datacenter)\b/.test(between))
+    return perDc;
   // "2 spines and 4 leaves each", "4 spines and 8 leaves in total": the last
   // word is for the whole list.
   const list = after.replace(REST_OF_LIST, '');
