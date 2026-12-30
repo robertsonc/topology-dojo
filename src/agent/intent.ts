@@ -79,7 +79,7 @@ const WORDS: readonly [RegExp, string][] = [
   [/^fabric$/, 'fabric'],
   [/^(switch|switches|routers?|devices?|nodes?|appliances?)$/, 'device'],
   [
-    /^(access|remote|sdwan|dual|single|homed|new|separate|identical|regional)$/,
+    /^(total|access|remote|sdwan|dual|single|homed|new|separate|identical|regional)$/,
     'plain',
   ],
 ];
@@ -208,7 +208,9 @@ const PER_DC =
   /^\)?,? ?(per|in each|in every|at each|for each|each)( (dc|datacenter|fabric|site|1)\b| ?([,.;)]|and\b|$))/;
 const REST_OF_LIST =
   /^(,? ?(and )?\d+( border)?( access)? (spines?|leaf|leafs|leaves)( switches)?)+/;
-const IN_ALL = /^,? ?(in total|total|in all|overall|altogether)\b/;
+const IN_ALL =
+  /^,? ?(in total|total|in all|overall|altogether|(split |spread |shared |divided )?(evenly )?(across|between|over|among) (the |both |all |these )*(\d+ )?(dcs|datacenters)\b)/;
+const TOTAL_OF = /\btotal of $/;
 /** "2 DCs (2 spines", "2 DCs: 2 spines", "2 DCs, each with 2 spines". */
 const OPENS_DC = /\(|: ?(with )?\d|\beach\b/;
 
@@ -219,7 +221,11 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const list = thing.what === 'hub' || thing.what === 'spoke' ? '' : after;
   if (PER_DC.test(after) || PER_DC.test(list.replace(REST_OF_LIST, '')))
     return { count, scope: 'perDc' };
-  if (IN_ALL.test(after) || IN_ALL.test(list.replace(REST_OF_LIST, '')))
+  if (
+    IN_ALL.test(after) ||
+    TOTAL_OF.test(text.slice(0, thing.start)) ||
+    /\btotal\b/.test(text.slice(thing.start, thing.end))
+  )
     return { count, scope: 'total' };
   if (thing.what === 'spoke') return { count, scope: 'total' };
   // "2 DCs (2 spines, 2 leaves)": what makes up a data center is told for
@@ -233,6 +239,9 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
     if (OPENS_DC.test(between) && !/[.;](?! ?each\b)/.test(between))
       return { count, scope: 'perDc' };
   }
+  // "4 spines and 8 leaves in total"
+  if (IN_ALL.test(list.replace(REST_OF_LIST, '')))
+    return { count, scope: 'total' };
   return { count, scope: 'either' };
 }
 

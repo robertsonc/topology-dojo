@@ -138,6 +138,28 @@ describe('what a request asks for', () => {
       { dcs: 2, spine: '4 either', leaf: '8 either' },
     ],
     [
+      'Build 2 DCs, each with 2 spines, and a total of 4 access leaves across both DCs, plus 2 border leaves per DC and 18 spokes',
+      {
+        dcs: 2,
+        spine: '2 perDc',
+        leaf: '4 total',
+        borderLeaf: '2 perDc',
+        spoke: '18 total',
+      },
+    ],
+    [
+      'Build 2 DCs with 2 spines each, a total of 4 hubs and 18 spokes',
+      { dcs: 2, spine: '2 perDc', hub: '4 total', spoke: '18 total' },
+    ],
+    [
+      'Build 2 DCs with 2 spines each, 4 total SD-WAN hubs and 18 spokes',
+      { dcs: 2, spine: '2 perDc', hub: '4 total', spoke: '18 total' },
+    ],
+    [
+      'Build 2 DCs, each with 2 spines, 4 leaves split across the DCs, and 4 hubs total',
+      { dcs: 2, spine: '2 perDc', leaf: '4 total', hub: '4 total' },
+    ],
+    [
       'Build 2 DCs: Dallas and Austin, with 4 spines',
       { dcs: 2, spine: '4 either' },
     ],
