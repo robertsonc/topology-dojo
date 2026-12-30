@@ -39,87 +39,65 @@ for (let name of fs
     ],
     undefined,
   );
-  const routes = JSON.parse(fs.readFileSync("thumb/" + name, "utf8"));
-  const frames = Buffer.alloc(count * base.length);
-  const P = routes.filter(
-    (r, i) =>
-      r.kind === "tunnel" ||
-      r.kind === "optical" ||
-      r.kind === "wifi" ||
-      i % 5 === 1,
-  );
-  for (let [i, q] of P.entries()) {
-    q.rgb = [5, 3, 1].map((k) => parseInt(q.color.slice(k, k + 2), 16));
-    q.length = 0;
-    q.measure = [0];
-    for (let j = 1; j < q.s.length; j++) {
-      let [x, y] = q.s[j - 1],
-        [a, b] = q.s[j];
-      q.measure.push((q.length += Math.hypot(a - x, b - y)));
+  // Use both authored flows in waypoint order. Omit the gaps across devices
+  // so the moving mark is always on a real link, including on reverse hops.
+  const { links, flows } = JSON.parse(fs.readFileSync("thumb/" + name, "utf8"));
+  const byId = new Map(links.map((l) => [l.id, l.s]));
+  const tracks = flows.map(({ hops }) => {
+    const segments = [];
+    let length = 0;
+    for (const { link, reverse } of hops) {
+      const samples = byId.get(link);
+      if (!samples) throw Error("Unknown route link " + link);
+      const points = reverse ? [...samples].reverse() : samples;
+      for (let i = 1; i < points.length; i++) {
+        const [x, y] = points[i - 1],
+          [u, v] = points[i];
+        const size = Math.hypot(u - x, v - y) * scale;
+        if (size === 0) continue;
+        segments.push({ x, y, dx: u - x, dy: v - y, start: length, size });
+        length += size;
+      }
     }
-    q.length *= scale;
-  }
+    if (!length) throw Error("Empty flow in " + slug);
+    return { segments, length };
+  });
+  const color = [5, 3, 1].map((i) =>
+    parseInt(glow.gallery.packet.slice(i, i + 2), 16),
+  );
+  const frames = Buffer.alloc(count * base.length);
   for (let k = 0; k < count; k++) {
     const frame = frames.subarray(k * base.length, (k + 1) * base.length);
     base.copy(frame);
-    function light(x, y, radius, col, strength, f = 2.1) {
-      for (
-        let v = Math.max(0, Math.floor(y - radius));
-        v <= Math.min(H - 1, Math.ceil(y + radius));
-        v++
-      ) {
-        for (
-          let u = Math.max(0, Math.floor(x - radius));
-          u <= Math.min(W - 1, Math.ceil(x + radius));
-          u++
-        ) {
-          let d = ((u - x) ** 2 + (v - y) ** 2) / radius ** 2;
-          if (d > 1) continue;
-          let z = (1 - d) ** f * strength;
-          const addr = (W * v + u) * 4;
-          for (let m = 0; m < 3; m++)
-            frame[addr + m] = Math.min(255, frame[addr + m] + col[m] * z);
+    // One flat, tapered dash per route. Blend toward ink, never add light.
+    for (const [index, { segments, length }] of tracks.entries()) {
+      const span = Math.min(26, length * 0.15);
+      const head = ((k / count + index * 0.41 + 0.13) % 1) * (length + span);
+      for (let tail = span; tail >= 0; tail -= 0.9) {
+        const distance = head - tail;
+        if (distance < 0 || distance >= length) continue;
+        const part = segments.find((s) => distance < s.start + s.size);
+        const fraction = (distance - part.start) / part.size;
+        const x = (part.x + fraction * part.dx) * scale;
+        const y = (part.y + fraction * part.dy) * scale;
+        const strength = 1 - tail / span;
+        const radius = 1.35 + strength * 1.45;
+        for (let yy = Math.floor(y - 3); yy <= y + 3; yy++) {
+          for (let xx = Math.floor(x - 3); xx <= x + 3; xx++) {
+            if (xx < 0 || xx >= W || yy < 0 || yy >= H) continue;
+            const cover = Math.max(
+              0,
+              Math.min(1, radius + 0.5 - Math.hypot(xx - x, yy - y)),
+            );
+            const alpha = cover * strength;
+            const addr = 4 * (yy * W + xx);
+            for (let c = 0; c < 3; c++) {
+              frame[addr + c] = Math.round(
+                frame[addr + c] * (1 - alpha) + color[c] * alpha,
+              );
+            }
+          }
         }
-      }
-    }
-    for (let [i, q] of P.entries()) {
-      const optical = q.kind === "optical",
-        wan = q.kind === "tunnel" || q.id.startsWith("internet"),
-        many = optical ? 2 : q.length > 150 ? 2 : 1;
-      for (let j = 0; j < many; j++) {
-        const phase =
-          (k / count) * (optical ? 2 : 1) + j / many + 0.618033989 * i;
-        let t = phase % 1;
-        if (i % 4 === 2) t = 1 - t;
-        const alpha = Math.min(1, 8 * t, 8 * (1 - t));
-        const big = optical
-          ? 1.33
-          : wan
-            ? 1.13
-            : q.kind === "wifi"
-              ? 0.94
-              : 0.86;
-        function loc(t) {
-          const wanted = (t * q.length) / scale;
-          let m = Math.max(
-            1,
-            q.measure.findIndex((z) => z >= wanted),
-          );
-          const [x, y] = q.s[m - 1],
-            [xx, yy] = q.s[m],
-            u =
-              (wanted - q.measure[m - 1]) /
-              (q.measure[m] - q.measure[m - 1] || 1);
-          return [scale * (x + (xx - x) * u), scale * (y + (yy - y) * u)];
-        }
-        for (let j = 4; j > 0; j--) {
-          let tt = t + ((i % 4 === 2 ? 1 : -1) * j * 1.36) / q.length;
-          if (tt <= 0 || tt >= 1) continue;
-          light(...loc(tt), 3.3 * big, q.rgb, (alpha * (7 - j) * glow.halo) / 10);
-        }
-        const [x, y] = loc(t);
-        light(x, y, 7 * big, q.rgb, 0.56 * alpha * glow.halo, 2.8);
-        light(x, y, 3.9 * big, [255, 255, 255], 1.32 * alpha * glow.highlight, 1.1);
       }
     }
   }

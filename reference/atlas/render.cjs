@@ -12,6 +12,7 @@ const font = {
     .map((s) => path.resolve("fonts", s)),
   defaultFontFamily: "Inter",
 };
+const ink = glow.gallery;
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const esc = (s) =>
   String(s)
@@ -161,6 +162,7 @@ let no,
   occupied,
   gradients;
 const halo = (x, y, w, h, c, int = 0.28, gain = glow.halo) => {
+  if (small) return "";
   gradients.add(c);
   return ell(x, y, w, h, "url(#c" + c.slice(1) + ")", int * gain);
 };
@@ -169,8 +171,10 @@ function defs() {
     '<defs><pattern id="atlasgrid" width="28" height="28" patternUnits="userSpaceOnUse">' +
     dot(2, 2, 0.92, "#7395bf", 0.31) +
     "</pattern>";
-  s +=
-    '<linearGradient id="steel" x2="0%" y2="100%"><stop stop-color="#3e587a"/><stop offset=".38" stop-color="#1f3451"/><stop offset="1" stop-color="#101e34"/></linearGradient>';
+  const [top, mid, bottom] = small
+    ? ["#536971", "#33474f", "#182831"]
+    : ["#3e587a", "#1f3451", "#101e34"];
+  s += `<linearGradient id="steel" x2="0%" y2="100%"><stop stop-color="${top}"/><stop offset=".38" stop-color="${mid}"/><stop offset="1" stop-color="${bottom}"/></linearGradient>`;
   s +=
     '<linearGradient id="ring"><stop stop-color="' +
     a +
@@ -269,7 +273,7 @@ function heading() {
 }
 function backdrop() {
   let s =
-    box(0, 0, 1680, 1120, 0, navy) +
+    box(0, 0, 1680, 1120, 0, small ? ink.canvas : navy) +
     halo(80, 490, 980, 910, a, small ? 0.21 : 0.107, glow.ambient) +
     halo(1650, 600, 1000, 940, b, small ? 0.24 : 0.12, glow.ambient);
   s += box(
@@ -363,7 +367,7 @@ function zone(z, i) {
     src = page.zones.find((t) => t.id === id);
   if (!src) return "";
   let [x, y, w, h] = z.rect,
-    col = src.color,
+    col = small ? ink.frame : src.color,
     lab = src.label;
   if (no === 1) {
     y = i < 4 ? (small ? 90 : 122) : 710;
@@ -389,7 +393,7 @@ function zone(z, i) {
       w,
       h,
       18,
-      "#09192a",
+      small ? ink.surface : "#09192a",
       0.83,
       col,
       small ? 2.7 : 1.35,
@@ -417,7 +421,7 @@ function zone(z, i) {
           "v" +
           sy * 16,
         col,
-        small ? 4 : 2.1,
+        small ? 4.2 : 2.1,
         0.92,
       );
     }
@@ -433,8 +437,8 @@ function zone(z, i) {
       x + w / 2,
       ty,
       label,
-      small ? 44 : 26,
-      col,
+      small ? 46 : 26,
+      small ? ink.heading : col,
       "middle",
       "Space Grotesk",
       700,
@@ -448,7 +452,7 @@ function zone(z, i) {
         y + 45,
         "DC-" + (i ? "B" : "A"),
         small ? 25 : 19,
-        col,
+        small ? ink.internet : col,
         "start",
         1.1,
       ) +
@@ -508,15 +512,25 @@ function zone(z, i) {
 function gear(n, cl) {
   const r = n.meta.role,
     t = n.type;
+  if (small) {
+    cl =
+      r === "backbone" || r === "sdwan"
+        ? ink.sdwan
+        : r === "internet"
+          ? ink.internet
+          : r === "dci"
+            ? ink.fiber
+            : ink.device;
+  }
   let s = "";
   const shape = (d, w = 1.8, fill = face) => P(d, cl, w, 1, fill),
     wire = (d, w = 2) => P(d, cl, w),
     gl = (x, y, sz = 2.4, col = cl) =>
-      dot(x, y, sz * 2.6, col, 0.15 * glow.halo) +
+      (small ? "" : dot(x, y, sz * 2.6, col, 0.15 * glow.halo)) +
       dot(x, y, sz, col) +
       dot(x, y, sz * 0.48, "#f6ffff", 0.8);
   const frame = (x, y, w, h, rad = 4, fill = face) =>
-    box(x, y, w, h, rad, fill, 1, cl, 1.7, 0.98);
+    box(x, y, w, h, rad, fill, 1, cl, small ? 2.3 : 1.7, 0.98);
   if (t === "cloud") {
     let bb = r === "backbone",
       scale = bb ? 1.57 : 1.06;
@@ -525,16 +539,18 @@ function gear(n, cl) {
     const silhouette =
       "M-60 36C-107 36 -109 -20 -67 -25C-61 -59 -15 -69 8 -42C26 -57 61 -46 64 -18C107 -17 109 36 67 36Z";
     s +=
-      P(silhouette, cl, 15, 0.09 * glow.halo) +
-      P(silhouette, cl, 6, 0.16 * glow.halo) +
-      shape(silhouette, 2.4, "#0d2239") +
+      (small
+        ? ""
+        : P(silhouette, cl, 15, 0.09 * glow.halo) +
+          P(silhouette, cl, 6, 0.16 * glow.halo)) +
+      shape(silhouette, small ? 3.2 : 2.4, small ? ink.surface : "#0d2239") +
       P(silhouette, "none", 0, 0.145, cl);
     s += P("M-83 -11Q-77 -19 -62 -20Q-53 -54 -25 -51", paper, 1.4, 0.48);
     s += txt(
       0,
       bb ? 0 : 4,
       n.label,
-      small ? 31 : bb ? 24 : 23,
+      small ? 33 : bb ? 24 : 23,
       paper,
       "middle",
       "Space Grotesk",
@@ -831,33 +847,49 @@ function drawLink(l) {
     isWan = l.type === "tunnel",
     isWifi = l.type === "wifi",
     opt = l.type === "optical";
-  if (small && l.color === "#a1c1e0") clr = l.from.endsWith("1") ? a : b;
-  let w = small ? (isWan ? 6 : 4.8) : isWan ? 3 : 2.25,
+  if (small) {
+    const route = routeSamples.at(-1);
+    const active = galleryHops.has(l.id);
+    const warm = no === 2 || opt;
+    clr = active
+      ? warm
+        ? ink.fiber
+        : galleryHops.get(l.id) === 0
+          ? ink.sdwan
+          : ink.internet
+      : ink.link;
+    route.color = clr;
+    const width = opt ? 9 : active ? 7.8 : 5;
+    const dash = isWifi ? 'stroke-dasharray="8 13"' : "";
+    return (
+      '<g data-link="' +
+      esc(l.id) +
+      '"><title>' +
+      esc(l.tooltip || l.id) +
+      "</title>" +
+      P(p, ink.canvas, width + 6, 0.92) +
+      (opt ? P(p, clr, 23, 0.35) + P(p, ink.canvas, 18) : "") +
+      P(p, clr, width, active ? 1 : 0.88, "none", 'class="wire" ' + dash) +
+      "</g>"
+    );
+  }
+  const w = isWan ? 3 : 2.25,
     op = l.opacity || 0.88;
   let s =
     P(p, navy, w + 3, 0.8) +
     P(p, clr, w * 6, 0.047 * glow.halo) +
     P(p, clr, w * 3, 0.12 * glow.halo);
-  let rest = isWifi
-    ? 'stroke-dasharray="' + (small ? "7 13" : "4 8") + '"'
-    : "";
+  const rest = isWifi ? 'stroke-dasharray="4 8"' : "";
   if (opt) {
     s +=
-      P(p, clr, small ? 36 : 24, 0.12 * glow.halo) +
-      P(p, clr, small ? 25 : 16, 0.65 * glow.highlight) +
-      P(p, navy, small ? 20 : 11, 0.8);
+      P(p, clr, 24, 0.12 * glow.halo) +
+      P(p, clr, 16, 0.65 * glow.highlight) +
+      P(p, navy, 11, 0.8);
   }
-  s += P(
-    p,
-    clr,
-    opt ? w * 1.75 : w,
-    small ? 1 : op,
-    "none",
-    'class="wire" ' + rest,
-  );
+  s += P(p, clr, opt ? w * 1.75 : w, op, "none", 'class="wire" ' + rest);
   let points = routeSamples.at(-1).s;
-  if (opt || isWan) s += P(p, paper, small ? 1.35 : 0.8, 0.72 * glow.highlight);
-  if (!small) {
+  if (opt || isWan) s += P(p, paper, 0.8, 0.72 * glow.highlight);
+  {
     const [px, py] = points[l.type === "poe" ? 29 : 19];
     if (l.type === "poe")
       s += G(
@@ -876,7 +908,8 @@ function drawLink(l) {
     ) {
       const [dx, dy] =
         points[5 + ((l.id.charCodeAt(2) * 7 + l.id.length) % 37)];
-      s += dot(dx, dy, 6.3, clr, 0.21 * glow.halo) + dot(dx, dy, 2.8, paper, 0.98);
+      s +=
+        dot(dx, dy, 6.3, clr, 0.21 * glow.halo) + dot(dx, dy, 2.8, paper, 0.98);
     }
   }
   return (
@@ -1038,7 +1071,7 @@ function fg() {
         small ? 494 : 506,
         "1.6 Tb/s",
         small ? 64 : 43,
-        d,
+        small ? ink.fiber : d,
         "middle",
         "Space Grotesk",
         700,
@@ -1077,15 +1110,43 @@ function fg() {
   }
   return str;
 }
+// Highlight only links traversed by the examples in the native document.
+const galleryHops = new Map();
 function plate(th) {
   small = th;
   labels = [];
   occupied = [];
   gradients = new Set();
   layoutLinks();
+  [a, b, c, d] = meta.palette;
+  const flows = [];
+  galleryHops.clear();
+  if (small) {
+    a = ink.frame;
+    b = ink.link;
+    page.flowPaths.forEach(({ id, waypoints }, index) => {
+      const hops = [];
+      for (let j = 1; j < waypoints.length; j++) {
+        const u = waypoints[j - 1],
+          v = waypoints[j];
+        const hop = page.links.find(
+          (l) => (l.from === u && l.to === v) || (l.from === v && l.to === u),
+        );
+        if (!hop) throw Error("Missing hop " + u + " to " + v);
+        galleryHops.set(hop.id, index);
+        hops.push({ link: hop.id, reverse: hop.from !== u });
+      }
+      flows.push({ id, hops });
+    });
+  }
   let s = backdrop() + (small ? "" : heading());
   meta.zones.forEach((z, i) => (s += zone(z, i)));
-  s += page.links.map(drawLink).join("") + fg();
+  const links = small
+    ? [...page.links].sort(
+        (x, y) => Number(galleryHops.has(x.id)) - Number(galleryHops.has(y.id)),
+      )
+    : page.links;
+  s += links.map(drawLink).join("") + fg();
   if (!small)
     console.log(
       meta.slug,
@@ -1094,9 +1155,9 @@ function plate(th) {
   if (small)
     fs.writeFileSync(
       "thumb/" + meta.slug + ".paths.json",
-      JSON.stringify(routeSamples),
+      JSON.stringify({ links: routeSamples, flows }),
     );
-  let geom = small ? "0 0 1680 1120" : "0 0 1680 1120";
+  const geom = "0 0 1680 1120";
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
     geom +
@@ -1121,19 +1182,19 @@ for (let file of fs
   doc = read("json/" + file);
   meta = read("build/" + file);
   no = meta.num;
-  if (process.argv.length > 2 && !process.argv.slice(2).includes("" + no))
-    continue;
+  const selected = process.argv.slice(2).filter((v) => v !== "--cards");
+  if (selected.length && !selected.includes(String(no))) continue;
   page = doc.pages[0];
   nodes = Object.fromEntries(page.nodes.map((n) => [n.id, n]));
-  [a, b, c, d] = meta.palette;
-  const svg = plate(false),
+  const svg = process.argv.includes("--cards") ? null : plate(false),
     thumb = plate(true);
-  fs.writeFileSync("svg/" + meta.slug + ".svg", svg);
+  if (svg) fs.writeFileSync("svg/" + meta.slug + ".svg", svg);
   fs.writeFileSync("thumb/" + meta.slug + ".svg", thumb);
   for (let [img, sz, file] of [
     [svg, 3360, "posters/"],
     [thumb, 1200, "thumb/"],
   ]) {
+    if (!img) continue;
     let render = new Resvg(img, { font, fitTo: { mode: "width", value: sz } });
     fs.writeFileSync(file + meta.slug + ".png", render.render().asPng());
   }

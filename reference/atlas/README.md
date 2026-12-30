@@ -38,9 +38,15 @@ at desktop and phone card sizes. Copy the approved WebPs into
 `../../public/showcase/` under the same names. Commit the edited inputs with
 the new assets. The working folders for intermediate artwork are ignored.
 
-[glow.cjs](glow.cjs) sets the background light, device and link halos, and
-packet highlights. Set all three multipliers to 1 to restore the brighter
-originals. Rebuild all ten when changing shared settings.
+The cards use graphite hardware and slate links. Each card highlights the two
+example flows in the native file. A short dash follows each route in waypoint
+order. Copper marks the DCI paths. The full-size labeled diagrams retain
+their original layer colors.
+
+Edit the gallery palette in [glow.cjs](glow.cjs) under `gallery`. To rebuild
+the cards without rendering the large posters, run `node render.cjs --cards`
+and then `node animate.cjs`. The separate lighting multipliers only affect
+full-size artwork.
 
 [worker/landing.ts](../../worker/landing.ts) holds the order, captions and
 alternative text. Update the sequence test when adding, removing or renaming a
