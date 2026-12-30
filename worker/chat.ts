@@ -61,6 +61,7 @@ import {
   fabricChoices,
   requestedFabric,
   unmetRequest,
+  wrongCounts,
 } from '../src/agent/intent.js';
 import { renderDocument } from './render.js';
 import { WorkspaceService, type WorkspaceUser } from './workspaces.js';
@@ -445,7 +446,10 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       snapshot.document,
     );
     let trail = loadTrail(this.ctx.storage);
+    // Read from the person's words, not from what the model makes of them.
+    const asked = requestedFabric(input.request);
     const toolbox = new ChatToolbox({
+      checkFabric: (intent) => (asked ? wrongCounts(asked, intent) : []),
       turn: work,
       openPageId: input.pageId,
       reads: service,
@@ -461,8 +465,6 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       },
     });
 
-    // Read from the person's words, not from what the model makes of them.
-    const asked = requestedFabric(input.request);
     const unmet = (): string[] =>
       asked && work.changesDocument()
         ? unmetRequest(asked, work.base, work.document)

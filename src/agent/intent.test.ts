@@ -13,6 +13,7 @@ import {
   requestedFabric,
   unmetOn,
   unmetRequest,
+  wrongCounts,
 } from './intent.js';
 
 /** The request of issue 353, word for word. */
@@ -570,5 +571,40 @@ describe('what is told of a network that was built', () => {
     };
     expect(tell(fewer)).not.toContain('every spoke');
     expect(tell(blankPage('Empty'))).toBe('');
+  });
+});
+
+describe('counts for the builder', () => {
+  const wrong = (request: string, given: Partial<FabricIntent> = {}) =>
+    wrongCounts(asked(request), { ...INTENT, ...given });
+
+  it('are right when they give what was asked for', () => {
+    expect(wrong(REQUEST)).toEqual([]);
+    const request = (hubs: string) =>
+      `Build 2 DCs with 2 spines each, ${hubs} and 18 spokes`;
+    expect(wrong(request('4 hubs in total'))).toEqual([]);
+    expect(wrong(request('2 hubs per DC'))).toEqual([]);
+    // Could be either.
+    for (const hubsPerDc of [1, 2])
+      expect(wrong(request('2 hubs'), { hubsPerDc })).toEqual([]);
+    // Cannot be split: not for the builder to put right.
+    expect(wrong(request('3 hubs in total'))).toEqual([]);
+  });
+
+  it('are told what they have to be', () => {
+    const request =
+      'Build 2 DCs with 2 spines each, 4 hubs in total and 18 spokes';
+    expect(wrong(request, { hubsPerDc: 4 })).toEqual([
+      'hubsPerDc must be 2: 4 in all were asked for',
+    ]);
+    // What is built when it is left out counts too.
+    expect(
+      wrong('Build 2 DCs with 2 spines each, 2 hubs in total and 18 spokes'),
+    ).toEqual(['hubsPerDc must be 1: 2 in all were asked for']);
+    expect(wrong(REQUEST, { dcs: 1, leavesPerDc: 4, spokes: 36 })).toEqual([
+      'dcs must be 2',
+      'leavesPerDc must be 2: 2 in each data center were asked for',
+      'spokes must be 18',
+    ]);
   });
 });

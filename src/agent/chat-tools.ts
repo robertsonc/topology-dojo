@@ -20,7 +20,7 @@ import { TopologyStore } from '../mcp/store.js';
 import type { ElementPageResult } from '../workspace/model.js';
 import { elementPage, pageSummary } from '../workspace/views.js';
 import type { WorkspaceOperationInput } from '../workspace/upsert.js';
-import { EDIT_TOOLS, editTools } from './edit-tools.js';
+import { EDIT_TOOLS, editTools, type EditToolOptions } from './edit-tools.js';
 import type { TurnActivity } from './model.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
@@ -96,6 +96,7 @@ export interface ChatToolboxOptions {
   consumeWrite: () => Promise<void>;
   /** Metadata-only record of the call (the admin activity trail). */
   onSettled?: (toolName: string, outcome: 'success' | 'error') => void;
+  checkFabric?: EditToolOptions['checkFabric'];
 }
 
 export interface ToolOutcome {
@@ -230,6 +231,7 @@ export class ChatToolbox {
           turn,
           openPageId: this.openPageId,
           onStaged,
+          checkFabric: options.checkFabric,
           onBuilt: (pageId) => {
             this.fabricPageId = pageId;
           },

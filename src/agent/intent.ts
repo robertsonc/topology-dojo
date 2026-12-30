@@ -13,7 +13,11 @@
  * this kind is not checked at all: a finding here holds a change back, so a
  * wrong one costs more than a missed one.
  */
-import type { FabricAttach } from '../api/fabric.js';
+import {
+  resolveFabricIntent,
+  type FabricAttach,
+  type FabricIntent,
+} from '../api/fabric.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
 import type { LinkConfig, NodeConfig } from '../vendor/topology-ds.js';
 
@@ -744,6 +748,50 @@ export function unmetRequest(
   });
   pages.sort((a, b) => b.kinds - a.kinds || a.unmet.length - b.unmet.length);
   return pages[0]?.unmet ?? [];
+}
+
+/* ── the counts for the builder ───────────────────────────────────────── */
+
+const COUNT_FIELDS = {
+  spine: 'spinesPerDc',
+  leaf: 'leavesPerDc',
+  borderLeaf: 'borderLeavesPerDc',
+  hub: 'hubsPerDc',
+} as const;
+
+/**
+ * Which counts for `build_fabric` do not give what was asked for, and what
+ * they have to be. A model tends to take "4 hubs in total" for 4 in each data
+ * center. Numbers that cannot be split evenly are left alone.
+ */
+export function wrongCounts(
+  asked: RequestedFabric,
+  given: FabricIntent,
+): string[] {
+  const intent = resolveFabricIntent(given);
+  const out: string[] = [];
+  if (asked.dcs !== undefined && intent.dcs !== asked.dcs)
+    out.push(`dcs must be ${asked.dcs}`);
+  const dcs = asked.dcs ?? intent.dcs;
+  for (const [role, field] of Object.entries(COUNT_FIELDS)) {
+    const want = asked.counts[role as keyof typeof COUNT_FIELDS];
+    if (!want) continue;
+    const split = want.count / dcs;
+    const fits = [
+      ...(want.scope === 'total' ? [] : [want.count]),
+      ...(want.scope === 'perDc' || !Number.isInteger(split) ? [] : [split]),
+    ];
+    if (fits.length && !fits.includes(intent[field]))
+      out.push(
+        `${field} must be ${[...new Set(fits)].join(' or ')}: ${want.count} ${want.scope === 'perDc' ? 'in each data center' : 'in all'} ${want.count === 1 ? 'was' : 'were'} asked for`,
+      );
+  }
+  const { spoke } = asked.counts;
+  if (spoke) {
+    const all = spoke.scope === 'perDc' ? spoke.count * dcs : spoke.count;
+    if (intent.spokes !== all) out.push(`spokes must be ${all}`);
+  }
+  return out;
 }
 
 /* ── telling what was chosen ──────────────────────────────────────────── */

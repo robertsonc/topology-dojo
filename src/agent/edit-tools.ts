@@ -435,6 +435,9 @@ export interface EditToolOptions {
   /** The page on screen: what a call without a page id is about. */
   openPageId: string;
   onStaged: (staged: StagedWrite) => void;
+  /** What is wrong with counts for `build_fabric`, held against the request.
+   * Said once: the reading of the request may be what is wrong. */
+  checkFabric?: (intent: FabricIntent) => string[];
   /** `build_fabric` put its network on this page. */
   onBuilt?: (pageId: string) => void;
 }
@@ -688,8 +691,17 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       }
     | undefined;
 
+  let checkedFabric = false;
+
   const build = (args: Fields): Fields => {
     const fabric = buildFabric(args as unknown as FabricIntent);
+    const wrong = checkedFabric
+      ? []
+      : (options.checkFabric?.(args as unknown as FabricIntent) ?? []);
+    if (wrong.length) {
+      checkedFabric = true;
+      throw new Error(wrong.join('; '));
+    }
     const { page: drawn, sites, spokes } = fabric;
     const openId = options.openPageId;
     const pageNamed = (id: string | undefined) =>

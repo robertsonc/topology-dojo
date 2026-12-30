@@ -82,10 +82,15 @@ const scripts = {
         mesh: [{ from: ['spine-1', 'spine-2'], to: ['leaf-1', 'leaf-2'] }],
       }]]),
   wan: (step) => step ? reply('Built two data centers with 18 spokes.') : reply('', [['build_fabric', { dcs: 2, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18 }]]),
-  // Builds one data center of two, and the rest when it is told.
+  // Insists on one data center of two, and builds the rest when it is told.
   wanRepaired: (step, signal, messages) => {
     const build = (dcs) => reply('', [['build_fabric', { dcs, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18 }]]);
-    return !step ? build(1) : step === 1 && messages.at(-1).role === 'user' ? build(2) : reply('Built it.');
+    return step < 2 ? build(1) : step === 2 && messages.at(-1).role === 'user' ? build(2) : reply('Built it.');
+  },
+  // Takes the hubs in all for the hubs of each, until the tool says so.
+  wanHubs: (step, signal, messages) => {
+    const build = (hubsPerDc) => reply('', [['build_fabric', { dcs: 2, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18, hubsPerDc }]]);
+    return !step ? build(4) : step === 1 && messages.at(-1).content.includes('hubsPerDc must be 2') ? build(2) : reply('Built it.');
   },
   // Half the leaves, whatever it is told; all of them once it is told; and
   // half of them when the steps run out.
@@ -814,7 +819,7 @@ describe('a turn', () => {
       'Create a diagram with 2 spine leaf DCs, (2 spines, 2 leafs, and 2 border leafs) border leafs connected to the SDWAN hubs and then 18 spoke SDWAN sites connected to the SDWAN hubs.';
     for (const [uid, script, steps] of [
       ['2072', '#wan', 2],
-      ['2073', '#wanRepaired', 4],
+      ['2073', '#wanRepaired', 5],
     ] as const) {
       const me = await Person.create(uid);
       const { record } = await me.turn(`${ask} ${script}`);
@@ -846,6 +851,19 @@ describe('a turn', () => {
     expect(record.reply).toMatch(
       /Worth checking: there are no direct links between hubs or between data centers\.$/,
     );
+  });
+
+  it('is told of a count that is not the one in the request', async () => {
+    const me = await Person.create('2075');
+    const { record } = await me.turn(
+      'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, 4 SD-WAN hubs in total and 18 spokes #wanHubs',
+    );
+    expect(record.proposal).toBeUndefined();
+    expect(record).toMatchObject({
+      change: { revision: 1 },
+      usage: { steps: 3 },
+    });
+    expect(record.reply).toContain('each data center has 2 SD-WAN hubs');
   });
 
   it('is applied only with all that was asked for', async () => {
