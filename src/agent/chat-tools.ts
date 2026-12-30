@@ -14,6 +14,7 @@
  * - A result is cut to a size: every step sends the whole conversation again.
  */
 import { z } from 'zod';
+import type { FabricIntent } from '../api/fabric.js';
 import { createTools, type ToolDef, type ToolDeps } from '../mcp/tools.js';
 import { parseToolArgs } from '../mcp/register.js';
 import { TopologyStore } from '../mcp/store.js';
@@ -207,6 +208,8 @@ export class ChatToolbox {
   private readonly store = new TopologyStore();
   private readonly openPageId: string;
   private lastStaged: StagedWrite | undefined;
+  /** What `build_fabric` was last given in this turn. */
+  fabric: FabricIntent | undefined;
 
   constructor(private readonly options: ChatToolboxOptions) {
     const { turn, reads } = options;
@@ -224,7 +227,14 @@ export class ChatToolbox {
           ...(options.catalog ? { catalog: options.catalog } : {}),
           workspace: turnWorkspaceDeps(turn, reads, onStaged),
         }),
-        ...editTools({ turn, openPageId: this.openPageId, onStaged }),
+        ...editTools({
+          turn,
+          openPageId: this.openPageId,
+          onStaged,
+          onBuilt: (intent) => {
+            this.fabric = intent;
+          },
+        }),
       ].map((tool) => [tool.name, tool]),
     );
     this.tools = new Map(

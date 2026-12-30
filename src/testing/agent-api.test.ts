@@ -823,6 +823,9 @@ describe('a turn', () => {
         change: { revision: 1 },
         usage: { steps },
       });
+      expect(record.reply, script).toMatch(
+        /^Built .*\n\nWorth checking: each data center has 2 SD-WAN hubs; every spoke connects to every hub; there are no direct links/,
+      );
       const { document } = await me.workspace<{
         document: { pages: { nodes: unknown[]; links: { type: string }[] }[] };
       }>();
@@ -832,6 +835,17 @@ describe('a turn', () => {
       expect(nodes).toHaveLength(34);
       expect(links.filter((l) => l.type === 'tunnel')).toHaveLength(72);
     }
+  });
+
+  it('says how it was built, but not what the person had settled', async () => {
+    const me = await Person.create('2074');
+    const { record } = await me.turn(
+      'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, 2 hubs per DC and 18 spokes, every spoke connected to all hubs #wan',
+    );
+    expect(record.change).toBeDefined();
+    expect(record.reply).toMatch(
+      /Worth checking: there are no direct links between hubs or between data centers\.$/,
+    );
   });
 
   it('is applied only with all that was asked for', async () => {

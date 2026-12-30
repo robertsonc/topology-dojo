@@ -275,7 +275,7 @@ const MIXED = new RegExp(
 function attachOf(request: string): FabricAttach | undefined {
   // "Of the hubs, 2 are linked to one hub" is not about the spokes.
   const text = request.replace(
-    /(^|[.;:,]) ?of the (\d+ )?(sdwan )?hubs?\b[^.;]*/g,
+    /(^|[.;:,]) ?of the (\d+ )?(sdwan )?hubs?\b,?[^.;,]*/g,
     '$1',
   );
   if (MIXED.test(text)) return undefined;

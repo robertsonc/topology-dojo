@@ -201,6 +201,10 @@ describe('what a request asks for', () => {
     ['9 connect to one hub, 9 to all hubs', undefined],
     ['all 18 connect to a single hub', 'singleHub'],
     ['9 are linked to one hub, 9 to all hubs', undefined],
+    [
+      'of the hubs, the primary is in Dallas, and each spoke connects to one hub',
+      'singleHub',
+    ],
     ['9 are assigned to one hub, 9 are assigned to both hubs', undefined],
     [
       'of the hubs, 2 are linked to one hub. Each spoke connects to all hubs',

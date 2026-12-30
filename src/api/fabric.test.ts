@@ -6,6 +6,7 @@ import { MAX_COMMIT_OPERATIONS } from '../workspace/batch.js';
 import {
   buildFabric,
   FABRIC_ATTACH,
+  fabricChoices,
   fabricOperations,
   resolveFabricIntent,
   type Fabric,
@@ -128,6 +129,20 @@ describe('what it says', () => {
     expect(
       buildFabric({ ...ASKED, hubsPerDc: 1, attach: 'singleHub' }).assumptions,
     ).toEqual(['no direct links between hubs or between data centers']);
+  });
+
+  it('tells the person what they left open, whoever decided it', () => {
+    const open = { hubs: false, attach: false };
+    expect(fabricChoices(ASKED, open)).toBe(
+      'Worth checking: each data center has 2 SD-WAN hubs; every spoke connects to every hub; there are no direct links between hubs or between data centers.',
+    );
+    const one = { ...ASKED, hubsPerDc: 1, attach: 'localDc' } as const;
+    expect(fabricChoices(one, open)).toContain(
+      'each data center has 1 SD-WAN hub; every spoke connects to the hubs of one data center;',
+    );
+    expect(fabricChoices(one, { hubs: true, attach: true })).toBe(
+      'Worth checking: there are no direct links between hubs or between data centers.',
+    );
   });
 
   it('takes a null for something not said', () => {
