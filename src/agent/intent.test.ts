@@ -193,6 +193,18 @@ describe('what a request asks for', () => {
       { dcs: 2, spine: '2 perDc', leaf: '8 total', borderLeaf: '4 total' },
     ],
     [
+      'Build 2 DCs with 2 spines per DC and 4 leafs and 4 border leafs in total',
+      { dcs: 2, spine: '2 perDc', leaf: '4 total', borderLeaf: '4 total' },
+    ],
+    [
+      'Build 2 DCs with 4 spines in total and 8 leaves and 6 border leaves in total in each DC',
+      { dcs: 2, spine: '4 total', leaf: '8 perDc', borderLeaf: '6 perDc' },
+    ],
+    [
+      'Build 2 DCs with 2 spine switches, 4 leaf switches and 2 border leaf switches each',
+      { dcs: 2, spine: '2 perDc', leaf: '4 perDc', borderLeaf: '2 perDc' },
+    ],
+    [
       'Build 2 DCs with 2 spines each and 8 leaves',
       { dcs: 2, spine: '2 perDc', leaf: '8 either' },
     ],
@@ -666,6 +678,15 @@ describe('counts for the builder', () => {
         leavesPerDc: 4,
       }).leavesPerDc,
     ).toBe(2);
+  });
+
+  it('are those of a list that ends in what is said of all of it', () => {
+    const request = (sep: string) =>
+      `Build 2 DCs with 2 spines per DC, 4 leafs${sep}4 border leafs in total, 2 hubs per DC and 18 spokes`;
+    const wrong = { ...INTENT, leavesPerDc: 4 };
+    expect(settled(request(' and '), wrong)).toEqual(INTENT);
+    // With a comma it may be for the last one: that is for the check.
+    expect(settled(request(', '), wrong)).toEqual(wrong);
   });
 
   it('are left for the check where the scope is only gathered', () => {

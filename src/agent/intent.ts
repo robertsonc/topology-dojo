@@ -212,7 +212,7 @@ const PER_DC =
 const TOTAL_PER_DC =
   /^,? ?(in total|total|in all|overall|altogether) (per|in each|in every|at each|for each) (dc|datacenter|fabric|site)\b/;
 const REST_OF_LIST =
-  /^(,? ?(and )?\d+( border)?( access)? (spines?|leaf|leafs|leaves)( switches)?)+/;
+  /^(,? ?(and )?\d+( border)?( access)? (spines?|leafs?|leaves)( switch(es)?)?\b)+/;
 const IN_ALL =
   /^,? ?(in total|total|in all|overall|altogether|(split |spread |shared |divided )?(evenly )?(across|between|over|among) (the |both |all |these )*(\d+ )?(dcs|datacenters)\b)/;
 /** "each with", "each DC has", "per DC:", and not "2 spines each". */
@@ -258,9 +258,14 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   if (inSentence && EACH_HAS.test(between)) return perDc;
   // "2 spines and 4 leaves each", "4 spines and 8 leaves in total": the last
   // word is for the whole list.
-  const list = after.replace(REST_OF_LIST, '');
-  if (PER_DC.test(list)) return perDc;
-  if (IN_ALL.test(list)) return total;
+  const rest = REST_OF_LIST.exec(after)?.[0] ?? '';
+  const list = after.slice(rest.length);
+  // "8 leaves and 4 border leaves in total" can only be for both. With a
+  // comma it may be for the last one.
+  const said = rest && !rest.includes(',') ? ({ said: true } as const) : {};
+  if (PER_DC.test(list) || TOTAL_PER_DC.test(list))
+    return { ...perDc, ...said };
+  if (IN_ALL.test(list)) return { ...total, ...said };
   // "2 DCs (2 spines, 2 leaves)": what makes up a data center.
   if (inSentence && OPENS_DC.test(between)) return perDc;
   return { count, scope: 'either' };
