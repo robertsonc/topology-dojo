@@ -57,8 +57,11 @@ import { indexSession, loadTrail, recordTrailEvent } from './agent-activity.js';
 import { workerCatalogLoader } from './catalog.js';
 import type { WorkerEnv } from './env.js';
 import type { TopologyRegistry } from './registry.js';
-import { requestedFabric, unmetRequest } from '../src/agent/intent.js';
-import { fabricChoices } from '../src/api/fabric.js';
+import {
+  fabricChoices,
+  requestedFabric,
+  unmetRequest,
+} from '../src/agent/intent.js';
 import { renderDocument } from './render.js';
 import { WorkspaceService, type WorkspaceUser } from './workspaces.js';
 
@@ -528,16 +531,15 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     }
     record.reply ||= fallbackReply(record);
     // Not left to the model, which mostly does not say it.
-    const { fabric } = toolbox;
+    const built = work.document.pages.find(
+      (page) => page.id === toolbox.fabricPageId,
+    );
     if (
-      fabric &&
+      built &&
       (record.change || record.proposal) &&
       !record.proposal?.missing
     )
-      record.reply = `${record.reply}\n\n${fabricChoices(fabric, {
-        hubs: Boolean(asked?.counts.hub),
-        attach: Boolean(asked?.attach),
-      })}`.trim();
+      record.reply = `${record.reply}\n\n${fabricChoices(asked, built)}`.trim();
   }
 
   private async commit(

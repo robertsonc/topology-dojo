@@ -8,7 +8,12 @@ import {
 import { validateDocument } from '../api/validate.js';
 import { parseDoc } from '../pages/persist.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
-import { requestedFabric, unmetOn, unmetRequest } from './intent.js';
+import {
+  fabricChoices,
+  requestedFabric,
+  unmetOn,
+  unmetRequest,
+} from './intent.js';
 
 /** The request of issue 353, word for word. */
 const REQUEST =
@@ -506,5 +511,64 @@ describe('what is looked at', () => {
       label: `Device ${i}`,
     }));
     expect(missing(page)).toEqual([]);
+  });
+});
+
+describe('what is told of a network that was built', () => {
+  const none = 'there are no direct links between hubs or between data centers';
+  const tell = (page: Page, request = REQUEST) =>
+    fabricChoices(asked(request), page);
+
+  it('is what the request left open', () => {
+    expect(tell(built())).toBe(
+      `Worth checking: each data center has 2 SD-WAN hubs; every spoke connects to every hub; ${none}.`,
+    );
+    expect(fabricChoices(null, built({ hubsPerDc: 1 }))).toBe(
+      `Worth checking: each data center has 1 SD-WAN hub; every spoke connects to every hub; ${none}.`,
+    );
+    expect(
+      tell(
+        built(),
+        'Build 2 DCs with 2 spines and 2 hubs each, and every spoke connected to all hubs',
+      ),
+    ).toBe(`Worth checking: ${none}.`);
+    expect(tell(built({ dcs: 1 }))).toMatch(/direct links between hubs\.$/);
+  });
+
+  it('is where the hubs went when only their number was given', () => {
+    for (const hubs of ['4 hubs in total', '4 hubs'])
+      expect(
+        tell(built(), `Build 2 DCs with 2 spines each, ${hubs} and 18 spokes`),
+      ).toContain('each data center has 2 SD-WAN hubs');
+  });
+
+  it.each([
+    ['allHubs', 'every spoke connects to every hub'],
+    ['oneHubPerDc', 'every spoke connects to one hub in each data center'],
+    ['localDc', 'every spoke connects to the hubs of one data center'],
+    ['singleHub', 'every spoke connects to one hub'],
+  ] as const)('is the policy %s', (attach, words) => {
+    expect(tell(built({ attach }))).toContain(`; ${words}; `);
+  });
+
+  it('is what is there in the end, not what the builder drew', () => {
+    const with_ = (from: string, to: string): Page => {
+      const page = built();
+      return {
+        ...page,
+        links: [...page.links, { id: 'extra', type: 'line', from, to }],
+      };
+    };
+    expect(tell(with_('dc1-hub-1', 'dc2-hub-1'))).not.toContain('direct links');
+    expect(tell(with_('dc1-spine-1', 'dc2-spine-1'))).not.toContain(
+      'direct links',
+    );
+    const page = built();
+    const fewer = {
+      ...page,
+      links: page.links.filter((l) => ![l.from, l.to].includes('spoke-1')),
+    };
+    expect(tell(fewer)).not.toContain('every spoke');
+    expect(tell(blankPage('Empty'))).toBe('');
   });
 });

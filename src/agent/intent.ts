@@ -745,3 +745,85 @@ export function unmetRequest(
   pages.sort((a, b) => b.kinds - a.kinds || a.unmet.length - b.unmet.length);
   return pages[0]?.unmet ?? [];
 }
+
+/* ── telling what was chosen ──────────────────────────────────────────── */
+
+/** How every spoke is attached, when all of them are alike. */
+function attachmentOf(drawn: Drawn): string | null {
+  const hubs = drawn.having('hub');
+  const each = drawn.having('spoke').map(({ id }) => drawn.around(id, 'hub'));
+  if (!hubs.length || !each.length) return null;
+  const sitesOf = (list: string[]) => [
+    ...new Set(list.flatMap((hub) => [...drawn.sitesOfHub(hub)])),
+  ];
+  const localTo = (site: Set<string>) =>
+    hubs.filter(({ id }) => drawn.sitesOfHub(id).has(site)).length;
+  if (each.every((there) => there.length === hubs.length))
+    return 'every spoke connects to every hub';
+  if (each.every((there) => there.length === 1))
+    return 'every spoke connects to one hub';
+  if (
+    each.every(
+      (there) =>
+        there.length === drawn.sites.length &&
+        sitesOf(there).length === drawn.sites.length,
+    )
+  )
+    return 'every spoke connects to one hub in each data center';
+  if (
+    each.every((there) => {
+      const [site, ...others] = sitesOf(there);
+      return site && !others.length && there.length === localTo(site);
+    })
+  )
+    return 'every spoke connects to the hubs of one data center';
+  return null;
+}
+
+/**
+ * What to check of a network that was built on `page`, for the person: what
+ * their request did not settle, as it is in the diagram now. Empty when there
+ * is nothing to say.
+ */
+export function fabricChoices(
+  asked: RequestedFabric | null,
+  page: Page,
+): string {
+  const drawn = new Drawn(page.nodes, page.links);
+  const hubs = drawn.having('hub').map(({ id }) => id);
+  const { sites } = drawn;
+  const out: string[] = [];
+
+  const hub = asked?.counts.hub;
+  const perSite = sites.map(
+    (site) => hubs.filter((id) => drawn.sitesOfHub(id).has(site)).length,
+  );
+  const [count] = perSite;
+  // A number for all of them does not say where they go.
+  if (
+    count &&
+    !(hub && (hub.scope === 'perDc' || sites.length === 1)) &&
+    perSite.every((n) => n === count) &&
+    count * sites.length === hubs.length
+  )
+    out.push(`each data center has ${many(count, 'hub')}`);
+
+  const attached = asked?.attach ? null : attachmentOf(drawn);
+  if (attached) out.push(attached);
+
+  const home = (id: string) =>
+    drawn.siteOf(id) ?? [...drawn.sitesOfHub(id)].at(0);
+  const isHub = (id: string) => drawn.roles.get(id) === 'hub';
+  const isSpoke = (id: string) => drawn.roles.get(id) === 'spoke';
+  const joined = page.links.some(({ from, to }) => {
+    if (isHub(from) && isHub(to)) return true;
+    if (isSpoke(from) || isSpoke(to)) return false;
+    const [a, b] = [home(from), home(to)];
+    return a !== undefined && b !== undefined && a !== b;
+  });
+  if (hubs.length && !joined)
+    out.push(
+      `there are no direct links between hubs${sites.length > 1 ? ' or between data centers' : ''}`,
+    );
+  return out.length ? `Worth checking: ${out.join('; ')}.` : '';
+}

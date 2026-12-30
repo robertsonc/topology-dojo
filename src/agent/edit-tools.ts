@@ -435,8 +435,8 @@ export interface EditToolOptions {
   /** The page on screen: what a call without a page id is about. */
   openPageId: string;
   onStaged: (staged: StagedWrite) => void;
-  /** A network was built from these counts, in place of any before it. */
-  onBuilt?: (intent: FabricIntent) => void;
+  /** `build_fabric` put its network on this page. */
+  onBuilt?: (pageId: string) => void;
 }
 
 export function editTools(options: EditToolOptions): ToolDef[] {
@@ -771,7 +771,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       }, target),
     );
     built = next;
-    options.onBuilt?.(args as unknown as FabricIntent);
+    options.onBuilt?.(target);
     const count = (kind: keyof (typeof sites)[number]): number =>
       sites.reduce((sum, site) => sum + site[kind].length, 0);
     const known = new Set(

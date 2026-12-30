@@ -185,31 +185,6 @@ function assumptionsOf(given: FabricIntent): string[] {
   ];
 }
 
-const ATTACHED: Record<FabricAttach, string> = {
-  allHubs: 'every spoke connects to every hub',
-  oneHubPerDc: 'every spoke connects to one hub in each data center',
-  localDc: 'every spoke connects to the hubs of one data center',
-  singleHub: 'every spoke connects to one hub',
-};
-
-/** How a network was built, for the person to check: what they settled
- * themselves (`said`) is left out. */
-export function fabricChoices(
-  given: FabricIntent,
-  said: { hubs: boolean; attach: boolean },
-): string {
-  const { hubsPerDc, attach } = resolveFabricIntent(given);
-  return `Worth checking: ${[
-    ...(said.hubs
-      ? []
-      : [
-          `each data center has ${hubsPerDc} SD-WAN hub${hubsPerDc === 1 ? '' : 's'}`,
-        ]),
-    ...(said.attach ? [] : [ATTACHED[attach]]),
-    'there are no direct links between hubs or between data centers',
-  ].join('; ')}.`;
-}
-
 export function buildFabric(given: FabricIntent): Fabric {
   const intent = resolveFabricIntent(given);
   const { dcs } = intent;
