@@ -216,32 +216,36 @@ const OPENS_DC = /\(|: ?(with )?\d|\beach\b/;
 
 function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const { count } = thing;
+  const perDc = { count, scope: 'perDc' } as const;
+  const total = { count, scope: 'total' } as const;
+  // What is said of this one count comes first.
   const after = text.slice(thing.end);
-  // "2 spines and 4 leaves each": the last word is for the whole list.
-  const list = thing.what === 'hub' || thing.what === 'spoke' ? '' : after;
-  if (PER_DC.test(after) || PER_DC.test(list.replace(REST_OF_LIST, '')))
-    return { count, scope: 'perDc' };
+  if (PER_DC.test(after)) return perDc;
   if (
     IN_ALL.test(after) ||
     TOTAL_OF.test(text.slice(0, thing.start)) ||
-    /\btotal\b/.test(text.slice(thing.start, thing.end))
+    /\btotal\b/.test(text.slice(thing.start, thing.end)) ||
+    thing.what === 'spoke'
   )
-    return { count, scope: 'total' };
-  if (thing.what === 'spoke') return { count, scope: 'total' };
-  // "2 DCs (2 spines, 2 leaves)": what makes up a data center is told for
-  // each. Hubs are as often counted for the whole WAN.
-  if (thing.what !== 'hub' && dc && dc.end <= thing.start) {
-    // Up to its number. "2 DCs (Dallas and Austin) with 4 spines": those
-    // brackets are about something else.
-    const between = text
-      .slice(dc.end, thing.start + 1)
-      .replace(/\([^()]*\)/g, '');
-    if (OPENS_DC.test(between) && !/[.;](?! ?each\b)/.test(between))
-      return { count, scope: 'perDc' };
-  }
-  // "4 spines and 8 leaves in total"
-  if (IN_ALL.test(list.replace(REST_OF_LIST, '')))
-    return { count, scope: 'total' };
+    return total;
+  // Hubs are as often counted for the whole WAN.
+  if (thing.what === 'hub') return { count, scope: 'either' };
+  // Up to its number. "2 DCs (Dallas and Austin) with 4 spines": those
+  // brackets are about something else.
+  const between =
+    dc && dc.end <= thing.start
+      ? text.slice(dc.end, thing.start + 1).replace(/\([^()]*\)/g, '')
+      : '';
+  const inSentence = !/[.;](?! ?each\b)/.test(between);
+  // "2 DCs, each with 2 spines, 4 leaves in total": not the spines.
+  if (inSentence && /\beach\b/.test(between)) return perDc;
+  // "2 spines and 4 leaves each", "4 spines and 8 leaves in total": the last
+  // word is for the whole list.
+  const list = after.replace(REST_OF_LIST, '');
+  if (PER_DC.test(list)) return perDc;
+  if (IN_ALL.test(list)) return total;
+  // "2 DCs (2 spines, 2 leaves)": what makes up a data center.
+  if (inSentence && OPENS_DC.test(between)) return perDc;
   return { count, scope: 'either' };
 }
 
