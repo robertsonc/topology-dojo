@@ -259,7 +259,8 @@ const MIXED = new RegExp(
     'others',
     `other (\\d+|${SPOKES})`,
     // "9 connect to one hub and ...", but not "all 18 connect to ...".
-    '(?<!all )\\d+ (connect|attach|link|go|use|are|to)',
+    // and not "of the hubs, 2 are in different DCs".
+    '(?<!all |of the (sdwan )?hubs?,? )\\d+ (connect|attach|link|go|use|to|are (all )?(connected|attached|linked|homed|single|dual))',
     'remaining',
     'half',
     `some (of )?(the |them|${SPOKES})`,

@@ -198,6 +198,15 @@ describe('what a request asks for', () => {
     ['9 connect to 1 hub and the other 9 to both hubs', undefined],
     ['9 connect to one hub, 9 to all hubs', undefined],
     ['all 18 connect to a single hub', 'singleHub'],
+    ['9 are linked to one hub, 9 to all hubs', undefined],
+    [
+      'of the hubs, 2 are in different DCs. Each spoke connects to all hubs',
+      'allHubs',
+    ],
+    [
+      'of the hubs, 2 are linked to the border leaves. Each spoke connects to all hubs',
+      'allHubs',
+    ],
     // These words are about something other than a part of the spokes.
     ['hubs linked to each other, every spoke connects to every hub', 'allHubs'],
     ['with some labels, every spoke connects to every hub', 'allHubs'],
