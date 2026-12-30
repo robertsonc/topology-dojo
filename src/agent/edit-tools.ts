@@ -435,11 +435,8 @@ export interface EditToolOptions {
   /** The page on screen: what a call without a page id is about. */
   openPageId: string;
   onStaged: (staged: StagedWrite) => void;
-  /** What is wrong with counts for `build_fabric`, held against the request.
-   * Said once: the reading of the request may be what is wrong. */
-  checkFabric?: (intent: FabricIntent) => string[];
-  /** `build_fabric` was turned down for these. */
-  onWrongCounts?: (wrong: string[]) => void;
+  /** The counts for `build_fabric` as the request has them, where it does. */
+  asRequested?: (intent: FabricIntent) => FabricIntent;
   /** `build_fabric` put its network on this page. */
   onBuilt?: (pageId: string) => void;
 }
@@ -693,18 +690,13 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       }
     | undefined;
 
-  let checkedFabric = false;
-
   const build = (args: Fields): Fields => {
-    const fabric = buildFabric(args as unknown as FabricIntent);
-    const wrong = checkedFabric
-      ? []
-      : (options.checkFabric?.(args as unknown as FabricIntent) ?? []);
-    if (wrong.length) {
-      checkedFabric = true;
-      options.onWrongCounts?.(wrong);
-      throw new Error(wrong.join('; '));
-    }
+    const given = args as unknown as FabricIntent;
+    const intent = options.asRequested?.(given) ?? given;
+    const fabric = buildFabric(intent);
+    const corrected = Object.entries(intent).filter(
+      ([field, value]) => value !== args[field],
+    );
     const { page: drawn, sites, spokes } = fabric;
     const openId = options.openPageId;
     const pageNamed = (id: string | undefined) =>
@@ -810,6 +802,9 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         nodes: drawn.nodes.length,
         links: drawn.links.length,
       },
+      ...(corrected.length
+        ? { correctedToTheRequest: Object.fromEntries(corrected) }
+        : {}),
       assumptions: fabric.assumptions,
       ...(target === openId
         ? {}

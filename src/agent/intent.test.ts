@@ -9,11 +9,11 @@ import { validateDocument } from '../api/validate.js';
 import { parseDoc } from '../pages/persist.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import {
+  asRequested,
   fabricChoices,
   requestedFabric,
   unmetOn,
   unmetRequest,
-  wrongCounts,
 } from './intent.js';
 
 /** The request of issue 353, word for word. */
@@ -575,39 +575,40 @@ describe('what is told of a network that was built', () => {
 });
 
 describe('counts for the builder', () => {
-  const wrong = (request: string, given: Partial<FabricIntent> = {}) =>
-    wrongCounts(asked(request), { ...INTENT, ...given });
+  const settled = (request: string, given: Partial<FabricIntent> = {}) =>
+    asRequested(asked(request), { ...INTENT, ...given });
+  const hubs = (words: string) =>
+    `Build 2 DCs with 2 spines each, ${words} and 18 spokes`;
 
-  it('are right when they give what was asked for', () => {
-    expect(wrong(REQUEST)).toEqual([]);
-    const request = (hubs: string) =>
-      `Build 2 DCs with 2 spines each, ${hubs} and 18 spokes`;
-    expect(wrong(request('4 hubs in total'))).toEqual([]);
-    expect(wrong(request('2 hubs per DC'))).toEqual([]);
-    // Could be either.
-    for (const hubsPerDc of [1, 2])
-      expect(wrong(request('2 hubs'), { hubsPerDc })).toEqual([]);
-    expect(wrong(request('2 hubs'), { hubsPerDc: 3 })).toEqual([
-      'hubsPerDc must be 2 or 1: 2 were asked for',
-    ]);
-    // Cannot be split: not for the builder to put right.
-    expect(wrong(request('3 hubs in total'))).toEqual([]);
+  it('stay as they are when they give what was asked for', () => {
+    expect(settled(REQUEST)).toEqual(INTENT);
+    expect(settled(hubs('4 hubs in total'))).toEqual(INTENT);
+    expect(settled(hubs('2 hubs per DC'))).toEqual(INTENT);
   });
 
-  it('are told what they have to be', () => {
-    const request =
-      'Build 2 DCs with 2 spines each, 4 hubs in total and 18 spokes';
-    expect(wrong(request, { hubsPerDc: 4 })).toEqual([
-      'hubsPerDc must be 2: 4 in all were asked for',
-    ]);
-    // What is built when it is left out counts too.
-    expect(
-      wrong('Build 2 DCs with 2 spines each, 2 hubs in total and 18 spokes'),
-    ).toEqual(['hubsPerDc must be 1: 2 in all were asked for']);
-    expect(wrong(REQUEST, { dcs: 1, leavesPerDc: 4, spokes: 36 })).toEqual([
-      'dcs must be 2',
-      'leavesPerDc must be 2: 2 in each data center were asked for',
-      'spokes must be 18',
-    ]);
+  it('are those of the request where it settles them', () => {
+    expect(settled(hubs('4 hubs in total'), { hubsPerDc: 4 }).hubsPerDc).toBe(
+      2,
+    );
+    // Left out, there would be two in each.
+    expect(settled(hubs('2 hubs in total')).hubsPerDc).toBe(1);
+    expect(settled(REQUEST, { dcs: 1, leavesPerDc: 4, spokes: 36 })).toEqual(
+      INTENT,
+    );
+  });
+
+  it('come with the policy of the request', () => {
+    const request = hubs('2 hubs per DC').replace(
+      '18 spokes',
+      '18 single-homed spokes',
+    );
+    expect(settled(request).attach).toBe('singleHub');
+    expect(settled(REQUEST, { attach: 'localDc' }).attach).toBe('localDc');
+  });
+
+  it('are left alone where it does not', () => {
+    for (const hubsPerDc of [1, 2, 3])
+      for (const words of ['2 hubs', '3 hubs in total'])
+        expect(settled(hubs(words), { hubsPerDc }).hubsPerDc).toBe(hubsPerDc);
   });
 });

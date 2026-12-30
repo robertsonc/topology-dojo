@@ -14,7 +14,7 @@
  * wrong one costs more than a missed one.
  */
 import {
-  resolveFabricIntent,
+  FABRIC_DEFAULTS,
   type FabricAttach,
   type FabricIntent,
 } from '../api/fabric.js';
@@ -760,38 +760,36 @@ const COUNT_FIELDS = {
 } as const;
 
 /**
- * Which counts for `build_fabric` do not give what was asked for, and what
- * they have to be. A model tends to take "4 hubs in total" for 4 in each data
- * center. Numbers that cannot be split evenly are left alone.
+ * The counts for `build_fabric` with those the request settles in place of
+ * what the model made of them: it tends to take "4 hubs in total" for 4 in
+ * each data center, and told so it asks instead of building. A number that can
+ * be read two ways, or not be split evenly, stays as the model has it.
  */
-export function wrongCounts(
+export function asRequested(
   asked: RequestedFabric,
   given: FabricIntent,
-): string[] {
-  const intent = resolveFabricIntent(given);
-  const out: string[] = [];
-  if (asked.dcs !== undefined && intent.dcs !== asked.dcs)
-    out.push(`dcs must be ${asked.dcs}`);
-  const dcs = asked.dcs ?? intent.dcs;
+): FabricIntent {
+  const settled: Partial<FabricIntent> = {};
+  const dcs = asked.dcs ?? given.dcs;
+  if (dcs !== given.dcs) settled.dcs = dcs;
+  // What is built when a count is left out has to fit too.
+  const intent = {
+    ...given,
+    hubsPerDc: given.hubsPerDc ?? FABRIC_DEFAULTS.hubsPerDc,
+  };
   for (const [role, field] of Object.entries(COUNT_FIELDS)) {
     const want = asked.counts[role as keyof typeof COUNT_FIELDS];
-    if (!want) continue;
-    const split = want.count / dcs;
-    const fits = [
-      ...(want.scope === 'total' ? [] : [want.count]),
-      ...(want.scope === 'perDc' || !Number.isInteger(split) ? [] : [split]),
-    ];
-    if (fits.length && !fits.includes(intent[field]))
-      out.push(
-        `${field} must be ${[...new Set(fits)].join(' or ')}: ${want.count}${{ perDc: ' in each data center', total: ' in all', either: '' }[want.scope]} ${want.count === 1 ? 'was' : 'were'} asked for`,
-      );
+    if (!want || want.scope === 'either') continue;
+    const each = want.scope === 'perDc' ? want.count : want.count / dcs;
+    if (Number.isInteger(each) && each !== intent[field]) settled[field] = each;
   }
   const { spoke } = asked.counts;
-  if (spoke) {
-    const all = spoke.scope === 'perDc' ? spoke.count * dcs : spoke.count;
-    if (intent.spokes !== all) out.push(`spokes must be ${all}`);
-  }
-  return out;
+  const spokes =
+    spoke && (spoke.scope === 'perDc' ? spoke.count * dcs : spoke.count);
+  if (spokes && spokes !== given.spokes) settled.spokes = spokes;
+  if (asked.attach && asked.attach !== (given.attach ?? FABRIC_DEFAULTS.attach))
+    settled.attach = asked.attach;
+  return { ...given, ...settled };
 }
 
 /* ── telling what was chosen ──────────────────────────────────────────── */

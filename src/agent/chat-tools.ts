@@ -96,7 +96,7 @@ export interface ChatToolboxOptions {
   consumeWrite: () => Promise<void>;
   /** Metadata-only record of the call (the admin activity trail). */
   onSettled?: (toolName: string, outcome: 'success' | 'error') => void;
-  checkFabric?: EditToolOptions['checkFabric'];
+  asRequested?: EditToolOptions['asRequested'];
 }
 
 export interface ToolOutcome {
@@ -210,8 +210,6 @@ export class ChatToolbox {
   private lastStaged: StagedWrite | undefined;
   /** The page `build_fabric` drew on in this turn. */
   fabricPageId: string | undefined;
-  /** Why it was turned down, until it has drawn something. */
-  wrongCounts: string[] = [];
 
   constructor(private readonly options: ChatToolboxOptions) {
     const { turn, reads } = options;
@@ -233,13 +231,9 @@ export class ChatToolbox {
           turn,
           openPageId: this.openPageId,
           onStaged,
-          checkFabric: options.checkFabric,
-          onWrongCounts: (wrong) => {
-            this.wrongCounts = wrong;
-          },
+          asRequested: options.asRequested,
           onBuilt: (pageId) => {
             this.fabricPageId = pageId;
-            this.wrongCounts = [];
           },
         }),
       ].map((tool) => [tool.name, tool]),

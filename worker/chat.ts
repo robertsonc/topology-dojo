@@ -58,10 +58,10 @@ import { workerCatalogLoader } from './catalog.js';
 import type { WorkerEnv } from './env.js';
 import type { TopologyRegistry } from './registry.js';
 import {
+  asRequested,
   fabricChoices,
   requestedFabric,
   unmetRequest,
-  wrongCounts,
 } from '../src/agent/intent.js';
 import { renderDocument } from './render.js';
 import { WorkspaceService, type WorkspaceUser } from './workspaces.js';
@@ -449,7 +449,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     // Read from the person's words, not from what the model makes of them.
     const asked = requestedFabric(input.request);
     const toolbox = new ChatToolbox({
-      checkFabric: (intent) => (asked ? wrongCounts(asked, intent) : []),
+      asRequested: (intent) => (asked ? asRequested(asked, intent) : intent),
       turn: work,
       openPageId: input.pageId,
       reads: service,
@@ -468,8 +468,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     const unmet = (): string[] =>
       asked && work.changesDocument()
         ? unmetRequest(asked, work.base, work.document)
-        : // Turned down and not sent again: its answer may say it was built.
-          toolbox.wrongCounts;
+        : [];
 
     const result = await runTurn({
       messages: turnMessages(
@@ -514,13 +513,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     } else {
       signal.throwIfAborted();
       const missing = unmet();
-      if (missing.length && !work.changesDocument()) {
-        record.reply = '';
-        record.notice = {
-          code: 'rejected',
-          message: `What was to be built did not match your request, so nothing was changed: ${missing.join('; ')}`,
-        };
-      } else if (missing.length) {
+      if (missing.length) {
         // Applied, it would pass for what was asked. The model's answer
         // would say that it is.
         record.reply = '';
