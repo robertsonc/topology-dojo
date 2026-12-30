@@ -102,6 +102,30 @@ describe('what a request asks for', () => {
       { hub: '2 either', spoke: '18 total' },
     ],
     [
+      'Create 2 DCs and twenty-four branches, thirty SD-WAN hubs',
+      { dcs: 2, spoke: '24 total', hub: '30 either' },
+    ],
+    [
+      // Not one number.
+      'Build 2 DCs with 2-4 spines, 4 or 6 leaves, up to 4 hubs, 18 spokes',
+      { dcs: 2, spoke: '18 total' },
+    ],
+    ['Build 2 DCs with 2 hubs and 1,200 spokes', { dcs: 2, hub: '2 either' }],
+    [
+      // For each hub, not in all.
+      'Build 2 DCs with 2 hubs and 18 spokes per hub',
+      { dcs: 2, hub: '2 either' },
+    ],
+    [
+      // How many neighbors, not how many there are.
+      'Build 2 DCs with 4 leaves and 18 spokes. Each spoke connects to one hub and every leaf connects to 2 spines',
+      { dcs: 2, leaf: '4 either', spoke: '18 total' },
+    ],
+    [
+      'Build 2 DCs and 18 spokes connected to 2 hubs',
+      { dcs: 2, hub: '2 either', spoke: '18 total' },
+    ],
+    [
       // Two numbers for one thing.
       'Build 2 DCs with 2 spines, the second with 4 spines, and 18 spokes',
       { dcs: 2, spoke: '18 total' },
@@ -146,10 +170,28 @@ describe('what a request asks for', () => {
     ['each spoke connects to all hubs in the local DC', undefined],
     ['spokes must not be single-homed', undefined],
     ['spokes connect to the hubs', undefined],
+    ['half the spokes connect to one hub', undefined],
+    ['spokes 1-9 connect to one hub and the rest to all hubs', undefined],
   ])('policy: %s', (words, attach) => {
     expect(asked(`Build 2 DCs with 2 hubs and 4 spines, ${words}`).attach).toBe(
       attach,
     );
+  });
+});
+
+describe('what else the words settle', () => {
+  it.each([
+    ['no hubs', { hubs: false, tunnels: false }],
+    ['without any SD-WAN hubs', { hubs: false, tunnels: false }],
+    ['no SD-WAN, plain links to the hubs', { hubs: true, tunnels: false }],
+    ['border leaves connect to the hubs', { hubs: true, borderToHub: true }],
+    ['hubs attached to the border leaves', { hubs: true, borderToHub: true }],
+    // In one list, and not said to be linked.
+    ['2 border leaves, hubs linked to spokes', { borderToHub: false }],
+  ])('%s', (words, expected) => {
+    expect(
+      asked(`Build 2 DCs with 4 spines and 18 spokes, ${words}`),
+    ).toMatchObject(expected);
   });
 });
 

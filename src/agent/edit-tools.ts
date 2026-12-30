@@ -24,7 +24,7 @@ import {
 } from '../api/fabric.js';
 import { mirrorPairKey } from '../api/tiers.js';
 import type { ToolDef } from '../mcp/tools.js';
-import type { Page, TopologyDocument } from '../pages/model.js';
+import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import type { LinkConfig } from '../vendor/topology-ds.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
@@ -644,23 +644,36 @@ export function editTools(options: EditToolOptions): ToolDef[] {
     const fabric = buildFabric(args as unknown as FabricIntent);
     const { page: drawn, sites, spokes } = fabric;
     const openId = options.openPageId;
-    let target = '';
+    const pageNamed = (id: string | undefined) =>
+      turn.document.pages.find((page) => page.id === id);
+    const open = pageNamed(openId);
+    const target =
+      pageNamed(built?.pageId)?.id ??
+      (open && ELEMENT_COLLECTIONS.every((kind) => !open[kind].length)
+        ? open.id
+        : drawn.id);
+    const ids = new Set(
+      [...drawn.nodes, ...drawn.links, ...drawn.zones].map(({ id }) => id),
+    );
     let next: typeof built;
     onStaged(
       turn.edit((document) => {
-        for (const id of built?.ids ?? []) {
-          const old = document.pages.find((p) => p.id === built!.pageId);
-          if (old && elementOf(old, id)) removeElement(old, id);
+        let page = document.pages.find((p) => p.id === target);
+        if (!page) {
+          const names = new Set(document.pages.map((p) => p.name));
+          let name = drawn.name;
+          for (let n = 2; names.has(name); n++) name = `${drawn.name} ${n}`;
+          page = { ...blankPage(name), id: target };
+          document.pages.push(page);
         }
+        // What is not in the new one goes, with all that hangs on it. The rest
+        // is only exchanged, so what was linked to it still is.
+        for (const id of built?.ids ?? [])
+          if (!ids.has(id) && elementOf(page, id)) removeElement(page, id);
         if (built)
           document.layers = document.layers?.filter(
             (layer) => !built!.layers.includes(layer.id),
           );
-        const isEmpty = (page: Page | undefined): page is Page =>
-          !!page && ELEMENT_COLLECTIONS.every((kind) => !page[kind].length);
-        const page = [built?.pageId, openId]
-          .map((id) => document.pages.find((p) => p.id === id))
-          .find(isEmpty);
 
         // Layers belong to the document: another page may have the same.
         const taken = new Set(document.layers?.map((layer) => layer.id));
@@ -673,32 +686,29 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         );
         for (const layer of fabric.layers)
           defineLayer(document, { ...layer, id: layerIds.get(layer.id)! });
-        const content = {
-          viewBox: drawn.viewBox,
-          nodes: drawn.nodes,
-          links: drawn.links.map((link) =>
-            link.layer ? { ...link, layer: layerIds.get(link.layer)! } : link,
-          ),
-          zones: drawn.zones,
-        };
-        if (page) Object.assign(page, content);
-        else {
-          const names = new Set(document.pages.map((p) => p.name));
-          let name = drawn.name;
-          for (let n = 2; names.has(name); n++) name = `${drawn.name} ${n}`;
-          document.pages.push({ ...drawn, ...content, name });
-        }
-        target = page?.id ?? drawn.id;
+
+        const others = <T extends { id: string }>(list: readonly T[]): T[] =>
+          list.filter((element) => !ids.has(element.id));
+        // Devices added beside it since find a place around the new one.
+        for (const { id, x, y } of others(page.nodes))
+          turn.place(target, id, { near: { x, y } });
         // An id the app placed before now has a position of its own.
         for (const { id } of drawn.nodes) turn.place(target, id, null);
+        page.viewBox = drawn.viewBox;
+        page.nodes = [...drawn.nodes, ...others(page.nodes)];
+        page.links = [
+          ...drawn.links.map((link) =>
+            link.layer ? { ...link, layer: layerIds.get(link.layer)! } : link,
+          ),
+          ...others(page.links),
+        ];
+        page.zones = [...drawn.zones, ...others(page.zones)];
         next = {
           pageId: target,
-          ids: [...drawn.links, ...drawn.zones, ...drawn.nodes].map(
-            (element) => element.id,
-          ),
+          ids: [...ids],
           layers: [...layerIds.values()],
         };
-      }, openId),
+      }, target),
     );
     built = next;
     const count = (kind: keyof (typeof sites)[number]): number =>
@@ -711,7 +721,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
     const earlier =
       target === openId
         ? []
-        : pageOf(turn.document, openId).nodes.filter((n) => !known.has(n.id));
+        : (pageNamed(openId)?.nodes.filter((n) => !known.has(n.id)) ?? []);
     return {
       added: {
         dataCenters: sites.length,
@@ -731,7 +741,10 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       ...(earlier.length
         ? {
             check: [
-              `${earlier.length} devices you added to the open page before are still there: remove them if this takes their place`,
+              `still on the open page from before: ${earlier
+                .slice(0, MAX_LISTED_IDS)
+                .map((n) => n.id)
+                .join(', ')}. Remove them if this takes their place`,
             ],
           }
         : {}),

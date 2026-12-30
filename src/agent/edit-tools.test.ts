@@ -778,6 +778,51 @@ describe('building a network from counts', () => {
     }
   });
 
+  it('keeps what was added to it when it is called again', async () => {
+    for (const start of [{}, branch]) {
+      const { call, turn } = open(start);
+      const { said } = await call('build_fabric', { ...COUNTS, spokes: 20 });
+      const pageId = said.onNewPage ? turn.document.pages.at(-1)!.id : 'p2';
+      const wire = (to: string) => ({ from: 'inet', to });
+      await call('add_elements', {
+        pageId,
+        nodes: [device('inet', undefined, 'cloud'), device('spoke-21')],
+        links: [wire('dc1-hub-1'), wire('dc2-hub-1'), wire('spoke-20')],
+      });
+      const pages = turn.document.pages.length;
+      const again = await call('build_fabric', { ...COUNTS, spokes: 21 });
+      expect(again.ok).toBe(true);
+      const fewer = await call('build_fabric', COUNTS);
+      expect(fewer.ok).toBe(true);
+
+      expect(turn.document.pages).toHaveLength(pages);
+      const page = turn.document.pages.find((p) => p.id === pageId)!;
+      // 34 of its own and the cloud; the spoke added by hand became its own.
+      expect(page.nodes).toHaveLength(35);
+      expect(new Set(names(page.nodes)).size).toBe(35);
+      expect(
+        page.links.filter((l) => l.from === 'inet').map((l) => l.to),
+      ).toEqual(['dc1-hub-1', 'dc2-hub-1']);
+      expect(turn.problems()).toEqual([]);
+      expect(
+        analyzeLayout(turn.document).filter((w) =>
+          /overlap|close/.test(w.message),
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it('works after the open page was removed', async () => {
+    const { call, turn } = open(branch);
+    await call(WRITE_TOOL, {
+      operations: [{ type: 'page.remove', pageId: 'p2' }],
+    });
+    const { ok, said } = await call('build_fabric', COUNTS);
+    expect(ok).toBe(true);
+    expect(said).toMatchObject({ onNewPage: 'Network' });
+    expect(turn.document.pages).toHaveLength(2);
+  });
+
   it('has layers of its own beside those of an earlier one', async () => {
     const first = open();
     await first.call('build_fabric', COUNTS);
@@ -806,7 +851,7 @@ describe('building a network from counts', () => {
     const { said } = await call('build_fabric', COUNTS);
     expect(said).toMatchObject({
       onNewPage: 'Network',
-      check: [expect.stringContaining('2 devices you added')],
+      check: [expect.stringContaining('spine-1, spine-2. Remove them')],
     });
   });
 

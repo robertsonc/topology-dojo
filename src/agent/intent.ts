@@ -55,8 +55,10 @@ const MAX_NAMED = 4;
 
 const NUMBER_WORDS = (
   'one two three four five six seven eight nine ten eleven twelve thirteen ' +
-  'fourteen fifteen sixteen seventeen eighteen nineteen twenty'
+  'fourteen fifteen sixteen seventeen eighteen nineteen'
 ).split(' ');
+
+const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
 
 /** The words a counted thing is made of here, and what each stands for. */
 const WORDS: readonly [RegExp, string][] = [
@@ -87,6 +89,17 @@ function normalized(request: string): string {
       .replace(/sd[\s-]wan/g, 'sdwan')
       .replace(/data[\s-]cent(er|re)/g, 'datacenter')
       .replace(/\ba pair of\b/g, '2')
+      .replace(
+        new RegExp(
+          `\\b(${TENS.join('|')})(?:[ -](${NUMBER_WORDS.slice(0, 9).join('|')}))?\\b`,
+          'g',
+        ),
+        (_, ten: string, one?: string) =>
+          String(
+            (TENS.indexOf(ten) + 2) * 10 +
+              (one ? NUMBER_WORDS.indexOf(one) + 1 : 0),
+          ),
+      )
       .replace(/\b[a-z]+\b/g, (word) => {
         const n = NUMBER_WORDS.indexOf(word);
         return n < 0 ? word : String(n + 1);
@@ -141,12 +154,19 @@ function meaning(words: readonly string[], count: number): Role | 'dc' | null {
 const wordIsRole = (word: string): boolean =>
   ['spine', 'leaf', 'hub', 'spoke'].includes(word);
 
+const NOT_EXACT =
+  /(\d( (or|to))?|\b(up to|at least|at most|about|around|roughly|approximately|over|under)) $/;
+const PER_OTHER =
+  /^,? ?(per|(in|at|on|to|for) (each|every)) (?!(dc|datacenter|fabric|site|1)\b)[a-z]/;
+const NEIGHBOURS = /\b(each|every) [^.;,]*\bto (only |just )?$/;
 const NOT_DEVICES =
   /^ (pairs?|groups?|sets?|racks?|blocks?|pods?|tiers?|layers?|ports?|(up)?links?|tunnels?|connections?)\b/;
 
 function countedThings(text: string): Counted[] {
   const found: Counted[] = [];
-  for (const match of text.matchAll(/(?<![\w.])(\d{1,3})((?: [a-z]+)+)/g)) {
+  for (const match of text.matchAll(
+    /(?<![\w.]|\d,(?=\d{3}\b))(\d{1,3})((?: [a-z]+)+)/g,
+  )) {
     const words: string[] = [];
     let end = match.index + match[1]!.length;
     for (const raw of match[2]!.trim().split(' ')) {
@@ -158,6 +178,16 @@ function countedThings(text: string): Counted[] {
     // "2 leaf pairs", "4 spine uplinks": something else is counted.
     if (NOT_DEVICES.test(text.slice(end))) continue;
     const count = Number(match[1]);
+    const before = text.slice(0, match.index);
+    // "2-4 spines", "up to 18 spokes": not one number. "9 spokes per hub",
+    // "each spoke connects to 1 hub": not how many there are.
+    if (
+      NOT_EXACT.test(before) ||
+      PER_OTHER.test(text.slice(end)) ||
+      NEIGHBOURS.test(before) ||
+      (count === 1 && /\bto (only |just )?$/.test(before))
+    )
+      continue;
     // "18 sdwan sites": the overlay's sites are its spokes.
     const sdwanSites = /^ sdwan (sites|locations|offices)\b/.test(match[2]!);
     const what = sdwanSites ? 'spoke' : meaning(words, count);
@@ -212,7 +242,12 @@ const ATTACH: readonly [FabricAttach, RegExp][] = [
   ],
 ];
 
+/** Some spokes one way and some another. */
+const MIXED =
+  /\b(rest|others?|remaining|half|some|except|first|last|spokes? \d+)\b/;
+
 function attachOf(text: string): FabricAttach | undefined {
+  if (MIXED.test(text)) return undefined;
   const found = ATTACH.filter(([, pattern]) => {
     const match = pattern.exec(text);
     return (
@@ -222,6 +257,16 @@ function attachOf(text: string): FabricAttach | undefined {
   });
   return found.length === 1 ? found[0]![0] : undefined;
 }
+
+/** Said to be connected, not only named in one list. */
+const BORDER_TO_HUB = new RegExp(
+  ['border', 'hubs?']
+    .map(
+      (one, i, ends) =>
+        `\\b${one}\\b[^.;,\\d]*\\b(connect|link|attach|uplink|wire|peer|join|go)[a-z]*\\b[^.;,]*\\b${ends[1 - i]}\\b`,
+    )
+    .join('|'),
+);
 
 /**
  * What a request to build such a network asks for, or null when it is not
@@ -267,13 +312,18 @@ export function requestedFabric(request: string): RequestedFabric | null {
   if (Object.keys(counts).length + (dc ? 1 : 0) < 2) return null;
 
   const attach = attachOf(text);
+  // "no hubs", "without SD-WAN" speak of what is not wanted.
+  const wanted = text.replace(
+    /\b(no|not|without|never)( (any|the|a|an|to|use|using|over|sdwan))* (hubs?|sdwan|tunnels?|overlays?|vpn|ipsec)\b/g,
+    ';',
+  );
   return {
     ...(dc ? { dcs: dc.count } : {}),
     counts,
     ...(attach ? { attach } : {}),
-    hubs: /\bhubs?\b/.test(text),
-    borderToHub: /\bborder [^.;]*\bhubs?\b|\bhubs? [^.;]*\bborder\b/.test(text),
-    tunnels: /\b(sdwan|tunnels?|overlay|vpn|ipsec)\b/.test(text),
+    hubs: /\bhubs?\b/.test(wanted),
+    borderToHub: BORDER_TO_HUB.test(wanted),
+    tunnels: /\b(sdwan|tunnels?|overlay|vpn|ipsec)\b/.test(wanted),
     parallelLinks:
       /\b(\d+|dual|double|redundant|parallel|multiple)( \w+)? (links|tunnels|connections|uplinks)\b/.test(
         text,
