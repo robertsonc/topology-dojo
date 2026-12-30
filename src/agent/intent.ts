@@ -25,6 +25,8 @@ type Role = 'spine' | 'leaf' | 'borderLeaf' | 'hub' | 'spoke';
 
 export interface RequestedCount {
   count: number;
+  /** The scope is said of this very count: "4 in total", "2 per DC". */
+  said?: true;
   /** `either`: the words fit both "in all" and "in each data center". */
   scope: 'total' | 'perDc' | 'either';
 }
@@ -205,16 +207,22 @@ function countedThings(text: string): Counted[] {
 const COMES_BACK =
   /\b(the|these|those|both|all|its|their|our|my|your)( of (the|these|those|our|my|your))? $/;
 const PER_DC =
-  /^\)?,? ?(per|in each|in every|at each|for each|each)( (dc|datacenter|fabric|site|1)\b| ?([,.;)]|and\b|$))/;
+  /^\)?,? ?(per|in each|in every|at each|for each|each)( (dc|datacenter|fabric|site|1)\b(?! (has|have|having|with|gets|needs|contains|should|must|is|will)\b)| ?([,.;)]|and\b|$))/;
+/** "8 leaves in total in each DC" */
+const TOTAL_PER_DC =
+  /^,? ?(in total|total|in all|overall|altogether) (per|in each|in every|at each|for each) (dc|datacenter|fabric|site)\b/;
 const REST_OF_LIST =
   /^(,? ?(and )?\d+( border)?( access)? (spines?|leaf|leafs|leaves)( switches)?)+/;
 const IN_ALL =
   /^,? ?(in total|total|in all|overall|altogether|(split |spread |shared |divided )?(evenly )?(across|between|over|among) (the |both |all |these )*(\d+ )?(dcs|datacenters)\b)/;
+/** "each with", "each DC has", "per DC:", and not "2 spines each". */
+const EACH_HAS =
+  /\beach( (dc|datacenter|fabric|site|1))?:? ?(with|has|have|having|gets|needs|contains|containing|consisting|includes|including|uses|\d)|\bper (dc|datacenter):/;
 const TOTAL_OF = /\btotal of $/;
 const EACH_TOTAL_OF =
   /\b(each|every|per)( (dc|datacenter|fabric|site|1))?:?( (with|has|have|having|gets|contains|containing|of))?( a)? total of $/;
-/** "2 DCs (2 spines", "2 DCs: 2 spines", "2 DCs, each with 2 spines". */
-const OPENS_DC = /\(|: ?(with )?\d|\beach\b/;
+/** "2 DCs (2 spines", "2 DCs: 2 spines". */
+const OPENS_DC = /\(|: ?(with )?\d/;
 
 function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const { count } = thing;
@@ -226,17 +234,17 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   // "each with a total of 4 spines", "8 leaves in total in each DC"
   if (
     PER_DC.test(after) ||
-    PER_DC.test(after.replace(IN_ALL, '')) ||
+    TOTAL_PER_DC.test(after) ||
     EACH_TOTAL_OF.test(before)
   )
-    return perDc;
+    return { ...perDc, said: true };
   if (
     IN_ALL.test(after) ||
     TOTAL_OF.test(before) ||
     /\btotal\b/.test(text.slice(thing.start, thing.end)) ||
     thing.what === 'spoke'
   )
-    return total;
+    return { ...total, said: true };
   // Hubs are as often counted for the whole WAN.
   if (thing.what === 'hub') return { count, scope: 'either' };
   // Up to its number. "2 DCs (Dallas and Austin) with 4 spines": those
@@ -247,8 +255,7 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
       : '';
   const inSentence = !/[.;](?! ?each\b)/.test(between);
   // "2 DCs, each with 2 spines, 4 leaves in total": not the spines.
-  if (inSentence && /\b(each|per dc|per datacenter)\b/.test(between))
-    return perDc;
+  if (inSentence && EACH_HAS.test(between)) return perDc;
   // "2 spines and 4 leaves each", "4 spines and 8 leaves in total": the last
   // word is for the whole list.
   const list = after.replace(REST_OF_LIST, '');
@@ -802,7 +809,10 @@ export function asRequested(
   };
   for (const [role, field] of Object.entries(COUNT_FIELDS)) {
     const want = asked.counts[role as keyof typeof COUNT_FIELDS];
-    if (!want || want.scope === 'either') continue;
+    // Only what is said of the count itself. What is gathered from around it
+    // may be wrong, and is for the check: that holds a result back, where this
+    // would quietly build another one.
+    if (!want?.said || want.scope === 'either') continue;
     const each = want.scope === 'perDc' ? want.count : want.count / dcs;
     if (Number.isInteger(each) && each !== intent[field]) settled[field] = each;
   }

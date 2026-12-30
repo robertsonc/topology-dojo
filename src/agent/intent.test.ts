@@ -50,7 +50,7 @@ describe('what a request asks for', () => {
         spine: { count: 2, scope: 'perDc' },
         leaf: { count: 2, scope: 'perDc' },
         borderLeaf: { count: 2, scope: 'perDc' },
-        spoke: { count: 18, scope: 'total' },
+        spoke: { count: 18, scope: 'total', said: true },
       },
       anew: ['spine', 'leaf', 'borderLeaf', 'spoke'],
       hubs: true,
@@ -186,6 +186,24 @@ describe('what a request asks for', () => {
     [
       'Build 2 DCs, per DC: 4 spines and 8 leaves in total in each DC',
       { dcs: 2, spine: '4 perDc', leaf: '8 perDc' },
+    ],
+    [
+      // "per DC" is for the spines alone.
+      'Build 2 DCs with 2 spines per DC and 8 leaves and 4 border leaves in total',
+      { dcs: 2, spine: '2 perDc', leaf: '8 total', borderLeaf: '4 total' },
+    ],
+    [
+      'Build 2 DCs with 2 spines each and 8 leaves',
+      { dcs: 2, spine: '2 perDc', leaf: '8 either' },
+    ],
+    [
+      // What each has comes after, and is not for the spines.
+      'Build 2 DCs with 4 spines in total, each DC has 8 leaves',
+      { dcs: 2, spine: '4 total', leaf: '8 perDc' },
+    ],
+    [
+      'Build 2 DCs with 4 spines, each DC has 8 leaves',
+      { dcs: 2, spine: '4 either', leaf: '8 perDc' },
     ],
     [
       'Build 2 DCs: Dallas and Austin, with 4 spines',
@@ -642,9 +660,18 @@ describe('counts for the builder', () => {
     );
     // Left out, there would be two in each.
     expect(settled(hubs('2 hubs in total')).hubsPerDc).toBe(1);
-    expect(settled(REQUEST, { dcs: 1, leavesPerDc: 4, spokes: 36 })).toEqual(
-      INTENT,
-    );
+    expect(settled(REQUEST, { dcs: 1, spokes: 36 })).toEqual(INTENT);
+    expect(
+      settled('Build 2 DCs with 2 leaves per DC and 18 spokes', {
+        leavesPerDc: 4,
+      }).leavesPerDc,
+    ).toBe(2);
+  });
+
+  it('are left for the check where the scope is only gathered', () => {
+    // "(2 spines, 2 leafs, …)" after the data centers.
+    const wrong = { ...INTENT, leavesPerDc: 4 };
+    expect(settled(REQUEST, wrong)).toEqual(wrong);
   });
 
   it('come with the policy of the request', () => {
