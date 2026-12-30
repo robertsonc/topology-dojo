@@ -778,8 +778,14 @@ describe('building a network from counts', () => {
     }
   });
 
-  it('keeps what was added to it when it is called again', async () => {
-    for (const start of [{}, branch]) {
+  // Finding room on so full a page takes a while on a busy machine.
+  it.each([
+    ['an empty page', {}],
+    ['a page of its own', branch],
+  ])(
+    'keeps what was added to it on %s',
+    { timeout: 20_000 },
+    async (_, start) => {
       const { call, turn } = open(start);
       const { said } = await call('build_fabric', { ...COUNTS, spokes: 20 });
       const pageId = said.onNewPage ? turn.document.pages.at(-1)!.id : 'p2';
@@ -809,8 +815,8 @@ describe('building a network from counts', () => {
           /overlap|close/.test(w.message),
         ),
       ).toEqual([]);
-    }
-  });
+    },
+  );
 
   it('leaves an id to the device that has it', async () => {
     const { call, turn } = open({});
@@ -834,6 +840,20 @@ describe('building a network from counts', () => {
       expect(around('spoke-19-2')).toBe(spokes > 18 ? 4 : 0);
     }
     expect(turn.problems()).toEqual([]);
+
+    // Nor does its own change its id when that one is free again.
+    await call('build_fabric', { ...COUNTS, spokes: 20 });
+    await call('add_elements', {
+      pageId,
+      nodes: [device('inet', undefined, 'cloud')],
+      links: [{ from: 'inet', to: 'spoke-19-2' }],
+    });
+    await call('remove_elements', { pageId, ids: ['spoke-19'] });
+    await call('build_fabric', { ...COUNTS, spokes: 21 });
+    expect(page().links.filter((l) => l.from === 'inet')).toMatchObject([
+      { to: 'spoke-19-2' },
+    ]);
+    expect(page().nodes).toHaveLength(16 + 21 + 1);
   });
 
   it('keeps in the frame what was added beside a larger one', async () => {

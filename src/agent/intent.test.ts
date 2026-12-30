@@ -195,6 +195,9 @@ describe('what a request asks for', () => {
     ['the last 3 connect to one hub', undefined],
     ['some spokes connect to one hub', undefined],
     ['the other spokes connect to one hub', undefined],
+    ['9 connect to 1 hub and the other 9 to both hubs', undefined],
+    ['9 connect to one hub, 9 to all hubs', undefined],
+    ['all 18 connect to a single hub', 'singleHub'],
     // These words are about something other than a part of the spokes.
     ['hubs linked to each other, every spoke connects to every hub', 'allHubs'],
     ['with some labels, every spoke connects to every hub', 'allHubs'],
@@ -231,6 +234,8 @@ describe('what else the words settle', () => {
     ],
     ['connect the border leaves and the hubs', { borderToHub: true }],
     ['border leaves and hubs must not be connected', { borderToHub: false }],
+    ['do not connect the border leaves and the hubs', { borderToHub: false }],
+    ["don't link the hubs and the border leaves", { borderToHub: false }],
     ['border leaves do not connect to the hubs', { borderToHub: false }],
     ['border leaves and hubs connected to the spokes', { borderToHub: false }],
     ['border leaves and hubs and spokes', { borderToHub: false }],
@@ -413,7 +418,12 @@ describe('a part left out', () => {
     const page = { ...without(/spine|leaf/, built({ dcs: 1 })), id: 'p1' };
     const before = documentOf({ ...without(/spoke/, page), id: 'p1' });
     const request = 'Build 18 spokes with SD-WAN tunnels to the 2 hubs';
-    expect(unmetRequest(asked(request), before, documentOf(page))).toEqual([]);
+    for (const words of [
+      request,
+      'Build 18 spokes and connect them to our 2 hubs',
+      'Build 18 spokes and connect them to both of my 2 hubs',
+    ])
+      expect(unmetRequest(asked(words), before, documentOf(page))).toEqual([]);
     // Then the spokes have to be linked to it.
     page.links = [];
     expect(unmetRequest(asked(request), before, documentOf(page))).toEqual([

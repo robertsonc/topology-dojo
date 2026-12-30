@@ -198,7 +198,8 @@ function countedThings(text: string): Counted[] {
   return found;
 }
 
-const COMES_BACK = /\b(the|these|those|both|all|its|their)( of the)? $/;
+const COMES_BACK =
+  /\b(the|these|those|both|all|its|their|our|my|your)( of (the|these|those|our|my|your))? $/;
 const PER_DC =
   /^\)?,? ?(per|in each|in every|at each|for each|each)( (dc|datacenter|fabric|site|1)\b| ?([,.;)]|and\b|$))/;
 const REST_OF_LIST =
@@ -256,7 +257,9 @@ const MIXED = new RegExp(
   [
     'rest(?! of the (network|diagram|page))',
     'others',
-    `other (\\d+ )?${SPOKES}`,
+    `other (\\d+|${SPOKES})`,
+    // "9 connect to one hub and ...", but not "all 18 connect to ...".
+    '(?<!all )\\d+ (connect|attach|link|go|use|are|to)',
     'remaining',
     'half',
     `some (of )?(the |them|${SPOKES})`,
@@ -302,7 +305,7 @@ const BORDER_TO_HUB = new RegExp(
     // "connect the border leaves and the hubs"
     ...BOTH.map(
       (both) =>
-        `\\b(connect|link|attach|wire|peer|join|interconnect) (the |all |both )*${both}\\b${NOT_ELSEWHERE}`,
+        `(?<!\\b(not|never|no|without) |n't )\\b(connect|link|attach|wire|peer|join|interconnect) (the |all |both )*${both}\\b${NOT_ELSEWHERE}`,
     ),
   ].join('|'),
 );

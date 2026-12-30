@@ -245,19 +245,25 @@ function freeId(page: Page, wanted: string): string {
   return id;
 }
 
-/** The page with other ids for its elements where one is in `taken`. */
-function withoutIds(page: Page, taken: ReadonlySet<string>): Page {
+/**
+ * The page with other ids for its elements where one is in `taken`. Those in
+ * `renamed` keep the id they were given before; the new ones are added to it.
+ */
+function withoutIds(
+  page: Page,
+  taken: ReadonlySet<string>,
+  renamed: Map<string, string>,
+): Page {
   const all = [...page.nodes, ...page.links, ...page.zones].map((e) => e.id);
-  if (!all.some((id) => taken.has(id))) return page;
-  const used = new Set([...taken, ...all]);
-  const renamed = new Map<string, string>();
+  const used = new Set([...taken, ...all, ...renamed.values()]);
   for (const id of all) {
-    if (!taken.has(id)) continue;
+    if (!taken.has(renamed.get(id) ?? id)) continue;
     let free = id;
     for (let n = 2; used.has(free); n++) free = `${id}-${n}`;
     used.add(free);
     renamed.set(id, free);
   }
+  if (!renamed.size) return page;
   const now = (id: string): string => renamed.get(id) ?? id;
   return {
     ...page,
@@ -670,7 +676,15 @@ export function editTools(options: EditToolOptions): ToolDef[] {
     });
 
   /** What `build_fabric` made in this turn, to be replaced by the next call. */
-  let built: { pageId: string; ids: string[]; layers: string[] } | undefined;
+  let built:
+    | {
+        pageId: string;
+        ids: string[];
+        /** Its own ids for elements whose first choice was taken. */
+        renamed: Map<string, string>;
+        layers: string[];
+      }
+    | undefined;
 
   const build = (args: Fields): Fields => {
     const fabric = buildFabric(args as unknown as FabricIntent);
@@ -702,7 +716,8 @@ export function editTools(options: EditToolOptions): ToolDef[] {
             page![kind].map(({ id }) => id),
           ).filter((id) => !own.has(id)),
         );
-        const fresh = withoutIds(fabric.page, theirs);
+        const renamed = new Map(built?.renamed);
+        const fresh = withoutIds(fabric.page, theirs, renamed);
         const ids = new Set(
           [...fresh.nodes, ...fresh.links, ...fresh.zones].map(({ id }) => id),
         );
@@ -748,6 +763,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         next = {
           pageId: target,
           ids: [...ids],
+          renamed,
           layers: [...layerIds.values()],
         };
       }, target),
