@@ -1,0 +1,414 @@
+{
+  "title": "Fancy",
+  "pages": [
+    {
+      "id": "pmy9lmqpf0",
+      "name": "Frame 1",
+      "viewBox": "0 0 1736 814",
+      "linkAttach": {
+        "distribute": true
+      },
+      "nodes": [
+        {
+          "id": "spine-1",
+          "x": 826,
+          "y": 32,
+          "type": "switch",
+          "label": "Spine 1"
+        },
+        {
+          "id": "spine-2",
+          "x": 910,
+          "y": 32,
+          "type": "switch",
+          "label": "Spine 2"
+        },
+        {
+          "id": "leaf-1",
+          "x": 826,
+          "y": 206,
+          "type": "switch",
+          "label": "Leaf 1"
+        },
+        {
+          "id": "leaf-2",
+          "x": 910,
+          "y": 206,
+          "type": "switch",
+          "label": "Leaf 2"
+        },
+        {
+          "id": "bl-1",
+          "x": 809,
+          "y": 380,
+          "type": "switch",
+          "label": "Border Leaf 1"
+        },
+        {
+          "id": "bl-2",
+          "x": 927,
+          "y": 380,
+          "type": "switch",
+          "label": "Border Leaf 2"
+        },
+        {
+          "id": "sdwan-1",
+          "x": 815,
+          "y": 564,
+          "type": "ec",
+          "label": "SDWAN Hub 1"
+        },
+        {
+          "id": "sdwan-2",
+          "x": 921,
+          "y": 564,
+          "type": "ec",
+          "label": "SDWAN Hub 2"
+        },
+        {
+          "id": "spoke-1",
+          "x": 52,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 1"
+        },
+        {
+          "id": "spoke-2",
+          "x": 148,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 2"
+        },
+        {
+          "id": "spoke-3",
+          "x": 244,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 3"
+        },
+        {
+          "id": "spoke-4",
+          "x": 340,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 4"
+        },
+        {
+          "id": "spoke-5",
+          "x": 436,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 5"
+        },
+        {
+          "id": "spoke-6",
+          "x": 532,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 6"
+        },
+        {
+          "id": "spoke-7",
+          "x": 628,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 7"
+        },
+        {
+          "id": "spoke-8",
+          "x": 724,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 8"
+        },
+        {
+          "id": "spoke-9",
+          "x": 820,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 9"
+        },
+        {
+          "id": "spoke-10",
+          "x": 916,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 10"
+        },
+        {
+          "id": "spoke-11",
+          "x": 1012,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 11"
+        },
+        {
+          "id": "spoke-12",
+          "x": 1108,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 12"
+        },
+        {
+          "id": "spoke-13",
+          "x": 1204,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 13"
+        },
+        {
+          "id": "spoke-14",
+          "x": 1300,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 14"
+        },
+        {
+          "id": "spoke-15",
+          "x": 1396,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 15"
+        },
+        {
+          "id": "spoke-16",
+          "x": 1492,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 16"
+        },
+        {
+          "id": "spoke-17",
+          "x": 1588,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 17"
+        },
+        {
+          "id": "spoke-18",
+          "x": 1684,
+          "y": 756,
+          "type": "ec",
+          "label": "Spoke 18"
+        }
+      ],
+      "links": [
+        {
+          "id": "spine-1-leaf-1",
+          "from": "spine-1",
+          "to": "leaf-1",
+          "label": "Spine-Leaf",
+          "type": "line"
+        },
+        {
+          "id": "spine-1-leaf-2",
+          "from": "spine-1",
+          "to": "leaf-2",
+          "label": "Spine-Leaf",
+          "type": "line"
+        },
+        {
+          "id": "spine-2-leaf-1",
+          "from": "spine-2",
+          "to": "leaf-1",
+          "label": "Spine-Leaf",
+          "type": "line"
+        },
+        {
+          "id": "spine-2-leaf-2",
+          "from": "spine-2",
+          "to": "leaf-2",
+          "label": "Spine-Leaf",
+          "type": "line"
+        },
+        {
+          "id": "leaf-1-bl-1",
+          "from": "leaf-1",
+          "to": "bl-1",
+          "label": "Uplink",
+          "type": "line"
+        },
+        {
+          "id": "leaf-1-bl-2",
+          "from": "leaf-1",
+          "to": "bl-2",
+          "label": "Uplink",
+          "type": "line"
+        },
+        {
+          "id": "leaf-2-bl-1",
+          "from": "leaf-2",
+          "to": "bl-1",
+          "label": "Uplink",
+          "type": "line"
+        },
+        {
+          "id": "leaf-2-bl-2",
+          "from": "leaf-2",
+          "to": "bl-2",
+          "label": "Uplink",
+          "type": "line"
+        },
+        {
+          "id": "bl-1-sdwan-1",
+          "from": "bl-1",
+          "to": "sdwan-1",
+          "label": "SDWAN Link",
+          "type": "line"
+        },
+        {
+          "id": "bl-1-sdwan-2",
+          "from": "bl-1",
+          "to": "sdwan-2",
+          "label": "SDWAN Link",
+          "type": "line"
+        },
+        {
+          "id": "bl-2-sdwan-1",
+          "from": "bl-2",
+          "to": "sdwan-1",
+          "label": "SDWAN Link",
+          "type": "line"
+        },
+        {
+          "id": "bl-2-sdwan-2",
+          "from": "bl-2",
+          "to": "sdwan-2",
+          "label": "SDWAN Link",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-1",
+          "from": "sdwan-1",
+          "to": "spoke-1",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-2",
+          "from": "sdwan-1",
+          "to": "spoke-2",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-3",
+          "from": "sdwan-1",
+          "to": "spoke-3",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-4",
+          "from": "sdwan-1",
+          "to": "spoke-4",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-5",
+          "from": "sdwan-1",
+          "to": "spoke-5",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-6",
+          "from": "sdwan-1",
+          "to": "spoke-6",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-7",
+          "from": "sdwan-1",
+          "to": "spoke-7",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-8",
+          "from": "sdwan-1",
+          "to": "spoke-8",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-9",
+          "from": "sdwan-1",
+          "to": "spoke-9",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-1-spoke-10",
+          "from": "sdwan-1",
+          "to": "spoke-10",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-11",
+          "from": "sdwan-2",
+          "to": "spoke-11",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-12",
+          "from": "sdwan-2",
+          "to": "spoke-12",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-13",
+          "from": "sdwan-2",
+          "to": "spoke-13",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-14",
+          "from": "sdwan-2",
+          "to": "spoke-14",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-15",
+          "from": "sdwan-2",
+          "to": "spoke-15",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-16",
+          "from": "sdwan-2",
+          "to": "spoke-16",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-17",
+          "from": "sdwan-2",
+          "to": "spoke-17",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        },
+        {
+          "id": "sdwan-2-spoke-18",
+          "from": "sdwan-2",
+          "to": "spoke-18",
+          "label": "SDWAN Tunnel",
+          "type": "line"
+        }
+      ],
+      "anchors": [],
+      "zones": [],
+      "flowPaths": [],
+      "policyMarkers": []
+    }
+  ],
+  "customNodes": []
+}

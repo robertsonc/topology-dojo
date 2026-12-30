@@ -1,0 +1,310 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  buildFabric,
+  FABRIC_ATTACH,
+  type FabricIntent,
+} from '../api/fabric.js';
+import { validateDocument } from '../api/validate.js';
+import { parseDoc } from '../pages/persist.js';
+import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
+import { requestedFabric, unmetOn, unmetRequest } from './intent.js';
+
+/** The request of issue 353, word for word. */
+const REQUEST =
+  'Using the topology dojo mcp create me the most extravagant network topology diagram with 2 spine leaf DCs, (2 spines, 2 leafs, and 2 border leafs) border leafs connected to the SDWAN hubs and then 18 spoke SDWAN sites connected to the SDWAN hubs.';
+const INTENT: FabricIntent = {
+  dcs: 2,
+  spinesPerDc: 2,
+  leavesPerDc: 2,
+  borderLeavesPerDc: 2,
+  spokes: 18,
+};
+
+const asked = (request: string) => requestedFabric(request)!;
+const documentOf = (...pages: Page[]): TopologyDocument => ({
+  title: 'T',
+  customNodes: [],
+  pages,
+});
+const empty = documentOf({ ...blankPage('Frame 1'), id: 'p1' });
+const built = (intent: Partial<FabricIntent> = {}): Page =>
+  buildFabric({ ...INTENT, ...intent }).page;
+const missing = (
+  page: Page,
+  request = REQUEST,
+  attach?: FabricIntent['attach'],
+) => unmetOn(asked(request), page.nodes, page.links, attach);
+
+describe('what a request asks for', () => {
+  it('is read from the words of issue 353', () => {
+    expect(requestedFabric(REQUEST)).toEqual({
+      dcs: 2,
+      counts: {
+        spine: { count: 2, scope: 'perDc' },
+        leaf: { count: 2, scope: 'perDc' },
+        borderLeaf: { count: 2, scope: 'perDc' },
+        spoke: { count: 18, scope: 'total' },
+      },
+      borderToHub: true,
+      tunnels: true,
+      parallelLinks: false,
+    });
+  });
+
+  it.each([
+    [
+      'Build two data centers with two spines and four leaves each, and nineteen branches',
+      { dcs: 2, spine: '2 perDc', leaf: '4 perDc', spoke: '19 total' },
+    ],
+    [
+      'Create a 2-spine, 4-leaf fabric',
+      { spine: '2 either', leaf: '4 either' },
+    ],
+    [
+      'Draw 2 spine-leaf fabrics, 2 SD-WAN hubs per DC and 18 branch sites',
+      { dcs: 2, hub: '2 perDc', spoke: '18 total' },
+    ],
+    [
+      'Make 2 DCs, 4 spines in total, 2 hubs, 12 SD-WAN sites',
+      { dcs: 2, spine: '4 total', hub: '2 either', spoke: '12 total' },
+    ],
+    [
+      'Design 3 DCs: 2 spine switches, 4 leaf switches; 9 spokes per DC',
+      { dcs: 3, spine: '2 perDc', leaf: '4 perDc', spoke: '9 perDc' },
+    ],
+    [
+      'Build me 2 DCs. Each has 2 spines and 4 leaves. 18 dual-homed spokes',
+      { dcs: 2, spine: '2 perDc', leaf: '4 perDc', spoke: '18 total' },
+    ],
+    [
+      // Which of the leaves are access leaves is not said.
+      'Build 2 DCs with 2 spines and 4 leaves including 2 border leaves',
+      { dcs: 2, spine: '2 perDc' },
+    ],
+    [
+      // Two numbers for one thing.
+      'Build 2 DCs with 2 spines, the second with 4 spines, and 18 spokes',
+      { dcs: 2, spoke: '18 total' },
+    ],
+  ])('%s', (request, expected) => {
+    const { dcs, counts } = asked(request);
+    expect({
+      ...(dcs ? { dcs } : {}),
+      ...Object.fromEntries(
+        Object.entries(counts).map(([role, c]) => [
+          role,
+          `${c.count} ${c.scope}`,
+        ]),
+      ),
+    }).toEqual(expected);
+  });
+
+  it.each([
+    'Add 2 spines and 4 leaves',
+    'Connect 18 more spokes to the 2 hubs and make them blue',
+    'Build 18 spokes and connect them to the existing 2 hubs',
+    'How many spines do 2 DCs with 18 spokes need?',
+    'Build a campus with 2 cores and 4 access switches',
+    'Build 18 spokes',
+    'Build 2 leaf pairs with 4 spine uplinks',
+    'Make the 2 spines red',
+    'Draw 2 sites with a firewall each',
+    '',
+  ])('is left alone when it is not plainly a new network: %s', (request) => {
+    expect(requestedFabric(request)).toBeNull();
+  });
+
+  it.each([
+    ['every spoke connects to every hub', 'allHubs'],
+    ['connect each of the spokes to all 4 SD-WAN hubs', 'allHubs'],
+    ['the spokes are single-homed', 'singleHub'],
+    ['each spoke connects to one hub', 'singleHub'],
+    ['each spoke connects to one hub in each DC', 'oneHubPerDc'],
+    ['spokes use their local DC only', 'localDc'],
+    ['spokes must not be single-homed', undefined],
+    ['spokes connect to the hubs', undefined],
+  ])('policy: %s', (words, attach) => {
+    expect(
+      asked(`Build 2 DCs with 2 hubs and 18 spokes, ${words}`).attach,
+    ).toBe(attach);
+  });
+});
+
+describe('the diagram of issue 353', () => {
+  const doc = parseDoc(
+    readFileSync(
+      new URL('./__fixtures__/issue-353-one-dc.json', import.meta.url),
+      'utf8',
+    ),
+  )!;
+
+  it('is a valid document, and still not what was asked for', () => {
+    expect(validateDocument(doc)).toEqual([]);
+    expect(unmetRequest(asked(REQUEST), empty, doc, 'allHubs')).toEqual([
+      '2 data centers were asked for and 1 is there (spines with the leaves linked to them)',
+      '4 spines were asked for (2 in each data center) and 2 are there',
+      '4 access leaves were asked for (2 in each data center) and 2 are there',
+      '4 border leaves were asked for (2 in each data center) and 2 are there',
+      'every border leaf must link to every spine of its data center; not so: Border Leaf 1, Border Leaf 2',
+      'every spoke must connect to all 2 hubs; not so: Spoke 1, Spoke 2, Spoke 3, Spoke 4 and 14 more',
+      'the links between hubs and spokes must have the type "tunnel"; 18 have not',
+    ]);
+  });
+
+  it('does not have its single-homed spokes held against it unasked', () => {
+    expect(
+      unmetRequest(asked(REQUEST), empty, doc).filter((m) =>
+        m.includes('every spoke'),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('what the builder draws', () => {
+  it.each([1, 2])('meets the request with %d hub(s) a site', (hubsPerDc) => {
+    expect(missing(built({ hubsPerDc }), REQUEST, 'allHubs')).toEqual([]);
+  });
+
+  it('meets each policy, and no other', () => {
+    for (const drawn of FABRIC_ATTACH)
+      for (const wanted of FABRIC_ATTACH)
+        expect(
+          missing(built({ attach: drawn }), REQUEST, wanted).length,
+          `${drawn} drawn, ${wanted} wanted`,
+        ).toBe(drawn === wanted ? 0 : 1);
+  });
+
+  it('is not held to a policy over the one in the request', () => {
+    const request = `${REQUEST} The spokes are single-homed.`;
+    expect(missing(built({ attach: 'singleHub' }), request, 'allHubs')).toEqual(
+      [],
+    );
+    expect(missing(built(), request, 'allHubs')).toEqual([
+      expect.stringContaining('every spoke must connect to one hub'),
+    ]);
+  });
+
+  it('is found out when it was given the wrong counts', () => {
+    expect(missing(built({ dcs: 1 }))[0]).toContain(
+      '2 data centers were asked',
+    );
+    expect(missing(built({ spokes: 17 }))).toEqual([
+      '18 spokes were asked for and 17 are there',
+    ]);
+    expect(missing(built({ spokes: 19 }))).toEqual([
+      '18 spokes were asked for and 19 are there',
+    ]);
+    expect(missing(built({ borderLeavesPerDc: 1 }))).toEqual([
+      '4 border leaves were asked for (2 in each data center) and 2 are there',
+    ]);
+  });
+});
+
+describe('one thing wrong in it', () => {
+  const broken = (change: (page: Page) => void): string[] => {
+    const page = built();
+    change(page);
+    return missing(page, REQUEST, 'allHubs');
+  };
+  const without = (id: string) => (page: Page) => {
+    page.links = page.links.filter((l) => l.id !== id);
+  };
+
+  it.each([
+    [without('dc2-spine-1--dc2-leaf-2'), 'every access leaf must link'],
+    [without('dc1-spine-2--dc1-border-leaf-1'), 'every border leaf must link'],
+    [without('dc2-hub-1--spoke-7'), 'not so: Spoke 7'],
+  ])('is named: %#', (change, finding) => {
+    expect(broken(change)).toEqual([expect.stringContaining(finding)]);
+  });
+
+  it('a tunnel drawn as a line, or drawn twice', () => {
+    expect(
+      broken((page) => {
+        page.links.find((l) => l.type === 'tunnel')!.type = 'line';
+      }),
+    ).toEqual([expect.stringContaining('"tunnel"; 1 has not')]);
+    expect(
+      broken((page) => {
+        const link = page.links.at(-1)!;
+        page.links.push({ ...link, id: 'x', from: link.to, to: link.from });
+      }),
+    ).toEqual([expect.stringContaining('1 pair of devices is linked more')]);
+  });
+
+  it('a border leaf without a hub', () => {
+    expect(
+      broken((page) => {
+        page.links = page.links.filter((l) => l.from !== 'dc1-border-leaf-1');
+      }),
+    ).toEqual([expect.stringMatching(/hubs must be linked.*Border leaf 1$/)]);
+  });
+
+  it('a device in the wrong data center', () => {
+    expect(
+      broken((page) => {
+        for (const link of page.links)
+          if (link.to === 'dc2-leaf-2')
+            link.from = link.from.replace('dc2', 'dc1');
+      }),
+    ).toEqual(['not every data center has 2 access leaves']);
+  });
+});
+
+describe('what is looked at', () => {
+  it('is only what is new', () => {
+    const old = built({ dcs: 1, spokes: 3 });
+    const before = documentOf({ ...old, id: 'p1' });
+    const page = built();
+    const rename = (id: string) => `new-${id}`;
+    const after = documentOf({
+      ...old,
+      id: 'p1',
+      nodes: [
+        ...old.nodes,
+        ...page.nodes.map((n) => ({ ...n, id: rename(n.id) })),
+      ],
+      links: [
+        ...old.links,
+        ...page.links.map((l) => ({
+          ...l,
+          id: rename(l.id),
+          from: rename(l.from),
+          to: rename(l.to),
+        })),
+      ],
+    });
+    expect(unmetRequest(asked(REQUEST), before, after, 'allHubs')).toEqual([]);
+    expect(unmetRequest(asked(REQUEST), before, before)).toEqual([]);
+  });
+
+  it('is the page that fits best, as others repeat devices', () => {
+    const overview = built();
+    const detail = { ...built({ dcs: 1, spokes: 1 }), id: 'detail' };
+    expect(
+      unmetRequest(asked(REQUEST), empty, documentOf(detail, overview)),
+    ).toEqual([]);
+  });
+
+  it('is a branch too when it goes by the name of its city', () => {
+    const page = built();
+    const rename = (id: string) => id.replace('spoke-', 'city');
+    for (const node of page.nodes)
+      if (node.id.startsWith('spoke-'))
+        Object.assign(node, { id: rename(node.id), label: 'Tulsa' });
+    for (const link of page.links) link.to = rename(link.to);
+    expect(missing(page, REQUEST, 'allHubs')).toEqual([]);
+  });
+
+  it('is not judged by names that say nothing', () => {
+    const page = built();
+    page.links = [];
+    page.nodes = page.nodes.map((node, i) => ({
+      ...node,
+      id: `n${i}`,
+      label: `Device ${i}`,
+    }));
+    expect(missing(page)).toEqual([]);
+  });
+});
