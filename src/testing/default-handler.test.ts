@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SNAPSHOT_GET_LIMIT } from '../mcp/rate-limit.js';
 import {
@@ -81,19 +82,48 @@ describe('GET /login', () => {
     }
   });
 
-  it('includes the pre-login showcase filmstrip (ungated static stills)', async () => {
+  it('shows ten animated examples and repeats the same sequence for a seamless loop', async () => {
     const res = await handle.fetch('/login');
     const body = await res.text();
     expect(body).toContain('class="strip"');
-    // Each showcase frame (an animated WebP) is referenced twice — the
-    // duplication that makes the -50% marquee loop seamless.
-    for (const src of [
-      '/showcase/hub-spoke.webp',
-      '/showcase/spine-leaf.webp',
-      '/showcase/sdwan.webp',
-      '/showcase/three-tier.webp',
-    ]) {
-      expect(body.split(src).length - 1).toBe(2);
+    const expected = [
+      '01-multicloud',
+      '02-dark-fiber',
+      '03-seattle',
+      '04-portland',
+      '05-denver',
+      '06-minneapolis',
+      '07-chicago',
+      '08-boston',
+      '09-phoenix',
+      '10-miami',
+    ];
+    const frames = [
+      ...body.matchAll(/src="\/showcase\/([^"]+)\.webp" alt="([^"]*)"/g),
+    ];
+    expect(frames.map(([, slug]) => slug)).toEqual([...expected, ...expected]);
+    expect(frames.slice(0, expected.length).every(([, , alt]) => alt)).toBe(
+      true,
+    );
+    expect(frames.slice(expected.length).every(([, , alt]) => alt === '')).toBe(
+      true,
+    );
+    expect(
+      body.match(/<figure class="frame" aria-hidden="true">/g),
+    ).toHaveLength(expected.length);
+    const fallback = body.match(
+      /<div class="still-fallback">(.*?)<\/div>/,
+    )?.[1];
+    expect(fallback?.match(/<span>/g)).toHaveLength(expected.length);
+
+    // The ASSETS fixture accepts any WebP path. Inspect the shipped files too.
+    for (const slug of expected) {
+      const file = readFileSync(
+        new URL(`../../public/showcase/${slug}.webp`, import.meta.url),
+      );
+      expect(file.toString('ascii', 8, 16), slug).toBe('WEBPVP8X');
+      expect(file[20]! & 0x02, slug).toBe(0x02); // VP8X animation flag
+      expect(file.includes('ANMF'), slug).toBe(true);
     }
   });
 
@@ -101,7 +131,7 @@ describe('GET /login', () => {
     // Image sub-resources are not document navigations, so the editor gate must
     // fall through to ASSETS rather than 302-redirecting to /login. (The test
     // harness stubs ASSETS, so a non-redirect status is the signal.)
-    const res = await handle.fetch('/showcase/spine-leaf.webp', {
+    const res = await handle.fetch('/showcase/02-dark-fiber.webp', {
       headers: { accept: 'image/webp' },
       redirect: 'manual',
     });

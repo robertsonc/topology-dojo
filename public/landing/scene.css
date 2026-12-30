@@ -49,14 +49,15 @@ body:after{content:"";position:fixed;inset:0;z-index:10;pointer-events:none;opac
 .showcase-section{padding-top:0;padding-bottom:120px}
 .showcase-section .section-top{margin-bottom:28px}
 .strip{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:12px;padding:18px 0;background:#071219;-webkit-mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent);mask-image:linear-gradient(90deg,transparent,#000 7%,#000 93%,transparent)}
-.reel{display:flex;align-items:stretch;gap:15px;width:max-content;animation:reel 64s linear infinite}
+/* Include the final gap so each half of the loop has exactly ten strides. */
+.reel{--gap:15px;display:flex;align-items:stretch;gap:var(--gap);padding-right:var(--gap);width:max-content;animation:reel 100s linear infinite}
 .strip:hover .reel,.strip:focus-within .reel{animation-play-state:paused}
-.frame{flex:0 0 300px;margin:0;background:#0e1613;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.frame{flex:0 0 auto;width:302px;margin:0;background:#0e1613;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .frame img{display:block;width:300px;height:200px;object-fit:cover}
 .frame figcaption{padding:10px 13px;font:600 9px var(--mono);letter-spacing:.15em;color:#8fc2b8}
 .still-fallback{display:none}
 @keyframes reel{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-@media(max-width:560px){.showcase-section{padding-bottom:70px}.strip{margin:0 -20px}.frame{flex-basis:260px}.frame img{width:260px;height:174px}.reel{gap:12px}.topnav{gap:12px}}
+@media(max-width:560px){.showcase-section{padding-bottom:70px}.strip{margin:0 -20px}.frame{width:262px}.frame img{width:260px;height:174px}.reel{--gap:12px}.topnav{gap:12px}}
 @media(prefers-reduced-motion:reduce){.strip{display:none}.still-fallback{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.still-fallback span{display:grid;place-items:center;min-height:84px;padding:15px;border:1px solid var(--line);background:#10262c;border-radius:9px;font:600 10px var(--mono);letter-spacing:.1em;color:#c2e5dc}}
 
 /* Clip visual-stage parallax on narrow viewports, without horizontal scrolling. */
