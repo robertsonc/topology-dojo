@@ -48,6 +48,10 @@ function reply(content, tools = []) {
 }
 const write = (...operations) => reply('', [['apply_workspace_changes', { operations }]]);
 
+const leaves = (...ns) => reply('', [['add_elements', {
+  nodes: [...['spine-1', 'spine-2'], ...ns.map((n) => 'leaf-' + n)].map((id) => ({ id, type: 'switch', label: id })),
+  mesh: [{ from: ['spine-1', 'spine-2'], to: ns.map((n) => 'leaf-' + n) }],
+}]]);
 const link = (id, to) => op('element.add', { pageId: 'p1', kind: 'links', element: { id, type: 'line', from: 'a', to } });
 
 const scripts = {
@@ -77,6 +81,14 @@ const scripts = {
         nodes: ['spine-1', 'spine-2', 'leaf-1', 'leaf-2'].map((id) => ({ id, type: 'switch', label: id, row: id.startsWith('spine') ? 1 : 2 })),
         mesh: [{ from: ['spine-1', 'spine-2'], to: ['leaf-1', 'leaf-2'] }],
       }]]),
+  wan: (step) => step ? reply('Built two data centers with 18 spokes.') : reply('', [['build_fabric', { dcs: 2, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18 }]]),
+  // Asks for one data center of two, and for the hubs in all in each of them.
+  wanWrong: (step) => step ? reply('Built it.') : reply('', [['build_fabric', { dcs: 1, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18, hubsPerDc: 4 }]]),
+  // Half the leaves, whatever it is told; all of them once it is told; and
+  // half of them when the steps run out.
+  half: (step) => step ? reply('Built it all.') : leaves(1, 2),
+  whole: (step, signal, messages) => step === 1 && messages.at(-1).role === 'user' ? leaves(3, 4) : step ? reply('Built it all.') : leaves(1, 2),
+  endless: (step, signal, messages) => !step ? leaves(1, 2) : messages.at(-1).role === 'user' ? reply('Built it all.') : reply('', [['get_workspace_elements', { pageId: 'p1' }]]),
   label: (step) => step ? reply('Renamed.') : write(label('p1', 'a', 'Assistant')),
   refused: () => write(label('p1', 'missing', 'x')),
   late: async (step, signal) => {
@@ -791,6 +803,76 @@ describe('a turn', () => {
     expect(repaired.record).toMatchObject({
       reply: 'Added the switch and linked it.',
       change: { revision: 1, operations: 2 },
+    });
+  });
+
+  it('builds data centers and their WAN as one revision', async () => {
+    const ask =
+      'Create a diagram with 2 spine leaf DCs, (2 spines, 2 leafs, and 2 border leafs) border leafs connected to the SDWAN hubs and then 18 spoke SDWAN sites connected to the SDWAN hubs.';
+    for (const [uid, script, steps] of [
+      ['2072', '4 SDWAN hubs in total. #wan', 2],
+      ['2073', '4 SDWAN hubs in total. #wanWrong', 2],
+    ] as const) {
+      const me = await Person.create(uid);
+      const { record } = await me.turn(`${ask} ${script}`);
+      expect(record.proposal, script).toBeUndefined();
+      expect(record, script).toMatchObject({
+        change: { revision: 1 },
+        usage: { steps },
+      });
+      expect(record.reply, script).toMatch(
+        /^Built .*\n\nWorth checking: each data center has 2 SD-WAN hubs; every spoke connects to every hub; there are no direct links/,
+      );
+      const { document } = await me.workspace<{
+        document: { pages: { nodes: unknown[]; links: { type: string }[] }[] };
+      }>();
+      // Page 1 has a switch, so it is on a page of its own.
+      expect(document.pages[0]!.nodes).toHaveLength(1);
+      const { nodes, links } = document.pages.at(-1)!;
+      expect(nodes).toHaveLength(34);
+      expect(links.filter((l) => l.type === 'tunnel')).toHaveLength(72);
+    }
+  });
+
+  it('says how it was built, but not what the person had settled', async () => {
+    const me = await Person.create('2074');
+    const { record } = await me.turn(
+      'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, 2 hubs per DC and 18 spokes, every spoke connected to all hubs #wan',
+    );
+    expect(record.change).toBeDefined();
+    expect(record.reply).toMatch(
+      /Worth checking: there are no direct links between hubs or between data centers\.$/,
+    );
+  });
+
+  it('is applied only with all that was asked for', async () => {
+    const me = await Person.create('2071');
+    const ask = 'Build a fabric with 2 spines and 4 leaves';
+    for (const script of ['#half', '#endless']) {
+      const { record } = await me.turn(`${ask} ${script}`);
+      expect(record.change, script).toBeUndefined();
+      expect(record, script).toMatchObject({
+        status: 'done',
+        reply: '',
+        proposal: {
+          missing: ['4 access leaves were asked for and 2 are there'],
+        },
+      });
+      expect(record.notice?.code, script).toBe(
+        script === '#endless' ? 'steps' : undefined,
+      );
+    }
+    expect(await me.revision()).toBe(0);
+    expect(await me.workspace<{ status: string }[]>('/proposals')).toHaveLength(
+      2,
+    );
+
+    // Told what is missing, it can still put it right.
+    const { record } = await me.turn(`${ask} #whole`);
+    expect(record.proposal).toBeUndefined();
+    expect(record).toMatchObject({
+      reply: 'Built it all.',
+      change: { revision: 1 },
     });
   });
 

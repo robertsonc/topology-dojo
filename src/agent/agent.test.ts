@@ -494,6 +494,7 @@ describe('the step loop', () => {
       onActivity: () => {},
       onStaged: () => {},
       problems: () => [],
+      unmet: () => [],
       usage,
       ...options,
     });
@@ -529,6 +530,18 @@ describe('the step loop', () => {
       problems: () => ['still broken'],
     });
     expect(stubborn.requests).toHaveLength(2);
+  });
+
+  it('has what is missing added, and asks for that once', async () => {
+    const { requests } = await run(() => say('Done.'), {
+      unmet: () => ['2 data centers were asked for and 1 is there'],
+    });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]!.messages.at(-1)).toEqual({
+      role: 'user',
+      content:
+        'The diagram does not have what was asked for yet: ["2 data centers were asked for and 1 is there"] Fix these with the tools, then answer again.',
+    });
   });
 
   it('hands tool results back and goes on', async () => {

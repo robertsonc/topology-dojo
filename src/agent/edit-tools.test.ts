@@ -12,6 +12,7 @@ import {
   type TopologyDocument,
 } from '../pages/model.js';
 import { withDocumentHitBoxes } from '../render/hit-boxes.js';
+import { inspectPage } from '../render/inspect.js';
 import { ChatToolbox, WRITE_TOOL } from './chat-tools.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { TurnWorkspace } from './turn-workspace.js';
@@ -710,9 +711,244 @@ describe('changing and removing', () => {
   });
 });
 
+describe('building a network from counts', () => {
+  const COUNTS = {
+    dcs: 2,
+    spinesPerDc: 2,
+    leavesPerDc: 2,
+    borderLeavesPerDc: 2,
+    spokes: 18,
+  };
+
+  it('fills an empty page, laid out, with what the counts say', async () => {
+    // The kinds of page the editor makes: links attached in either way.
+    for (const linkAttach of [undefined, 1, 2]) {
+      const { call, turn, page } = open(
+        linkAttach ? ({ linkAttach } as Partial<Page>) : {},
+      );
+      const { ok, said } = await call('build_fabric', COUNTS);
+      expect(ok).toBe(true);
+      expect(said).toMatchObject({
+        added: { dataCenters: 2, hubs: 4, spokes: 18, tunnels: 72, links: 96 },
+        assumptions: [
+          '2 SD-WAN hubs in each data center',
+          'every spoke has a tunnel to every hub',
+          expect.any(String),
+        ],
+      });
+      expect(said).not.toHaveProperty('onNewPage');
+      expect(said).not.toHaveProperty('check');
+      expect(turn.document.pages).toHaveLength(2);
+      expect(page().nodes).toHaveLength(34);
+      expect(
+        inspectPage(page(), { maxPerCategory: 1_000 }).findings.filter(
+          (f) => f.severity === 'problem' && !/\bcross\b/.test(f.message),
+        ),
+      ).toEqual([]);
+      expect(turn.problems()).toEqual([]);
+    }
+  });
+
+  it('goes on a page of its own when the open one is in use', async () => {
+    const { call, turn, page } = open(branch);
+    const before = structuredClone(page());
+    const { said } = await call('build_fabric', COUNTS);
+    expect(said).toMatchObject({ onNewPage: 'Network' });
+    expect(page()).toEqual(before);
+    expect(turn.document.pages.at(-1)!.nodes).toHaveLength(34);
+  });
+
+  it('replaces what it built when it is called again', async () => {
+    for (const page of [{}, branch]) {
+      const { call, turn } = open(page);
+      await call('build_fabric', { ...COUNTS, dcs: 1 });
+      const pages = turn.document.pages.length;
+      const { ok } = await call('build_fabric', { ...COUNTS, spokes: 19 });
+      expect(ok).toBe(true);
+      expect(turn.document.pages).toHaveLength(pages);
+      const drawn = turn.document.pages.find((p) => p.nodes.length > 2)!;
+      expect(drawn.nodes).toHaveLength(35);
+      expect(drawn.links).toHaveLength(100);
+      expect(names(turn.document.layers!)).toEqual([
+        'wan-dc1-hub-1',
+        'wan-dc1-hub-2',
+        'wan-dc2-hub-1',
+        'wan-dc2-hub-2',
+      ]);
+    }
+  });
+
+  // Finding room on so full a page takes a while on a busy machine.
+  it.each([
+    ['an empty page', {}],
+    ['a page of its own', branch],
+  ])(
+    'keeps what was added to it on %s',
+    { timeout: 20_000 },
+    async (_, start) => {
+      const { call, turn } = open(start);
+      const { said } = await call('build_fabric', { ...COUNTS, spokes: 20 });
+      const pageId = said.onNewPage ? turn.document.pages.at(-1)!.id : 'p2';
+      const wire = (to: string) => ({ from: 'inet', to });
+      await call('add_elements', {
+        pageId,
+        nodes: [device('inet', undefined, 'cloud'), device('spoke-21')],
+        links: [wire('dc1-hub-1'), wire('dc2-hub-1'), wire('spoke-20')],
+      });
+      const pages = turn.document.pages.length;
+      const again = await call('build_fabric', { ...COUNTS, spokes: 21 });
+      expect(again.ok).toBe(true);
+      const fewer = await call('build_fabric', COUNTS);
+      expect(fewer.ok).toBe(true);
+
+      expect(turn.document.pages).toHaveLength(pages);
+      const page = turn.document.pages.find((p) => p.id === pageId)!;
+      // 34 of its own, the cloud and the spoke added by hand.
+      expect(page.nodes).toHaveLength(36);
+      expect(new Set(page.nodes.map((n) => n.id)).size).toBe(36);
+      expect(
+        page.links.filter((l) => l.from === 'inet').map((l) => l.to),
+      ).toEqual(['dc1-hub-1', 'dc2-hub-1']);
+      expect(turn.problems()).toEqual([]);
+      expect(
+        analyzeLayout(turn.document).filter((w) =>
+          /overlap|close/.test(w.message),
+        ),
+      ).toEqual([]);
+    },
+  );
+
+  it('leaves an id to the device that has it', async () => {
+    const { call, turn } = open({});
+    await call('build_fabric', COUNTS);
+    const pageId = turn.document.pages.find((p) => p.nodes.length)!.id;
+    await call('add_elements', {
+      pageId,
+      nodes: [{ ...device('spoke-19'), label: 'Lab' }],
+      links: [{ from: 'spoke-19', to: 'dc1-hub-1' }],
+    });
+    const page = () => turn.document.pages.find((p) => p.id === pageId)!;
+    const lab = () => page().nodes.find((n) => n.id === 'spoke-19');
+    // Twice: the renamed one is replaced as the others are.
+    for (const spokes of [20, 20, 18]) {
+      expect((await call('build_fabric', { ...COUNTS, spokes })).ok).toBe(true);
+      expect(lab()?.label).toBe('Lab');
+      expect(page().nodes).toHaveLength(16 + spokes + 1);
+      const around = (id: string) =>
+        page().links.filter((l) => l.from === id || l.to === id).length;
+      expect(around('spoke-19')).toBe(1);
+      expect(around('spoke-19-2')).toBe(spokes > 18 ? 4 : 0);
+    }
+    expect(turn.problems()).toEqual([]);
+
+    // Nor does its own change its id when that one is free again.
+    await call('build_fabric', { ...COUNTS, spokes: 20 });
+    await call('add_elements', {
+      pageId,
+      nodes: [device('inet', undefined, 'cloud')],
+      links: [{ from: 'inet', to: 'spoke-19-2' }],
+    });
+    await call('remove_elements', { pageId, ids: ['spoke-19'] });
+    await call('build_fabric', { ...COUNTS, spokes: 21 });
+    expect(page().links.filter((l) => l.from === 'inet')).toMatchObject([
+      { to: 'spoke-19-2' },
+    ]);
+    expect(page().nodes).toHaveLength(16 + 21 + 1);
+  });
+
+  it('keeps in the frame what was added beside a larger one', async () => {
+    const { call, turn } = open({});
+    await call('build_fabric', { ...COUNTS, spokes: 30 });
+    const pageId = turn.document.pages.find((p) => p.nodes.length)!.id;
+    const page = () => turn.document.pages.find((p) => p.id === pageId)!;
+    const right = () => {
+      const [x, , w] = page().viewBox.split(' ').map(Number);
+      return x! + w!;
+    };
+    const x = right() - 40;
+    turn.edit((document) => {
+      document.pages
+        .find((p) => p.id === pageId)!
+        .anchors.push({ id: 'a', x, y: 300 });
+    }, pageId);
+    await call('build_fabric', { ...COUNTS, spokes: 6 });
+    expect(page().anchors).toHaveLength(1);
+    expect(right()).toBeGreaterThan(x);
+  });
+
+  it('works after the open page was removed', async () => {
+    const { call, turn } = open(branch);
+    await call(WRITE_TOOL, {
+      operations: [{ type: 'page.remove', pageId: 'p2' }],
+    });
+    const { ok, said } = await call('build_fabric', COUNTS);
+    expect(ok).toBe(true);
+    expect(said).toMatchObject({ onNewPage: 'Network' });
+    expect(turn.document.pages).toHaveLength(2);
+  });
+
+  it('has layers of its own beside those of an earlier one', async () => {
+    const first = open();
+    await first.call('build_fabric', COUNTS);
+    const turn = new TurnWorkspace('w1', 2, first.turn.document);
+    const box = new ChatToolbox({
+      turn,
+      openPageId: 'p2',
+      reads: {} as never,
+      renderDocument: () => '',
+      consumeWrite: async () => {},
+    });
+    expect((await box.call('build_fabric', JSON.stringify(COUNTS))).ok).toBe(
+      true,
+    );
+    const { layers, pages } = turn.document;
+    expect(new Set(names(layers!)).size).toBe(8);
+    expect(
+      pages.at(-1)!.links.filter((l) => l.layer === 'wan-dc1-hub-1-2'),
+    ).toHaveLength(18);
+    expect(turn.problems()).toEqual([]);
+  });
+
+  it('points out what the model had begun by hand', async () => {
+    const { call } = open();
+    await call('add_elements', { nodes: many('spine', 2) });
+    const { said } = await call('build_fabric', COUNTS);
+    expect(said).toMatchObject({
+      onNewPage: 'Network',
+      check: [expect.stringContaining('spine-1, spine-2. Remove them')],
+    });
+  });
+
+  it('keeps its layout where the app had placed the same ids', async () => {
+    const { call, at } = open();
+    await call('add_elements', { nodes: many('spoke', 3) });
+    await call('remove_elements', { ids: ['spoke-1', 'spoke-2', 'spoke-3'] });
+    await call('build_fabric', COUNTS);
+    await call('change_elements', {
+      changes: [{ id: 'spoke-9', set: { label: 'Tulsa' } }],
+    });
+    expect(at('spoke-1').y).toBe(at('spoke-9').y);
+    expect(at('spoke-2').x - at('spoke-1').x).toBe(
+      at('spoke-9').x - at('spoke-8').x,
+    );
+  });
+
+  it('says what is wrong with a count, and builds nothing', async () => {
+    const { call, turn } = open();
+    for (const counts of [
+      { ...COUNTS, dcs: 9 },
+      { ...COUNTS, spokes: 60 },
+    ])
+      expect((await call('build_fabric', counts)).ok).toBe(false);
+    expect(turn.operations).toHaveLength(0);
+  });
+});
+
 it('the examples in the prompt work as written', async () => {
-  const examples = [...SYSTEM_PROMPT.matchAll(/^(\w+_elements) (\{.*\})$/gm)];
-  expect(examples).toHaveLength(3);
+  const examples = [
+    ...SYSTEM_PROMPT.matchAll(/^(\w+_elements|build_fabric) (\{.*\})$/gm),
+  ];
+  expect(examples).toHaveLength(4);
   const { call, turn } = open();
   for (const [index, [, name, args]] of examples.entries()) {
     // The last one is about a link called l2.

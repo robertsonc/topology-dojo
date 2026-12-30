@@ -20,7 +20,7 @@ import { TopologyStore } from '../mcp/store.js';
 import type { ElementPageResult } from '../workspace/model.js';
 import { elementPage, pageSummary } from '../workspace/views.js';
 import type { WorkspaceOperationInput } from '../workspace/upsert.js';
-import { EDIT_TOOLS, editTools } from './edit-tools.js';
+import { EDIT_TOOLS, editTools, type EditToolOptions } from './edit-tools.js';
 import type { TurnActivity } from './model.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
@@ -44,7 +44,7 @@ export const CHAT_TOOLS: Readonly<Record<string, string>> = {
   get_workspace_changes: 'What was changed after a revision, newest last.',
   ...EDIT_TOOLS,
   [WRITE_TOOL]:
-    'Only for what the three tools above cannot do: pages, the title, flow paths, anchors, policy markers. Pass an operations list.',
+    'Only for what the tools above cannot do: pages, the title, flow paths, anchors, policy markers. Pass an operations list.',
   describe_workspace_operations:
     'The full reference for operation types. Only needed for one the instructions do not cover.',
   describe_capabilities:
@@ -96,6 +96,7 @@ export interface ChatToolboxOptions {
   consumeWrite: () => Promise<void>;
   /** Metadata-only record of the call (the admin activity trail). */
   onSettled?: (toolName: string, outcome: 'success' | 'error') => void;
+  asRequested?: EditToolOptions['asRequested'];
 }
 
 export interface ToolOutcome {
@@ -207,6 +208,8 @@ export class ChatToolbox {
   private readonly store = new TopologyStore();
   private readonly openPageId: string;
   private lastStaged: StagedWrite | undefined;
+  /** The page `build_fabric` drew on in this turn. */
+  fabricPageId: string | undefined;
 
   constructor(private readonly options: ChatToolboxOptions) {
     const { turn, reads } = options;
@@ -224,7 +227,15 @@ export class ChatToolbox {
           ...(options.catalog ? { catalog: options.catalog } : {}),
           workspace: turnWorkspaceDeps(turn, reads, onStaged),
         }),
-        ...editTools({ turn, openPageId: this.openPageId, onStaged }),
+        ...editTools({
+          turn,
+          openPageId: this.openPageId,
+          onStaged,
+          asRequested: options.asRequested,
+          onBuilt: (pageId) => {
+            this.fabricPageId = pageId;
+          },
+        }),
       ].map((tool) => [tool.name, tool]),
     );
     this.tools = new Map(

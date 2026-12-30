@@ -55,6 +55,8 @@ export interface TurnLoopOptions {
   onStaged: (operations: number) => void;
   /** Errors the staged changes would leave in the diagram. */
   problems: () => readonly string[];
+  /** What the staged changes lack of what was asked for. */
+  unmet: () => readonly string[];
   /** Counted up as the turn goes, so it is right however the turn ends. */
   usage: TurnUsage;
 }
@@ -183,13 +185,26 @@ export async function runTurn(
     }
     if (!reply.toolCalls.length) {
       const problems = options.problems();
-      if (!problems.length || askedToRepair)
+      const unmet = options.unmet();
+      if ((!problems.length && !unmet.length) || askedToRepair)
         return { reply: reply.text.trim() };
       askedToRepair = true;
       if (reply.text) messages.push({ role: 'assistant', content: reply.text });
       messages.push({
         role: 'user',
-        content: `Your staged changes leave errors, so they cannot be applied yet: ${JSON.stringify(problems)} Fix these with the tools, then answer again.`,
+        content: [
+          ...(problems.length
+            ? [
+                `Your staged changes leave errors, so they cannot be applied yet: ${JSON.stringify(problems)}`,
+              ]
+            : []),
+          ...(unmet.length
+            ? [
+                `The diagram does not have what was asked for yet: ${JSON.stringify(unmet)}`,
+              ]
+            : []),
+          'Fix these with the tools, then answer again.',
+        ].join(' '),
       });
       continue;
     }

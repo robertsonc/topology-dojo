@@ -251,13 +251,16 @@ class TurnView {
       this.el.append(notice);
     }
     if (turn.proposal) {
-      const { id, operations } = turn.proposal;
+      const { id, operations, missing } = turn.proposal;
+      const why = missing
+        ? `This is not all that you asked for, so nothing was applied: ${missing.join('; ')}.`
+        : 'The diagram changed while the assistant worked, so nothing was applied.';
       const row = element('div', 'as-outcome');
       row.append(
         element(
           'p',
           '',
-          `The diagram changed while the assistant worked, so nothing was applied. Its ${count(operations, 'change')} ${operations === 1 ? 'is' : 'are'} saved as a proposal.`,
+          `${why} Its ${count(operations, 'change')} ${operations === 1 ? 'is' : 'are'} saved as a proposal.`,
         ),
         button('Review the proposal', () => this.actions.review(id)),
       );

@@ -39,6 +39,8 @@ class Server {
   turn: Turn = () => [];
   refuse: AgentRefusal | null = null;
   conflict = false;
+  /** Hold the next result back for lacking these. */
+  missing: string[] | null = null;
   /** The change log cannot be reached. */
   logDown = false;
   /** How many of the next reads of the diagram get lost. */
@@ -104,8 +106,12 @@ class Server {
         { label: `Staged ${operations.length} changes`, ok: true },
       );
       turn.reply = 'Done. <img src=x onerror=alert(1)>';
-      if (this.conflict)
-        turn.proposal = { id: 'pr_1', operations: operations.length };
+      if (this.conflict || this.missing)
+        turn.proposal = {
+          id: 'pr_1',
+          operations: operations.length,
+          ...(this.missing ? { missing: this.missing } : {}),
+        };
       else if (operations.length)
         turn.change = {
           revision: this.commit(operations, 'in-ui-agent', `chat_${turn.id}`),
@@ -828,6 +834,22 @@ test('a refused message comes back to be sent again', async ({ page }) => {
   );
   await expect(input(page)).toHaveValue('Rename the firewalls');
   await expect(drawer(page).locator('.as-turn')).toHaveCount(0);
+});
+
+test('a turn that lacks what was asked for says what, and is not applied', async ({
+  page,
+}) => {
+  const server = await serve(page);
+  await openOnCloudDiagram(page);
+  server.missing = ['2 data centers were asked for and 1 is there'];
+  server.turn = rename('Edge guard');
+  await ask(page, 'Build 2 data centers');
+  await expect(drawer(page)).toContainText(
+    'This is not all that you asked for, so nothing was applied: 2 data centers were asked for and 1 is there. Its 2 changes are saved as a proposal.',
+  );
+  await expect(
+    drawer(page).getByRole('button', { name: 'Review the proposal' }),
+  ).toBeVisible();
 });
 
 test('a turn that could not be applied leads to its proposal', async ({

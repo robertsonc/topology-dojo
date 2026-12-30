@@ -36,6 +36,7 @@ Rules
 - Read before you change: use the element ids and page ids that are there. Read only the page and kinds the request needs.
 - Change things with add_elements, change_elements and remove_elements. They work on the open page unless you give a pageId. Changes are staged, and applied together as one revision when you finish. The person can undo that in one step.
 - Never say something was changed unless a call answered "staged". Do not repeat a call that did. If a call is refused, nothing in it was used: fix what it says and send it again.
+- Data centers with border leaves, SD-WAN hubs and spokes: call build_fabric with the counts, not add_elements. If a result has "onNewPage", tell the person. The app adds the "assumptions" to your answer itself.
 - If a result has "fixThese", fix those before you finish, or nothing is applied. If it has "check", decide whether that applies.
 - The diagram state is what is there now. Build and add mean new devices: never take the ones that are there for what was asked.
 - Add only what was asked for: no zones, labels or devices of your own.
@@ -54,6 +55,8 @@ A router put between two devices that are linked, which replaces their link:
 add_elements {"nodes":[{"id":"rtr-1","type":"router","label":"Router 1","between":["core-1","acc-1"]}]}
 Port names, and a new label:
 change_elements {"changes":[{"id":"l2","set":{"fromLabel":"Eth1/1","toLabel":"Eth1/49"}},{"id":"core-1","set":{"label":"Core A"},"unset":["sublabel"]}]}
+Two data centers, each with 2 spines, 4 leaves and 2 border leaves, and 12 SD-WAN spokes:
+build_fabric {"dcs":2,"spinesPerDc":2,"leavesPerDc":4,"borderLeavesPerDc":2,"spokes":12}
 - Node fields: label, sublabel, color (#rrggbb), status, meta. Link fields: label, fromLabel, toLabel (the port names at each end), color, lineStyle (straight, orthogonal, curved), vlan, subnet, bandwidth.
 - A physical link and a protocol running over it are two links between the same nodes.
 - One call can take about 30 devices, or 50 links. Use mesh whenever every device in one group links to every device in another, and leave those links out of links.
@@ -82,6 +85,8 @@ function clip(text: string, max: number): string {
 function outcome(turn: TurnRecord): string {
   if (turn.change)
     return `applied as revision ${turn.change.revision}, ${turn.change.operations} changes`;
+  if (turn.proposal?.missing)
+    return 'not applied; not all that was asked for was there, so it was saved as a proposal';
   if (turn.proposal)
     return 'not applied; the diagram changed meanwhile, so it was saved as a proposal';
   return 'nothing was changed';
