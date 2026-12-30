@@ -1999,6 +1999,10 @@ in, and the diagram has to be saved to the cloud; the drawer offers to save it.
 - **If Ctrl/Cmd+Z cannot take a reply back,** because later changes overlap it,
   the editor says so. Pressing it again goes to your step before the reply,
   which takes both back on the page you are on.
+- **If the result is not all that you asked for,** such as one data center of
+  two, nothing is applied. The reply names what is missing, and the changes are
+  saved as a proposal for you to review. This is checked for requests that give
+  numbers of data centers, spines, leaves, hubs, or spokes.
 - **If you changed the same thing** while it worked, your version stays. As a
   rule nothing is applied, and its changes are saved as a proposal for you to
   review. If your edit reached the cloud only after the result, the rest of the

@@ -1,6 +1,6 @@
 /**
- * The three write tools a model gets for everyday changes: add, change and
- * remove elements of one page.
+ * The write tools a model gets for everyday changes: add, change and remove
+ * elements of one page, and build a whole network from counts.
  *
  * The operation list the MCP tools take is one nested object per element with
  * the page, kind, id and coordinates each time. A small model gets lost in it:
@@ -13,9 +13,15 @@
  * All of it ends up as the same operations, checked the same way.
  */
 import { z } from 'zod';
-import { addLink, addNode, addZone } from '../api/builder.js';
+import { addLink, addNode, addZone, defineLayer } from '../api/builder.js';
 import { getLinkType, getNodeType } from '../api/catalog.js';
 import { removeElement, updateElement } from '../api/edit.js';
+import {
+  buildFabric,
+  FABRIC_ATTACH,
+  FABRIC_LIMITS,
+  type FabricIntent,
+} from '../api/fabric.js';
 import { mirrorPairKey } from '../api/tiers.js';
 import type { ToolDef } from '../mcp/tools.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
@@ -126,6 +132,22 @@ const CHANGE = {
 
 const REMOVE = { ids, pageId };
 
+const upTo = (count: keyof typeof FABRIC_LIMITS) =>
+  z.number().int().min(FABRIC_LIMITS[count].min).max(FABRIC_LIMITS[count].max);
+
+const FABRIC = {
+  dcs: upTo('dcs').describe('Data centers.'),
+  spinesPerDc: upTo('spinesPerDc'),
+  leavesPerDc: upTo('leavesPerDc').describe('Without the border leaves.'),
+  borderLeavesPerDc: upTo('borderLeavesPerDc'),
+  spokes: upTo('spokes').describe('In all.'),
+  hubsPerDc: upTo('hubsPerDc').optional().describe('Only if it was said.'),
+  attach: z
+    .enum(FABRIC_ATTACH)
+    .optional()
+    .describe('Hubs of each spoke. Only if it was said.'),
+};
+
 /** What the model is told each tool does, in the order it sees them. */
 export const EDIT_TOOLS: Readonly<Record<string, string>> = {
   add_elements:
@@ -134,6 +156,8 @@ export const EDIT_TOOLS: Readonly<Record<string, string>> = {
     'Change fields of elements that are there: label, color, type, ports, position.',
   remove_elements:
     'Remove elements by id. Links of a removed device go with it.',
+  build_fabric:
+    'Build spine-leaf data centers whose border leaves connect to SD-WAN hubs, with spokes that tunnel to the hubs: all devices, links and positions, from the counts. Called again, it replaces what it built.',
 };
 
 /** Runs over a list and names every mistake in it, not only the first. */
@@ -613,6 +637,107 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       return links ? { linksRemovedWithDevices: links } : {};
     });
 
+  /** What `build_fabric` made in this turn, to be replaced by the next call. */
+  let built: { pageId: string; ids: string[]; layers: string[] } | undefined;
+
+  const build = (args: Fields): Fields => {
+    const fabric = buildFabric(args as unknown as FabricIntent);
+    const { page: drawn, sites, spokes } = fabric;
+    const openId = options.openPageId;
+    let target = '';
+    let next: typeof built;
+    onStaged(
+      turn.edit((document) => {
+        for (const id of built?.ids ?? []) {
+          const old = document.pages.find((p) => p.id === built!.pageId);
+          if (old && elementOf(old, id)) removeElement(old, id);
+        }
+        if (built)
+          document.layers = document.layers?.filter(
+            (layer) => !built!.layers.includes(layer.id),
+          );
+        const isEmpty = (page: Page | undefined): page is Page =>
+          !!page && ELEMENT_COLLECTIONS.every((kind) => !page[kind].length);
+        const page = [built?.pageId, openId]
+          .map((id) => document.pages.find((p) => p.id === id))
+          .find(isEmpty);
+
+        // Layers belong to the document: another page may have the same.
+        const taken = new Set(document.layers?.map((layer) => layer.id));
+        const layerIds = new Map(
+          fabric.layers.map(({ id }) => {
+            let free = id;
+            for (let n = 2; taken.has(free); n++) free = `${id}-${n}`;
+            return [id, free];
+          }),
+        );
+        for (const layer of fabric.layers)
+          defineLayer(document, { ...layer, id: layerIds.get(layer.id)! });
+        const content = {
+          viewBox: drawn.viewBox,
+          nodes: drawn.nodes,
+          links: drawn.links.map((link) =>
+            link.layer ? { ...link, layer: layerIds.get(link.layer)! } : link,
+          ),
+          zones: drawn.zones,
+        };
+        if (page) Object.assign(page, content);
+        else {
+          const names = new Set(document.pages.map((p) => p.name));
+          let name = drawn.name;
+          for (let n = 2; names.has(name); n++) name = `${drawn.name} ${n}`;
+          document.pages.push({ ...drawn, ...content, name });
+        }
+        target = page?.id ?? drawn.id;
+        // An id the app placed before now has a position of its own.
+        for (const { id } of drawn.nodes) turn.place(target, id, null);
+        next = {
+          pageId: target,
+          ids: [...drawn.links, ...drawn.zones, ...drawn.nodes].map(
+            (element) => element.id,
+          ),
+          layers: [...layerIds.values()],
+        };
+      }, openId),
+    );
+    built = next;
+    const count = (kind: keyof (typeof sites)[number]): number =>
+      sites.reduce((sum, site) => sum + site[kind].length, 0);
+    const known = new Set(
+      turn.base.pages
+        .find((p) => p.id === openId)
+        ?.nodes.map((node) => node.id),
+    );
+    const earlier =
+      target === openId
+        ? []
+        : pageOf(turn.document, openId).nodes.filter((n) => !known.has(n.id));
+    return {
+      added: {
+        dataCenters: sites.length,
+        spines: count('spines'),
+        accessLeaves: count('leaves'),
+        borderLeaves: count('borderLeaves'),
+        hubs: count('hubs'),
+        spokes: spokes.length,
+        tunnels: fabric.tunnels,
+        nodes: drawn.nodes.length,
+        links: drawn.links.length,
+      },
+      assumptions: fabric.assumptions,
+      ...(target === openId
+        ? {}
+        : { onNewPage: pageOf(turn.document, target).name }),
+      ...(earlier.length
+        ? {
+            check: [
+              `${earlier.length} devices you added to the open page before are still there: remove them if this takes their place`,
+            ],
+          }
+        : {}),
+    };
+  };
+
   const tool = (
     name: string,
     inputShape: z.ZodRawShape,
@@ -622,5 +747,6 @@ export function editTools(options: EditToolOptions): ToolDef[] {
     tool('add_elements', ADD, add),
     tool('change_elements', CHANGE, change),
     tool('remove_elements', REMOVE, remove),
+    tool('build_fabric', FABRIC, build),
   ];
 }

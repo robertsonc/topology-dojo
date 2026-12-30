@@ -130,6 +130,13 @@ describe('what it says', () => {
     ).toEqual(['no direct links between hubs or between data centers']);
   });
 
+  it('takes a null for something not said', () => {
+    const nulls = { hubsPerDc: null, attach: null } as unknown as object;
+    expect(buildFabric({ ...ASKED, ...nulls }).assumptions).toEqual(
+      buildFabric(ASKED).assumptions,
+    );
+  });
+
   it('names every bad count at once', () => {
     expect(() => buildFabric({ ...ASKED, dcs: 0, spokes: 1.5 })).toThrow(
       /dcs must be .* 1 to 4; spokes must be/,

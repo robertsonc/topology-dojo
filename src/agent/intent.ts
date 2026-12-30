@@ -30,6 +30,8 @@ export interface RequestedFabric {
   dcs?: number;
   counts: Partial<Record<Role, RequestedCount>>;
   attach?: FabricAttach;
+  /** Hubs are spoken of, with a number or without. */
+  hubs: boolean;
   /** The border leaves are to connect to the hubs. */
   borderToHub: boolean;
   /** Hub to spoke is to be an overlay. */
@@ -164,19 +166,25 @@ function countedThings(text: string): Counted[] {
   return found;
 }
 
+const COMES_BACK = /\b(the|these|those|both|all|its|their)( of the)? $/;
 const PER_DC =
   /^\)?,? ?(per|in each|in every|at each|for each|each)( (dc|datacenter|fabric|site|1)\b| ?([,.;)]|and\b|$))/;
+const REST_OF_LIST =
+  /^(,? ?(and )?\d+( border)?( access)? (spines?|leaf|leafs|leaves)( switches)?)+/;
 const IN_ALL = /^,? ?(in total|total|in all|overall|altogether)\b/;
-const OPENS_DC = /[(:]|\b(with|each|having|has|have|containing|of)\b/;
+const OPENS_DC = /[(:]|\beach\b/;
 
 function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
   const { count } = thing;
   const after = text.slice(thing.end);
-  if (PER_DC.test(after)) return { count, scope: 'perDc' };
+  // "2 spines and 4 leaves each": the last word is for the whole list.
+  const list = thing.what === 'hub' || thing.what === 'spoke' ? '' : after;
+  if (PER_DC.test(after) || PER_DC.test(list.replace(REST_OF_LIST, '')))
+    return { count, scope: 'perDc' };
   if (IN_ALL.test(after)) return { count, scope: 'total' };
   if (thing.what === 'spoke') return { count, scope: 'total' };
-  // "2 DCs with 2 spines and 2 leaves": what makes up a data center is told
-  // for each. Hubs are as often counted for the whole WAN.
+  // "2 DCs (2 spines, 2 leaves)": what makes up a data center is told for
+  // each. Hubs are as often counted for the whole WAN.
   if (thing.what !== 'hub' && dc && dc.end <= thing.start) {
     const between = text.slice(dc.end, thing.start);
     if (OPENS_DC.test(between) && !/[.;](?! ?each\b)/.test(between))
@@ -188,7 +196,7 @@ function scopeOf(thing: Counted, text: string, dc?: Counted): RequestedCount {
 const ATTACH: readonly [FabricAttach, RegExp][] = [
   [
     'allHubs',
-    /\b(every|each|all)( \w+){0,3} (spokes?|branch|branches|sites?)( \w+){0,4} (to|with) (all|every|each)( of)?( the)?( \d+)?( sdwan)? hubs?\b(?! (in|of|at) (its|their|1))/,
+    /\b(every|each|all)( \w+){0,3} (spokes?|branch|branches|sites?)( \w+){0,4} (to|with) (all|every|each)( of)?( the)?( \d+)?( sdwan)? hubs?\b(?! (in|of|at) (the )?(its|their|1|own|local|same|nearest|closest|home))/,
   ],
   [
     'oneHubPerDc',
@@ -200,7 +208,7 @@ const ATTACH: readonly [FabricAttach, RegExp][] = [
   ],
   [
     'singleHub',
-    /\bsingle homed\b|\bto (only |just )?(1|a single)( sdwan)? hub\b(?! (in|at|per))/,
+    /\bsingle homed( sdwan)? (spokes?|branch|branches|sites?)\b|\b(spokes?|branch|branches|sites?)( (are|is|must be|should be|all|to be|each))* single homed\b|\bto (only |just )?(1|a single)( sdwan)? hub\b(?! (in|at|per))/,
   ],
 ];
 
@@ -232,19 +240,24 @@ export function requestedFabric(request: string): RequestedFabric | null {
     return null;
 
   const things = countedThings(text);
-  const dcCounts = new Set(
-    things.filter((t) => t.what === 'dc').map((t) => t.count),
-  );
-  const dc =
-    dcCounts.size === 1 ? things.find((t) => t.what === 'dc') : undefined;
+  /** The one place that says how many. Said twice ("2 spines in DC A and 2 in
+   * DC B"), a number may be a part, so it stays open; "the 18 spokes" only
+   * comes back to what was said. */
+  const saidOnce = (what: Counted['what']): Counted | undefined => {
+    const all = things.filter((thing) => thing.what === what);
+    const first = all.filter(
+      ({ start }, i) => !i || !COMES_BACK.test(text.slice(0, start)),
+    );
+    return first.length === 1 &&
+      all.every((thing) => thing.count === first[0]!.count)
+      ? first[0]
+      : undefined;
+  };
+  const dc = saidOnce('dc');
   const counts: RequestedFabric['counts'] = {};
   for (const role of ROLES) {
-    const said = things
-      .filter((thing) => thing.what === role)
-      .map((thing) => scopeOf(thing, text, dc));
-    // Two different numbers for one thing: which one is meant is not clear.
-    if (said.length && said.every((s) => s.count === said[0]!.count))
-      counts[role] = said.find((s) => s.scope !== 'either') ?? said[0]!;
+    const thing = saidOnce(role);
+    if (thing) counts[role] = scopeOf(thing, text, dc);
   }
   // "4 leaves, including 2 border leaves": the four are not access leaves.
   if (/\b(including|include|includes|of which|of them)\b/.test(text)) {
@@ -258,6 +271,7 @@ export function requestedFabric(request: string): RequestedFabric | null {
     ...(dc ? { dcs: dc.count } : {}),
     counts,
     ...(attach ? { attach } : {}),
+    hubs: /\bhubs?\b/.test(text),
     borderToHub: /\bborder [^.;]*\bhubs?\b|\bhubs? [^.;]*\bborder\b/.test(text),
     tunnels: /\b(sdwan|tunnels?|overlay|vpn|ipsec)\b/.test(text),
     parallelLinks:
@@ -382,7 +396,7 @@ function countFindings(asked: RequestedFabric, drawn: Drawn): string[] {
   const out: string[] = [];
   if (dcs !== undefined && (asked.counts.spine || asked.counts.leaf)) {
     const there = drawn.sites.length;
-    if (there !== dcs && !(there === 0 && drawn.unclear.length))
+    if (there !== dcs && !(there === 0 && drawn.unclear.length >= dcs))
       out.push(
         `${dcs} data center${dcs === 1 ? ' was' : 's were'} asked for and ${there} ${there === 1 ? 'is' : 'are'} there (spines with the leaves linked to them)`,
       );
@@ -391,8 +405,6 @@ function countFindings(asked: RequestedFabric, drawn: Drawn): string[] {
     const want = asked.counts[role];
     if (!want) continue;
     const there = drawn.having(role).length;
-    // Devices that are there under names that do not say what they are.
-    if (!there && drawn.unclear.length) continue;
     const each = want.count * (dcs ?? 1);
     // For each data center, without saying how many there are.
     if (want.scope === 'perDc' && dcs === undefined) continue;
@@ -401,6 +413,8 @@ function countFindings(asked: RequestedFabric, drawn: Drawn): string[] {
       perDc: [each],
       either: [want.count, each],
     }[want.scope];
+    // There may be enough of them, under names that do not say what they are.
+    if (!there && drawn.unclear.length >= Math.min(...fits)) continue;
     if (!fits.includes(there)) {
       const wanted = [...new Set(fits)].map(String).join(' or ');
       out.push(
@@ -419,6 +433,13 @@ function countFindings(asked: RequestedFabric, drawn: Drawn): string[] {
     )
       out.push(`not every data center has ${many(want.count, role)}`);
   }
+  if (
+    asked.hubs &&
+    !asked.counts.hub &&
+    !drawn.having('hub').length &&
+    !drawn.unclear.length
+  )
+    out.push('SD-WAN hubs were asked for and none is there');
   return out;
 }
 
@@ -570,10 +591,19 @@ export function unmetOn(
   ];
 }
 
+/** The roles a request is about. */
+function rolesAsked(asked: RequestedFabric): Role[] {
+  return ROLES.filter(
+    (role) => asked.counts[role] || (role === 'hub' && asked.hubs),
+  );
+}
+
 /**
  * What `after` lacks of what was asked for, looking only at what is new since
- * `before`. Pages may repeat devices, so each is read alone and the one that
- * comes closest counts. Empty: nothing is missing, or nothing was built.
+ * `before`. Pages may repeat devices, so each is read alone. The one that
+ * counts has the most kinds of device that were asked for, and of those the
+ * least missing: a page of something else has nothing wrong with it either.
+ * Empty: nothing is missing, or nothing was built.
  */
 export function unmetRequest(
   asked: RequestedFabric,
@@ -581,19 +611,31 @@ export function unmetRequest(
   after: TopologyDocument,
   attach?: FabricAttach,
 ): string[] {
-  const perPage = after.pages.flatMap((page: Page) => {
+  const wanted = rolesAsked(asked);
+  const pages = after.pages.flatMap((page: Page) => {
     const old = before.pages.find((p) => p.id === page.id);
     const known = new Set(old?.nodes.map((n) => n.id));
-    const nodes = page.nodes.filter((n) => !known.has(n.id));
-    if (!nodes.length) return [];
+    const added = page.nodes.filter((n) => !known.has(n.id));
+    if (!added.length) return [];
+    const drawn = new Drawn(added, []);
+    // "18 spokes to the 2 hubs" may mean hubs that were there.
+    const there = new Drawn(old?.nodes ?? [], []);
+    const meant = new Set(
+      wanted
+        .filter((role) => !drawn.having(role).length)
+        .flatMap((role) => there.having(role).map((n) => n.id)),
+    );
+    const nodes = page.nodes.filter((n) => !known.has(n.id) || meant.has(n.id));
     const ids = new Set(nodes.map((n) => n.id));
     const links = page.links.filter((l) => ids.has(l.from) && ids.has(l.to));
-    return [unmetOn(asked, nodes, links, attach)];
+    const all = new Drawn(nodes, links);
+    return [
+      {
+        kinds: wanted.filter((role) => all.having(role).length).length,
+        unmet: unmetOn(asked, nodes, links, attach),
+      },
+    ];
   });
-  return (
-    perPage.reduce<string[] | null>(
-      (best, unmet) => (best && best.length <= unmet.length ? best : unmet),
-      null,
-    ) ?? []
-  );
+  pages.sort((a, b) => b.kinds - a.kinds || a.unmet.length - b.unmet.length);
+  return pages[0]?.unmet ?? [];
 }

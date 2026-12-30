@@ -50,13 +50,15 @@ the tab does not end it, and the drawer reads the result from the history.
 1. **Own loop, no agent framework.** `src/agent/turn-loop.ts` is about the size
    of the glue an SDK would need, and its limits are checked before each model
    call.
-2. **Thirteen tools, ids left out.** The model sees short descriptions written
+2. **Fourteen tools, ids left out.** The model sees short descriptions written
    for it and never a workspace id, an operation id or a base revision: the
    bridge (`src/agent/chat-tools.ts`) fills them in, and refuses an argument
    that names another diagram. Sharing, deleting, live-device and legacy draft
    tools are not in the list. The MCP server's own list is unchanged.
-   Three of them exist only here (`src/agent/edit-tools.ts`): add, change and
-   remove elements, as plain lists with a schema. The MCP operation list needs
+   Four of them exist only here (`src/agent/edit-tools.ts`): add, change and
+   remove elements, as plain lists with a schema, and `build_fabric`, which
+   builds data centers with an SD-WAN from counts (`src/api/fabric.ts`). It
+   fills the open page when that is empty and adds a page when it is not. The MCP operation list needs
    a nested object with page, kind, id and position for every element, which
    the model got wrong on staging. The app now supplies the open page, link ids
    and positions (`src/agent/placement.ts`), replaces the old link when a
@@ -67,8 +69,17 @@ the tab does not end it, and the drawer reads the result from the history.
    leave errors in the diagram, such as a link to a missing node, are not
    applied: the model is asked once to repair them, and otherwise the reply says
    why nothing was changed.
+   A valid diagram can still not be what was asked for
+   ([#353](https://github.com/robertsonc/topology-dojo/issues/353)). For a
+   request that plainly counts data centers, switches, hubs or spokes,
+   `src/agent/intent.ts` reads the counts from the person's words and holds the
+   new devices and links against them. What is missing is part of the same one
+   repair. If it is still missing then, or a limit ended the turn, the changes
+   become a proposal that says what is missing. Words that can be read two ways
+   are accepted either way.
 4. **What a limit does.** At the step or token limit the model gets one last
-   call without tools to sum up, and what was staged is applied. After three
+   call without tools to sum up, and what was staged is applied, unless
+   decision 3 holds it back. After three
    refused steps in a row, a model failure, 90 seconds, or Stop, nothing is
    applied. A call that was cut off at the output limit is not used, even if
    what arrived can be read, and the model is told to send less.
@@ -252,4 +263,4 @@ or as what was really committed (`agent-api.test.ts`).
 ## Not in this phase
 
 A model picker, other providers, guest use, cost figures in the admin
-dashboard, and generating from templates in chat.
+dashboard, and generating from the starter templates in chat.

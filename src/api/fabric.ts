@@ -16,7 +16,7 @@
  * assistant turn re-places devices that are closer together than
  * `LAYOUT_RULES.minNodeGap` (`agent/turn-workspace.ts`).
  *
- * DOM-free and deterministic: same input, same page.
+ * DOM-free and deterministic: same input, same drawing (the page id is new).
  */
 import { blankPage, type Page } from '../pages/model.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
@@ -177,12 +177,10 @@ function hubsOf(
 
 function assumptionsOf(given: FabricIntent): string[] {
   return [
-    ...(given.hubsPerDc === undefined
+    ...(given.hubsPerDc == null
       ? [`${FABRIC_DEFAULTS.hubsPerDc} SD-WAN hubs in each data center`]
       : []),
-    ...(given.attach === undefined
-      ? ['every spoke has a tunnel to every hub']
-      : []),
+    ...(given.attach == null ? ['every spoke has a tunnel to every hub'] : []),
     'no direct links between hubs or between data centers',
   ];
 }

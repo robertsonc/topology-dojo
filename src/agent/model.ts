@@ -109,7 +109,13 @@ export interface TurnRecord {
   /** Present when the turn changed the diagram. */
   change?: TurnChange;
   /** Present when it could not be applied and was saved for review instead. */
-  proposal?: { id: string; operations: number };
+  proposal?: {
+    id: string;
+    operations: number;
+    /** What it lacks of the request, when that is why. Otherwise the diagram
+     * changed meanwhile. */
+    missing?: string[];
+  };
   notice?: { code: TurnNoticeCode; message: string };
   usage: TurnUsage;
 }

@@ -46,6 +46,7 @@ describe('what a request asks for', () => {
         borderLeaf: { count: 2, scope: 'perDc' },
         spoke: { count: 18, scope: 'total' },
       },
+      hubs: true,
       borderToHub: true,
       tunnels: true,
       parallelLinks: false,
@@ -80,7 +81,25 @@ describe('what a request asks for', () => {
     [
       // Which of the leaves are access leaves is not said.
       'Build 2 DCs with 2 spines and 4 leaves including 2 border leaves',
-      { dcs: 2, spine: '2 perDc' },
+      { dcs: 2, spine: '2 either' },
+    ],
+    [
+      // In each data center or in all?
+      'Build 2 DCs with 4 spines and 8 leaves',
+      { dcs: 2, spine: '4 either', leaf: '8 either' },
+    ],
+    [
+      // A part each time, and never the whole.
+      'Build 1 DC in Dallas and 1 DC in Ashburn with 2 hubs and 18 spokes',
+      { hub: '2 either', spoke: '18 total' },
+    ],
+    [
+      'Build 2 spines in DC A and 2 spines in DC B, 2 hubs and 18 spokes',
+      { hub: '2 either', spoke: '18 total' },
+    ],
+    [
+      'Build 2 hubs and 18 spokes. Connect the 18 spokes to both',
+      { hub: '2 either', spoke: '18 total' },
     ],
     [
       // Two numbers for one thing.
@@ -122,12 +141,15 @@ describe('what a request asks for', () => {
     ['each spoke connects to one hub', 'singleHub'],
     ['each spoke connects to one hub in each DC', 'oneHubPerDc'],
     ['spokes use their local DC only', 'localDc'],
+    ['18 single-homed spokes', 'singleHub'],
+    ['with single-homed servers', undefined],
+    ['each spoke connects to all hubs in the local DC', undefined],
     ['spokes must not be single-homed', undefined],
     ['spokes connect to the hubs', undefined],
   ])('policy: %s', (words, attach) => {
-    expect(
-      asked(`Build 2 DCs with 2 hubs and 18 spokes, ${words}`).attach,
-    ).toBe(attach);
+    expect(asked(`Build 2 DCs with 2 hubs and 4 spines, ${words}`).attach).toBe(
+      attach,
+    );
   });
 });
 
@@ -249,6 +271,52 @@ describe('one thing wrong in it', () => {
             link.from = link.from.replace('dc2', 'dc1');
       }),
     ).toEqual(['not every data center has 2 access leaves']);
+  });
+});
+
+describe('a part left out', () => {
+  const without = (kind: RegExp, page = built()): Page => ({
+    ...page,
+    nodes: page.nodes.filter((n) => !kind.test(n.id)),
+    links: page.links.filter((l) => !kind.test(l.from) && !kind.test(l.to)),
+  });
+  const cloud = { id: 'inet', type: 'cloud', x: 0, y: 0, label: 'Internet' };
+
+  it('is missed when it was asked for without a number', () => {
+    expect(missing(without(/hub/))).toEqual([
+      'SD-WAN hubs were asked for and none is there',
+    ]);
+  });
+
+  it('is not excused by a device of another kind', () => {
+    const page = without(/hub|spine|leaf/);
+    page.nodes.push(cloud);
+    expect(missing(page, 'Build an SD-WAN with 2 hubs and 18 spokes')).toEqual([
+      '2 SD-WAN hubs were asked for and 0 are there',
+    ]);
+  });
+
+  it('is not hidden by a page of something else', () => {
+    const legend = { ...blankPage('Legend'), nodes: [cloud] };
+    expect(
+      unmetRequest(
+        asked(REQUEST),
+        empty,
+        documentOf(built({ dcs: 1 }), legend),
+      ),
+    ).toContainEqual(expect.stringContaining('2 data centers were asked for'));
+  });
+
+  it('may be one that was there before', () => {
+    const page = { ...without(/spine|leaf/, built({ dcs: 1 })), id: 'p1' };
+    const before = documentOf({ ...without(/spoke/, page), id: 'p1' });
+    const request = 'Build 18 spokes with SD-WAN tunnels to the 2 hubs';
+    expect(unmetRequest(asked(request), before, documentOf(page))).toEqual([]);
+    // Then the spokes have to be linked to it.
+    page.links = [];
+    expect(unmetRequest(asked(request), before, documentOf(page))).toEqual([
+      expect.stringContaining('every spoke must connect to a hub'),
+    ]);
   });
 });
 

@@ -44,7 +44,7 @@ export const CHAT_TOOLS: Readonly<Record<string, string>> = {
   get_workspace_changes: 'What was changed after a revision, newest last.',
   ...EDIT_TOOLS,
   [WRITE_TOOL]:
-    'Only for what the three tools above cannot do: pages, the title, flow paths, anchors, policy markers. Pass an operations list.',
+    'Only for what the tools above cannot do: pages, the title, flow paths, anchors, policy markers. Pass an operations list.',
   describe_workspace_operations:
     'The full reference for operation types. Only needed for one the instructions do not cover.',
   describe_capabilities:

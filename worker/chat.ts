@@ -57,6 +57,7 @@ import { indexSession, loadTrail, recordTrailEvent } from './agent-activity.js';
 import { workerCatalogLoader } from './catalog.js';
 import type { WorkerEnv } from './env.js';
 import type { TopologyRegistry } from './registry.js';
+import { requestedFabric, unmetRequest } from '../src/agent/intent.js';
 import { renderDocument } from './render.js';
 import { WorkspaceService, type WorkspaceUser } from './workspaces.js';
 
@@ -118,6 +119,13 @@ const LIMIT_MESSAGES = {
   steps:
     'Reached the number of steps one message can take. Send another to go on.',
   tokens: 'Reached the size limit for one message. Send another to go on.',
+} as const;
+
+/** The same, when what is there was not applied: there is no going on. */
+const HELD_LIMIT_MESSAGES = {
+  steps:
+    'Reached the number of steps one message can take before it was complete.',
+  tokens: 'Reached the size limit for one message before it was complete.',
 } as const;
 
 /** A turn in progress: its events so far, and who is listening. */
@@ -449,6 +457,13 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       },
     });
 
+    // Read from the person's words, not from what the model makes of them.
+    const asked = requestedFabric(input.request);
+    const unmet = (): string[] =>
+      asked && work.changesDocument()
+        ? unmetRequest(asked, work.base, work.document)
+        : [];
+
     const result = await runTurn({
       messages: turnMessages(
         input.request,
@@ -472,6 +487,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       },
       onStaged: (operations) => turn.emit({ type: 'staged', operations }),
       problems: () => work.problems(),
+      unmet,
       usage: record.usage,
     });
     record.reply = cleanReply(result.reply);
@@ -490,14 +506,23 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       };
     } else {
       signal.throwIfAborted();
-      if (work.changesDocument()) {
+      const missing = unmet();
+      if (missing.length) {
+        // Applied, it would pass for what was asked. The model's answer
+        // would say that it is.
+        record.reply = '';
+        turn.committing = true;
+        await this.propose(turn, input, service, work, missing);
+      } else if (work.changesDocument()) {
         turn.committing = true;
         await this.commit(turn, input, service, work);
       }
       if (result.limit)
         record.notice ??= {
           code: result.limit,
-          message: LIMIT_MESSAGES[result.limit],
+          message: missing.length
+            ? HELD_LIMIT_MESSAGES[result.limit]
+            : LIMIT_MESSAGES[result.limit],
         };
     }
     record.reply ||= fallbackReply(record);
@@ -510,13 +535,8 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     work: TurnWorkspace,
   ): Promise<void> {
     const { record } = turn;
-    const operations = [...work.operations];
-    turn.emit({ type: 'committing', operations: operations.length });
-    const request: CommitRequest = {
-      operationId: commitId(record.id),
-      baseRevision: work.baseRevision,
-      operations,
-    };
+    const request = commitRequest(record, work);
+    turn.emit({ type: 'committing', operations: request.operations.length });
     const committed = await this.commitOnce(service, input, record, request);
     if (committed) {
       record.change = turnChange(record, committed, [
@@ -526,6 +546,21 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       turn.emit({ type: 'committed', change: record.change });
       return;
     }
+    await this.propose(turn, input, service, work);
+  }
+
+  /** Save the turn's changes for review: the diagram changed meanwhile, or
+   * they lack what is `missing`. */
+  private async propose(
+    turn: RunningTurn,
+    input: StartTurnInput,
+    service: WorkspaceService,
+    work: TurnWorkspace,
+    missing?: string[],
+  ): Promise<void> {
+    const { record } = turn;
+    const request = commitRequest(record, work);
+    const operations = request.operations.length;
     try {
       // The coordinator remembers its answer per operation id, so the
       // proposal needs one of its own.
@@ -534,19 +569,16 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
           input.workspaceId,
           { ...request, operationId: `${commitId(record.id)}_proposal` },
           clip(record.request, 100),
-          record.reply,
+          missing ? `Missing: ${missing.join('; ')}` : record.reply,
         ),
       );
       if (!saved.ok) throw new Error(saved.message);
       record.proposal = {
         id: saved.proposal.id,
-        operations: operations.length,
+        operations,
+        ...(missing ? { missing } : {}),
       };
-      turn.emit({
-        type: 'proposal',
-        id: saved.proposal.id,
-        operations: operations.length,
-      });
+      turn.emit({ type: 'proposal', id: saved.proposal.id, operations });
     } catch (error) {
       console.error('assistant turn could not be proposed', errorText(error));
       record.notice = {
@@ -751,6 +783,14 @@ function commitId(turnId: string): string {
   return TURN_OPERATION + turnId;
 }
 
+function commitRequest(record: TurnRecord, work: TurnWorkspace): CommitRequest {
+  return {
+    operationId: commitId(record.id),
+    baseRevision: work.baseRevision,
+    operations: [...work.operations],
+  };
+}
+
 function checkpointId(turnId: string): string {
   return `cp_chat_${turnId}`;
 }
@@ -810,6 +850,8 @@ function logTurn(record: TurnRecord, durationMs: number): void {
             ? 'unknown'
             : 'unchanged',
       operations: record.change?.operations ?? record.proposal?.operations ?? 0,
+      // How many findings held it back.
+      unmet: record.proposal?.missing?.length ?? 0,
       durationMs,
       ...record.usage,
     }),
