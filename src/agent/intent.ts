@@ -783,7 +783,7 @@ export function wrongCounts(
     ];
     if (fits.length && !fits.includes(intent[field]))
       out.push(
-        `${field} must be ${[...new Set(fits)].join(' or ')}: ${want.count} ${want.scope === 'perDc' ? 'in each data center' : 'in all'} ${want.count === 1 ? 'was' : 'were'} asked for`,
+        `${field} must be ${[...new Set(fits)].join(' or ')}: ${want.count}${{ perDc: ' in each data center', total: ' in all', either: '' }[want.scope]} ${want.count === 1 ? 'was' : 'were'} asked for`,
       );
   }
   const { spoke } = asked.counts;

@@ -438,6 +438,8 @@ export interface EditToolOptions {
   /** What is wrong with counts for `build_fabric`, held against the request.
    * Said once: the reading of the request may be what is wrong. */
   checkFabric?: (intent: FabricIntent) => string[];
+  /** `build_fabric` was turned down for these. */
+  onWrongCounts?: (wrong: string[]) => void;
   /** `build_fabric` put its network on this page. */
   onBuilt?: (pageId: string) => void;
 }
@@ -700,6 +702,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       : (options.checkFabric?.(args as unknown as FabricIntent) ?? []);
     if (wrong.length) {
       checkedFabric = true;
+      options.onWrongCounts?.(wrong);
       throw new Error(wrong.join('; '));
     }
     const { page: drawn, sites, spokes } = fabric;

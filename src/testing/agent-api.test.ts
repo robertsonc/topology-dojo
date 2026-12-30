@@ -92,6 +92,13 @@ const scripts = {
     const build = (hubsPerDc) => reply('', [['build_fabric', { dcs: 2, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18, hubsPerDc }]]);
     return !step ? build(4) : step === 1 && messages.at(-1).content.includes('hubsPerDc must be 2') ? build(2) : reply('Built it.');
   },
+  // Both give up when they are turned down and say it is built; the second one
+  // builds it when it is asked again.
+  wanClaims: (step) => step ? reply('Built it all.') : reply('', [['build_fabric', { dcs: 1, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18 }]]),
+  wanAsked: (step, signal, messages) => {
+    const build = (dcs) => reply('', [['build_fabric', { dcs, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18 }]]);
+    return !step ? build(1) : step === 1 && messages.at(-1).role === 'user' ? build(2) : reply('Built it all.');
+  },
   // Half the leaves, whatever it is told; all of them once it is told; and
   // half of them when the steps run out.
   half: (step) => step ? reply('Built it all.') : leaves(1, 2),
@@ -864,6 +871,25 @@ describe('a turn', () => {
       usage: { steps: 3 },
     });
     expect(record.reply).toContain('each data center has 2 SD-WAN hubs');
+  });
+
+  it('does not pass for built when the counts were turned down', async () => {
+    const me = await Person.create('2076');
+    const ask =
+      'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each and 18 spokes';
+    const { record } = await me.turn(`${ask} #wanClaims`);
+    expect(record.change).toBeUndefined();
+    expect(record.proposal).toBeUndefined();
+    expect(record).toMatchObject({
+      reply: '',
+      notice: {
+        code: 'rejected',
+        message: expect.stringContaining('dcs must be 2'),
+      },
+    });
+    const { record: asked } = await me.turn(`${ask} #wanAsked`);
+    expect(asked).toMatchObject({ change: { revision: 1 } });
+    expect(asked.reply).toMatch(/^Built it all/);
   });
 
   it('is applied only with all that was asked for', async () => {

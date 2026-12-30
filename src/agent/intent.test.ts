@@ -587,6 +587,9 @@ describe('counts for the builder', () => {
     // Could be either.
     for (const hubsPerDc of [1, 2])
       expect(wrong(request('2 hubs'), { hubsPerDc })).toEqual([]);
+    expect(wrong(request('2 hubs'), { hubsPerDc: 3 })).toEqual([
+      'hubsPerDc must be 2 or 1: 2 were asked for',
+    ]);
     // Cannot be split: not for the builder to put right.
     expect(wrong(request('3 hubs in total'))).toEqual([]);
   });

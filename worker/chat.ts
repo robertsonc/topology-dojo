@@ -468,7 +468,8 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     const unmet = (): string[] =>
       asked && work.changesDocument()
         ? unmetRequest(asked, work.base, work.document)
-        : [];
+        : // Turned down and not sent again: its answer may say it was built.
+          toolbox.wrongCounts;
 
     const result = await runTurn({
       messages: turnMessages(
@@ -513,7 +514,13 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     } else {
       signal.throwIfAborted();
       const missing = unmet();
-      if (missing.length) {
+      if (missing.length && !work.changesDocument()) {
+        record.reply = '';
+        record.notice = {
+          code: 'rejected',
+          message: `What was to be built did not match your request, so nothing was changed: ${missing.join('; ')}`,
+        };
+      } else if (missing.length) {
         // Applied, it would pass for what was asked. The model's answer
         // would say that it is.
         record.reply = '';

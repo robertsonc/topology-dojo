@@ -210,6 +210,8 @@ export class ChatToolbox {
   private lastStaged: StagedWrite | undefined;
   /** The page `build_fabric` drew on in this turn. */
   fabricPageId: string | undefined;
+  /** Why it was turned down, until it has drawn something. */
+  wrongCounts: string[] = [];
 
   constructor(private readonly options: ChatToolboxOptions) {
     const { turn, reads } = options;
@@ -232,8 +234,12 @@ export class ChatToolbox {
           openPageId: this.openPageId,
           onStaged,
           checkFabric: options.checkFabric,
+          onWrongCounts: (wrong) => {
+            this.wrongCounts = wrong;
+          },
           onBuilt: (pageId) => {
             this.fabricPageId = pageId;
+            this.wrongCounts = [];
           },
         }),
       ].map((tool) => [tool.name, tool]),
