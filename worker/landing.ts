@@ -1,97 +1,70 @@
-/**
- * Public cinematic landing page. Two doors share it: the front door at `/`
- * for a first-time anonymous visitor (primary CTA enters the editor as a
- * guest; signing in is the secondary path), and `/login` (primary CTA is
- * GitHub sign-in; continuing as a guest is the secondary path).
- * This is a static, illustrative network scene: no live network telemetry,
- * agent data, or document mutations. Only the already-validated authHref and
- * the fixed tryHref are interpolated, preserving the existing OAuth
- * return-path protections.
- * Assets under /landing/ are served by Workers ASSETS to anonymous visitors.
- */
-// Keep both halves of the animation and the reduced-motion labels in sync.
-// All three fields are static template text. Never interpolate user content.
-const SHOWCASE = [
-  ['01-multicloud', 'MULTICLOUD / SD-WAN', 'An SD-WAN backbone joins AWS, Azure, GCP, OCI, two campuses and two data centers'],
-  ['02-dark-fiber', 'DARK FIBER / 1.6 Tb/s', 'Kansas City and Ashburn spine-leaf fabrics joined by a 1.6 Tb/s dark fiber interconnect'],
-  ['03-seattle', 'SEATTLE / DESIGN STUDIO', 'A collapsed core connects wired workstations and Wi-Fi to SD-WAN and the internet'],
-  ['04-portland', 'PORTLAND / DISTRIBUTION CENTER', 'A distribution center connects wired and wireless devices through an IP Clos fabric to SD-WAN and the internet'],
-  ['05-denver', 'DENVER / OUTPATIENT CLINIC', 'A clinic connects its wired and Wi-Fi networks to SD-WAN and the internet through a collapsed core'],
-  ['06-minneapolis', 'MINNEAPOLIS / RESEARCH LAB', 'An IP Clos fabric connects the lab’s wired and wireless equipment to SD-WAN and the internet'],
-  ['07-chicago', 'CHICAGO / RETAIL FLAGSHIP', 'A retail network uses a collapsed core to connect wired and Wi-Fi clients to SD-WAN and the internet'],
-  ['08-boston', 'BOSTON / MEDIA STUDIO', 'A media studio routes wired and Wi-Fi traffic through an IP Clos fabric to SD-WAN and the internet'],
-  ['09-phoenix', 'PHOENIX / HOTEL', 'A hotel’s wired and wireless networks share a collapsed core with SD-WAN and internet access'],
-  ['10-miami', 'MIAMI / MARINE TERMINAL', 'An IP Clos fabric connects wired and Wi-Fi devices at the terminal to SD-WAN and the internet'],
+import { fabric, paths, firstPath, reviewOptions } from './landing-fabric.js';
+
+// The build copies only these examples from reference/atlas/json for download.
+// slug, title, design, and alternative text for the illustration
+export const SHOWCASE = [
+  [
+    '01-multicloud',
+    'Multicloud SD-WAN',
+    'Cloud backbone',
+    'An SD-WAN backbone joins AWS, Azure, GCP, OCI, two campuses and two data centers.',
+  ],
+  [
+    '02-dark-fiber',
+    '1.6 Tb/s dark fiber',
+    'Data center interconnect',
+    'Kansas City and Ashburn spine-leaf fabrics joined by a 1.6 Tb/s dark fiber interconnect.',
+  ],
+  [
+    '03-seattle',
+    'Seattle design studio',
+    'Collapsed core',
+    'A collapsed core connects wired workstations and Wi-Fi to SD-WAN and the internet.',
+  ],
+  [
+    '04-portland',
+    'Portland distribution center',
+    'IP Clos',
+    'A distribution center connects wired and wireless devices through an IP Clos fabric to SD-WAN and the internet.',
+  ],
+  [
+    '05-denver',
+    'Denver clinic',
+    'Collapsed core',
+    'A clinic connects its wired and Wi-Fi networks to SD-WAN and the internet through a collapsed core.',
+  ],
+  [
+    '06-minneapolis',
+    'Minneapolis research lab',
+    'IP Clos',
+    'An IP Clos fabric connects the lab’s wired and wireless equipment to SD-WAN and the internet.',
+  ],
+  [
+    '07-chicago',
+    'Chicago flagship store',
+    'Collapsed core',
+    'A retail network uses a collapsed core to connect wired and Wi-Fi clients to SD-WAN and the internet.',
+  ],
+  [
+    '08-boston',
+    'Boston media studio',
+    'IP Clos',
+    'A media studio routes wired and Wi-Fi traffic through an IP Clos fabric to SD-WAN and the internet.',
+  ],
+  [
+    '09-phoenix',
+    'Phoenix hotel',
+    'Collapsed core',
+    'A hotel’s wired and wireless networks share a collapsed core with SD-WAN and internet access.',
+  ],
+  [
+    '10-miami',
+    'Miami marine terminal',
+    'IP Clos',
+    'An IP Clos fabric connects wired and Wi-Fi devices at the terminal to SD-WAN and the internet.',
+  ],
 ] as const;
 
-function showcaseFrames(duplicate: boolean): string {
-  return SHOWCASE.map(([slug, caption, alt]) =>
-    `<figure class="frame"${duplicate ? ' aria-hidden="true"' : ''}><img src="/showcase/${slug}.webp" alt="${duplicate ? '' : alt}" loading="lazy" width="600" height="400"/><figcaption>${caption}</figcaption></figure>`
-  ).join('\n');
-}
-
-const TEMPLATE = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width,initial-scale=1" />
-<meta name="theme-color" content="#071016" />
-<meta name="description" content="Topology Dojo is a network topology canvas for engineers and AI agents. Design, validate, explain, and share networks." />
-<title>Topology Dojo - The Network Canvas</title>
-<link rel="stylesheet" href="/landing/scene.css" />
-<script src="/landing/scene.js" defer></script>
-</head>
-<body>
-<header class="topbar wrap">
-<a href="#top" class="brand" aria-label="Topology Dojo home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4.7 27.3 16 16 27.3 4.7 16Z" fill="none" stroke="currentColor" stroke-width="1.25" stroke-opacity=".7"/><circle cx="16" cy="4.7" r="2.7" fill="currentColor"/><circle cx="27.3" cy="16" r="2.7" fill="currentColor"/><circle cx="16" cy="27.3" r="2.7" fill="currentColor"/><circle cx="4.7" cy="16" r="2.7" fill="currentColor"/><circle cx="16" cy="16" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg><span class="brandname">topology<span>dojo</span></span></a>
-<nav class="topnav" aria-label="Main navigation"><a href="#examples" class="navitem">EXAMPLES</a><a href="#system" class="navitem">THE SYSTEM</a><a href="#capabilities" class="navitem">CAPABILITIES</a><a href="https://github.com/robertsonc/topology-dojo" class="navitem" target="_blank" rel="noopener">SOURCE CODE</a><a class="nav-login" href="__AUTH_HREF__" aria-label="Sign in with GitHub">SIGN IN <span aria-hidden="true">&#8599;</span></a></nav>
-</header>
-<main id="top">
-<div class="wrap hero">
-<section class="intro"><div class="eyebrow"><span class="spark"></span><span class="bar"></span>THE NETWORK, REIMAGINED</div><h1>Give the<br>invisible<br><span class="gradient">a shape.</span></h1><p class="subtitle">Networks are complex. Understanding them shouldn't be. <b>Design, reason about, and bring topology to life</b> on one canvas built for engineers and AI agents.</p><div class="actions">__PRIMARY_CTA__<button class="secondary" type="button" id="replay" aria-label="Replay the network formation animation"><span class="play">&#9654;</span> WATCH IT FORM</button></div>__ALT_CTA__<div class="intro-foot"><b>HUMAN + AGENT</b><span class="t"> / </span>ONE CANVAS<span class="t"> / </span>SHARED AUTHORING CONTRACT<br>DIAGRAMS THAT DON'T JUST SHOW A NETWORK. <b>THEY EXPLAIN IT.</b></div></section>
-<section class="visual" aria-label="Illustrative animated network topology sequence">
-<div class="scene-shell" id="scene" data-phase="3">
-<div class="orbit-1"></div><div class="orbit-2"></div>
-<div class="hud corner">FIG. 01 / TOPOLOGY SYSTEM</div><div class="hud top"><i></i><b>ILLUSTRATIVE DEMO</b><span class="mini-sep">/</span><span id="hud-state">DISCOVERING</span></div>
-<div class="interface-note">EXAMPLE TOPOLOGY <b>ILLUSTRATIVE</b><br>SIMULATED FLOW <b>ACTIVE</b><br>AUTHORING MODEL <b>SHARED</b></div>
-<svg class="topo-svg" id="world" viewBox="0 0 940 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram of a SASE network with cloud, edge, data center, and users linked by animated traffic flows">
-<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke="#3a8888" stroke-opacity=".095" stroke-width=".8" fill="none"/></pattern><pattern id="smallGrid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" stroke="#3a8888" stroke-opacity=".025" stroke-width=".8" fill="none"/></pattern><radialGradient id="field"><stop stop-color="#14655b" stop-opacity=".19"/><stop offset="1" stop-color="#14655b" stop-opacity="0"/></radialGradient><linearGradient id="flowgrad"><stop stop-color="#33bda4" stop-opacity=".4"/><stop offset=".5" stop-color="#7bffd1"/><stop offset="1" stop-color="#4caaf5" stop-opacity=".5"/></linearGradient></defs>
-<rect x="20" y="12" width="900" height="628" fill="url(#smallGrid)"/><rect x="20" y="12" width="900" height="628" fill="url(#grid)"/>
-<ellipse cx="482" cy="319" rx="300" ry="230" fill="url(#field)"/>
-<g stroke="#396b6e" stroke-opacity=".22" stroke-width="1" fill="none"><path d="M68 83h35m-35 0v32M872 82h-33m33 0v34M68 568h35m-35 0v-32M872 568h-33m33 0v-34"/><circle cx="472" cy="314" r="205" stroke-dasharray="2 18"/><circle cx="472" cy="314" r="270" stroke-dasharray="2 24"/></g>
-<g class="link-back"><path d="M269 237C350 175 350 152 401 112"/><path d="M551 116C625 150 628 178 691 230"/><path d="M258 476C369 525 589 522 693 480"/></g>
-<g><path id="p1" class="link emph" d="M281 236 C343 237 350 309 410 309"/><path id="p2" class="link" d="M675 227 C615 228 627 312 557 310"/><path id="p3" class="link emph" d="M480 142 C480 192 479 214 480 275"/><path id="p4" class="link" d="M197 452 C198 367 190 327 203 274"/><path id="p5" class="link" d="M755 447 C755 372 749 333 749 263"/><path id="p6" class="link" d="M554 324 C625 329 627 477 694 478"/></g>
-<g class="packet"><circle r="4" fill="#69ffca"><animateMotion dur="3.1s" repeatCount="indefinite" path="M281 236 C343 237 350 309 410 309"/></circle><circle r="3.2" fill="#a3dcff"><animateMotion dur="3.7s" begin="-1.6s" repeatCount="indefinite" path="M675 227 C615 228 627 312 557 310"/></circle><circle r="4.4" fill="#80ffd2"><animateMotion dur="2.6s" begin="-.8s" repeatCount="indefinite" path="M480 142 C480 192 479 214 480 275"/></circle><circle r="3" fill="#9beacd"><animateMotion dur="4.4s" begin="-.7s" repeatCount="indefinite" path="M197 452 C198 367 190 327 203 274"/></circle><circle r="3" fill="#b4e8ff"><animateMotion dur="3.5s" begin="-1.4s" repeatCount="indefinite" path="M554 324 C625 329 627 477 694 478"/></circle></g>
-<g class="connection-label"><text x="313" y="261" transform="rotate(32 313 261)">TUNNEL</text><text x="592" y="258" transform="rotate(-38 592 258)">FABRIC</text><text x="497" y="217">UPLINK</text><text x="661" y="414">TLS</text></g>
-<g class="node" transform="translate(409 76)"><rect class="node-body" width="142" height="67" rx="9"/><circle class="symbol-bg" cx="27" cy="33" r="16"/><path d="M17 35c0-7 8-9 12-5 7-3 12 2 12 7H17" fill="none" stroke="#7fe9d6" stroke-width="1.6"/><text class="node-heading" x="53" y="31">INTERNET</text><text class="node-sub" x="53" y="47">GLOBAL EDGE</text><path d="M10 57h122" stroke="#477d72" stroke-opacity=".35"/></g>
-<g class="node" transform="translate(126 198)"><rect class="node-body" width="155" height="77" rx="9"/><circle class="symbol-bg" cx="29" cy="36" r="17"/><path d="M20 42h19m-16-7h13m-10-7h7" stroke="#7fe9d6" stroke-width="1.5" stroke-linecap="round"/><text class="node-heading" x="57" y="34">BRANCH</text><text class="node-sub" x="57" y="51">SD-WAN EDGE</text><circle cx="137" cy="17" r="3" fill="#38d5a3"/></g>
-<g class="node" transform="translate(675 189)"><rect class="node-body" width="157" height="74" rx="9"/><circle class="symbol-bg" cx="29" cy="36" r="17"/><path d="M20 28h17v5H20zm0 9h17v5H20z" fill="none" stroke="#7fe9d6" stroke-width="1.3"/><circle cx="24" cy="30" r=".7" fill="#7fe9d6"/><circle cx="24" cy="39" r=".7" fill="#7fe9d6"/><text class="node-heading" x="57" y="34">DATA CENTER</text><text class="node-sub" x="57" y="51">FABRIC / VXLAN</text></g>
-<g class="node" transform="translate(119 452)"><rect class="node-body" width="158" height="75" rx="9"/><circle class="symbol-bg" cx="29" cy="36" r="17"/><circle cx="29" cy="30" r="5" fill="none" stroke="#7fe9d6" stroke-width="1.4"/><path d="M19 45c1-10 19-10 20 0" fill="none" stroke="#7fe9d6" stroke-width="1.4"/><text class="node-heading" x="57" y="34">USERS</text><text class="node-sub" x="57" y="51">CAMPUS / REMOTE</text></g>
-<g class="node" transform="translate(694 447)"><rect class="node-body" width="147" height="74" rx="9"/><circle class="symbol-bg" cx="29" cy="36" r="17"/><path d="M19 29h20v16H19zM23 25h12" fill="none" stroke="#7fe9d6" stroke-width="1.3"/><text class="node-heading" x="57" y="34">APPS</text><text class="node-sub" x="57" y="51">CLOUD / SAAS</text></g>
-<g class="node core" transform="translate(410 275)"><circle class="pulse-ring" cx="77" cy="40" r="107"/><rect class="node-body" width="147" height="84" rx="10"/><circle class="symbol-bg" cx="32" cy="39" r="22"/><path d="M32 23 44 30v15l-12 7-12-7V30zM20 30l12 8 12-8M32 38v14" fill="none" stroke="#acffe0" stroke-width="1.35" stroke-linejoin="round"/><text class="node-heading" x="65" y="33">SASE CORE</text><text class="node-sub" x="65" y="50">CONTROL PLANE</text><text x="65" y="66" fill="#6be6bc" font-size="8" letter-spacing="1.4">6 DEMO PEERS</text></g>
-<g><path d="M352 95l8-8m-8 8l8 8M613 500l8-8m-8 8l8 8" fill="none" stroke="#38766e" stroke-width="1.1"/><text x="302" y="154" class="micro">DISCOVER</text><text x="616" y="155" class="micro">COMPOSE</text><text x="340" y="473" class="micro">VALIDATE</text></g>
-</svg>
-<div class="scene-caption" aria-live="off"><div class="cap-top" id="cap-top">01 / DISCOVER</div><div class="cap-title" id="cap-title">The canvas is waiting.</div><div class="cap-sub" id="cap-sub">From an idea to a visible system.</div></div>
-<div class="scene-bars"><button class="step on" type="button" data-step="0" aria-label="Show discover phase"></button><button class="step" type="button" data-step="1" aria-label="Show assemble phase"></button><button class="step" type="button" data-step="2" aria-label="Show connect phase"></button><button class="step" type="button" data-step="3" aria-label="Show flow phase"></button></div>
-<div class="hud bottom">6 NODES&nbsp;&nbsp; / &nbsp;&nbsp;6 LINKS&nbsp;&nbsp; / &nbsp;&nbsp;1 SYSTEM</div>
-</div>
-</section>
-</div>
-<div class="signal-strip wrap" id="system"><span>DESIGN WITH <strong>INTENT</strong></span><i class="pipe"></i><span>AUTHOR WITH <strong>AGENTS</strong></span><i class="pipe"></i><span>VISUALIZE <strong>THE FLOW</strong></span><i class="pipe"></i><span>EXPORT <strong>ANYWHERE</strong></span></div>
-<section class="section wrap" id="capabilities"><div class="section-kicker">NOT JUST A DIAGRAM</div><div class="section-top"><h2>From an idea to a network you can understand.</h2><p>The cinema introduces the product. The product delivers the truth: a precise topology model that engineers and agents can both author.</p></div><div class="features"><article class="feature"><div class="feature-num">01 / COMPOSE</div><div class="feature-art"><div class="f-node">&#9671;</div><span class="f-line"></span><div class="f-node">&#9671;</div><span class="f-line"></span><div class="f-node">&#9671;</div></div><h3>Design with precision.</h3><p>Start with a template or a blank canvas. Build topology through a direct-manipulation editor with rich network vocabulary.</p></article><article class="feature"><div class="feature-num">02 / COLLABORATE</div><div class="feature-art"><div class="f-node">H</div><span class="f-line"></span><div class="f-node dim">+</div><span class="f-line"></span><div class="f-node">AI</div></div><h3>Human + agent, together.</h3><p>Both work from the same document contract. Propose, review, and refine topologies without separate worlds.</p></article><article class="feature"><div class="feature-num">03 / EXPLAIN</div><div class="feature-art"><div class="f-node">A</div><span class="f-line"></span><div class="f-node">&#8594;</div><span class="f-line"></span><div class="f-node">B</div></div><h3>Make every connection count.</h3><p>Illustrate traffic, show topology changes as frames, validate layout, and share diagrams across familiar formats.</p></article></div></section>
-
-<section class="showcase-section wrap" id="examples" aria-labelledby="examples-title">
-  <div class="section-kicker">MADE IN THE DOJO</div>
-  <div class="section-top"><h2 id="examples-title">Real diagrams. A shared visual language.</h2><p>Topology examples authored with Topology Dojo. The cinematic hero above is an illustration, not a live network feed.</p></div>
-  <div class="strip"><div class="reel">${showcaseFrames(false)}${showcaseFrames(true)}</div></div>
-  <div class="still-fallback">${SHOWCASE.map(([, caption]) => `<span>${caption}</span>`).join('')}</div>
-</section>
-</main><footer class="end wrap"><span><b>TOPOLOGY DOJO</b> &middot; THE NETWORK CANVAS</span><span>DESIGN IT. EXPLAIN IT. SHARE IT.</span></footer>
-</body>
-</html>`;
-
-/** Which door the page is: the public front door at `/` (enter as a guest,
- * sign in optional) or the explicit `/login` page (sign in first). */
 export type LandingMode = 'front' | 'login';
 
 export interface LandingOptions {
@@ -102,26 +75,217 @@ export interface LandingOptions {
   mode: LandingMode;
 }
 
-/** What signing in adds over a guest visit, said the same way on both doors. */
-const ACCOUNT_ADDS =
-  'Sign in with GitHub for a saved workspace, share links, agent (MCP) access and API keys.';
+const repo = 'https://github.com/robertsonc/topology-dojo';
+const guide = repo + '/blob/main/docs/USER_GUIDE.md';
 
-function primaryCta(o: LandingOptions): string {
-  return o.mode === 'front'
-    ? `<a class="primary" href="${o.tryHref}" aria-label="Enter Topology Dojo without signing up">ENTER THE DOJO&nbsp; &#8594;<span class="cta-caption">No sign-up needed</span></a>`
-    : `<a class="primary" href="${o.authHref}" aria-label="Sign in with GitHub to enter Topology Dojo">ENTER THE DOJO&nbsp; &#8594;<span class="cta-caption">Sign in with GitHub</span></a>`;
+const drawings = {
+  arrow: 'M4 12H20M14 6L20 12L14 18',
+  expand: 'M15 4H20V9M9 20H4V15M14 10L20 4M10 14L4 20',
+  external: 'M5 19L18 6M7 6H18V17',
+  previous: 'M15 6L9 12L15 18',
+  next: 'M9 6L15 12L9 18',
+  download: 'M12 3V15M7 10L12 15L17 10M4 15V20H20V15',
+  layers: 'M3 7L12 2L21 7L12 12ZM3 12L12 17L21 12M3 17L12 22L21 17',
+  grid: 'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+  close: 'M6 6L18 18M6 18L18 6',
+  path: 'M8 5A3 3 0 1 1 2 5A3 3 0 1 1 8 5ZM16 19A3 3 0 1 1 22 19A3 3 0 1 1 16 19ZM8 5H18A3.5 3.5 0 0 1 18 12H6A3.5 3.5 0 0 0 6 19H16',
+  human:
+    'M15.5 7a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0ZM4.5 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2',
+  collab:
+    'M11 7a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0ZM1.5 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M15 4a3.3 3.3 0 0 1 0 6.5M17 14a5 5 0 0 1 5 5v1',
+  agent:
+    'M3 9Q3 7 5 7H19Q21 7 21 9V18Q21 20 19 20H5Q3 20 3 18ZM12 7V3H9M8 12V15M16 12V15M1 12V15M23 12V15',
+  copy: 'M9 9H21V21H9ZM5 15H3V3H15V5',
+  play: 'M6 4L20 12L6 20Z',
+  stop: 'M6 6H18V18H6Z',
+} as const;
+
+function icon(key: keyof typeof drawings): string {
+  return `<svg viewBox="0 0 24 24" width="18" height="18" class="icon" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${drawings[key]}"/></svg>`;
 }
 
-function altCta(o: LandingOptions): string {
-  return o.mode === 'front'
-    ? `<p class="alt-cta">Drawing, templates and exports work right away, saved in this browser. <a href="${o.authHref}">${ACCOUNT_ADDS}</a></p>`
-    : `<p class="alt-cta">${ACCOUNT_ADDS} <a href="${o.tryHref}">Or continue without an account.</a></p>`;
+const github = `<svg viewBox="0 0 24 24" class="icon" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.6c.58.11.79-.24.79-.55V20.6c-3.23.7-3.91-1.37-3.91-1.37-.52-1.35-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.04 1.78 2.73 1.27 3.4.97.11-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.19-3.12-.12-.29-.52-1.48.12-3.08 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.18-1.19 3.18-1.19.64 1.6.24 2.79.12 3.08.75.82 1.2 1.85 1.2 3.12 0 4.45-2.73 5.43-5.31 5.72.42.36.79 1.07.79 2.16v3.18c0 .31.21.67.8.55A11.6 11.6 0 0 0 12 .7Z"/></svg>`;
+const brand = `<a href="#top" class="brand" aria-label="Topology Dojo home">
+  <svg viewBox="0 0 40 40" width="37" height="37" aria-hidden="true">
+    <path d="M20 4L36 20L20 36L4 20ZM20 4V36M4 20H36" fill="none" stroke="currentColor" stroke-width="1.7"/>
+    <g fill="currentColor"><circle cx="20" cy="4" r="3.7"/><circle cx="36" cy="20" r="3.7"/><circle cx="20" cy="36" r="3.7"/><circle cx="4" cy="20" r="3.7"/></g>
+    <circle cx="20" cy="20" r="5" stroke="currentColor" stroke-width="2.2" fill="#0a131b"/>
+  </svg><span>Topology <b>Dojo</b></span></a>`;
+
+const authoring = `<div class="authors enhanced" role="group" aria-label="Choose how to author the diagram">
+  <button type="button" data-author="human" aria-pressed="true" aria-controls="mode-intro example-sheet">${icon('human')} Human</button>
+  <button type="button" data-author="collab" aria-pressed="false" aria-controls="mode-intro example-sheet">${icon('collab')} Human + Agent Collab</button>
+  <button type="button" data-author="agent" aria-pressed="false" aria-controls="mode-intro example-sheet">${icon('agent')} Agent via MCP</button>
+</div>
+<div id="mode-intro" aria-live="polite">
+  <p class="summary" data-view="human">Place devices, connect ports, and compare routes over the links you draw. Export to Visio, PowerPoint, or SVG.</p>
+  <p class="summary" data-view="collab" hidden>Work with your agent in one cloud workspace. Preview proposed edits to your diagram and choose which to keep.</p>
+  <p class="summary" data-view="agent" hidden>Ask your agent to build a topology, validate the layout, and export an editable diagram from your MCP client.</p>
+</div>`;
+
+function actions(o: LandingOptions): string {
+  if (o.mode === 'login')
+    return `
+    <div class="actions">
+      <a class="button primary" href="${o.authHref}" aria-label="Sign in with GitHub to enter Topology Dojo">${github} Sign in with GitHub</a>
+    </div>
+    <p class="hint"><a href="${o.tryHref}">Or continue without an account.</a></p>`;
+  return `
+    <div data-view="human">
+    <div class="actions">
+      <a class="button primary" href="${o.tryHref}" aria-label="Enter Topology Dojo without signing up">Enter the Dojo ${icon('arrow')}</a>
+      <a class="button secondary" href="#examples">${icon('grid')} View examples</a>
+    </div>
+    <p class="hint">No sign-up needed. Your draft stays in this browser.</p>
+    </div>
+    <div data-view="collab" hidden>
+      <div class="actions">
+        <a class="button primary" href="${o.authHref}">${github} Sign in with GitHub</a>
+        <a class="button secondary" href="${guide}#connect-an-agent">Setup guide ${icon('external')}</a>
+      </div>
+      <p class="hint">Try the sample without changing your workspace.</p>
+    </div>
+    <div data-view="agent" hidden>
+      <div class="actions">
+        <button type="button" class="button primary" data-copy="endpoint">${icon('copy')} <span>Copy MCP URL</span></button>
+        <a class="button secondary" href="${guide}#hosted-mcp-endpoint">Setup guide ${icon('external')}</a>
+      </div>
+      <p class="hint" id="endpoint">https://topology-dojo.harnessed.cloud/mcp</p>
+    </div>`;
 }
 
-export function cinematicLoginPage(o: LandingOptions): Response {
-  const html = TEMPLATE.replace('__PRIMARY_CTA__', primaryCta(o))
-    .replace('__ALT_CTA__', altCta(o))
-    .replaceAll('__AUTH_HREF__', o.authHref);
+function arrows(subject: string): string {
+  return `<button type="button" class="square prev" aria-label="Previous ${subject}">${icon('previous')}</button>
+    <button type="button" class="square next" aria-label="Next ${subject}">${icon('next')}</button>`;
+}
+
+const cards = SHOWCASE.map(
+  ([slug, title, category, alt]) => `
+  <article class="card">
+    <a class="preview" href="/landing/stills/${slug}.webp" data-loop="/showcase/${slug}.webp" aria-label="Preview ${title}">
+      <div class="picture">
+        <img src="/landing/stills/${slug}.webp" alt="${alt}" loading="lazy" width="900" height="600">
+        <span class="magnify">${icon('expand')}</span>
+      </div>
+      <h3>${title}</h3>
+      <p>${category}</p>
+    </a>
+    <a class="source" href="/landing/atlas/${slug}.json" download="${slug}.json" aria-label="Download editable ${title} JSON" title="Download editable JSON">${icon('download')}</a>
+  </article>`,
+).join('');
+
+const examples = `<section id="examples" aria-labelledby="gallery-heading">
+  <div class="wrap">
+    <div class="section-head">
+      <h2 id="gallery-heading">Example topologies</h2>
+      <div class="gallery-tools enhanced">
+        <button class="all" aria-expanded="false" aria-controls="cards" type="button">View all ${SHOWCASE.length}</button>
+        ${arrows('examples')}
+      </div>
+    </div>
+    <div class="cards" id="cards">${cards}</div>
+  </div>
+  <dialog aria-labelledby="preview-name" aria-describedby="preview-info">
+    <div class="dialog-top">
+      <h2 id="preview-name" aria-live="polite"></h2>
+      <div class="controls">${arrows('diagram')}
+        <button type="button" autofocus class="square close" aria-label="Close preview">${icon('close')}</button>
+      </div>
+    </div>
+    <img class="detail" alt="">
+    <div class="dialog-info">
+      <p id="preview-info"></p>
+      <div class="actions">
+        <button type="button" class="button secondary play" aria-pressed="false"><span>${icon('play')} Play paths</span><span>${icon('stop')} Stop paths</span></button>
+        <a class="button primary" id="download" download>${icon('download')} Download JSON</a>
+      </div>
+      <p class="hint">Save your current work, then use <strong>File → Open</strong> in Topology Dojo. The editor uses its own device symbols.</p>
+    </div>
+  </dialog>
+</section>`;
+
+const drawing = `<figure class="sheet" id="example-sheet" data-route="path1">
+  <figcaption>
+    <span>${icon('layers')} Kansas City DC <span class="slash">/</span> <span class="muted" data-view="human">Spine–leaf</span><span class="muted" data-view="collab" hidden>Sample proposal</span><span class="muted" data-view="agent" hidden>MCP example</span></span>
+    ${[1, 2, 3].map((n) => `<a class="download revised" hidden data-variant="${n}" href="/landing/review/kansas-city-${n}.json" download="kansas-city-${n}.json" aria-label="Download revised Kansas City JSON">${icon('download')} JSON</a>`).join('')}
+    <span class="proposal-note" hidden>New links</span>
+    <a class="download original" href="/landing/kansas-city.json" download="kansas-city.json" aria-label="Download editable Kansas City JSON" title="Download JSON to open with File → Open">${icon('download')} JSON</a>
+  </figcaption>
+  <div class="paper">${fabric}</div>
+  <div class="trace" data-view="human">
+    <span>${icon('path')} App 01 <span class="direction">→</span> DB 02</span>
+    <div class="choices enhanced" role="group" aria-label="Select an example path">${paths}</div>
+    <span class="path-status" aria-live="polite">${firstPath}</span>
+  </div>
+  <div class="review" data-view="collab" hidden>
+    <div class="pending">
+      <div class="edits" role="group" aria-label="Proposed second uplinks">${reviewOptions}</div>
+      <button type="button" class="apply">Accept selected</button>
+    </div>
+    <div class="accepted" hidden>
+      <span role="status"></span>
+      <button type="button" class="reset">Reset sample</button>
+    </div>
+  </div>
+  <div class="request" data-view="agent" hidden>
+    <p id="prompt">Draw Kansas City DC with two spines and four leaves. Show two paths from App 01 to DB 02, one per spine. Check the layout and export JSON.</p>
+    <button type="button" class="square" data-copy="prompt" title="Copy example prompt" aria-label="Copy example prompt">${icon('copy')}</button>
+  </div>
+  <span class="copy-status" role="status"></span>
+</figure>`;
+
+const workflow = `<section id="workflow" class="wrap" aria-labelledby="workflow-heading">
+  <div class="section-head"><h2 id="workflow-heading">Three ways to build a topology</h2>
+    <a class="text-link" href="${guide}">User guide ${icon('external')}</a>
+  </div>
+  <div class="steps">
+    <section>${icon('human')}<h3>Human</h3><p>Start with a template or a blank canvas. Select two devices and use <strong>Analyze path</strong> to compare routes. Your guest draft stays in this browser.</p>
+    <a class="text-link" href="${guide}#a-practical-first-diagram-workflow">Build your first diagram ${icon('external')}</a></section>
+    <section>${icon('collab')}<h3>Human + Agent Collab</h3><p>Save to the cloud and choose <strong>File → Connect an agent</strong>. Review proposals by default or grant direct edits on one page for 10 minutes. Revoke access anytime.</p>
+    <a class="text-link" href="${guide}#review-agent-proposals">Review proposals ${icon('external')}</a></section>
+    <section>${icon('agent')}<h3>Agent via MCP</h3><p>Connect your MCP client and sign in with GitHub. Ask your agent to create and check a topology, then open its JSON in the editor.</p>
+    <a class="text-link" href="${guide}#hosted-mcp-endpoint">Set up MCP ${icon('external')}</a></section>
+  </div>
+</section>`;
+
+export function landingPage(o: LandingOptions): Response {
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#091219">
+<meta name="description" content="Draw network topologies by hand, co-author a cloud diagram with your agent, or build and export diagrams through MCP.">
+<title>Topology Dojo · Network diagram editor</title>
+<link rel="stylesheet" href="/landing/graphite.css">
+<script defer src="/landing/graphite.js"></script>
+</head>
+<body id="top">
+<header><div class="wrap bar">
+  ${brand}
+  <nav aria-label="Main navigation">
+    <a href="#examples">Examples</a><a href="#workflow">Ways to work</a><a href="${guide}">Docs ${icon('external')}</a>
+  </nav>
+  <a class="button sign" href="${o.authHref}" aria-label="Sign in with GitHub">${github} <span>Sign in<span class="long"> with GitHub</span></span></a>
+</div></header>
+<main>
+  <div class="wrap hero" data-mode="human">
+    <section class="intro">
+      <p class="eyebrow">Network diagram editor</p>
+      <h1>Draw the network.<br><em>Trace the path.</em></h1>
+      ${authoring}
+      ${actions(o)}
+    </section>
+    ${drawing}
+  </div>
+  ${examples}
+  ${workflow}
+</main>
+<footer><div class="wrap">
+  <p>Sign in with GitHub for cloud diagrams, revision history, and share links.</p>
+  <a class="text-link" href="${repo}">${github} Source code ${icon('external')}</a>
+</div></footer>
+</body></html>`;
   return new Response(html, {
     headers: {
       'content-type': 'text/html; charset=utf-8',
@@ -133,3 +297,6 @@ export function cinematicLoginPage(o: LandingOptions): Response {
     },
   });
 }
+
+// Keep the entry point used by the existing auth routes.
+export { landingPage as cinematicLoginPage };

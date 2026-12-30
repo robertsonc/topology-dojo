@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, assert, beforeAll, describe, expect, it } from 'vitest';
 import { SNAPSHOT_GET_LIMIT } from '../mcp/rate-limit.js';
+import { parseDoc } from '../pages/persist.js';
 import {
   buildWorkerBundle,
   startMiniflare,
@@ -48,14 +49,11 @@ describe('GET /login', () => {
     expect(data.headers.get('cache-control')).toBe('no-store');
   });
 
-  it('renders the cinematic hero with a static poster', async () => {
+  it('loads the diagram controls and stylesheet under the self-only script policy', async () => {
     const res = await handle.fetch('/login');
     const body = await res.text();
-    expect(body).toContain('Give the');
-    expect(body).toContain('id="scene" data-phase="3"');
-    expect(body).toContain('ILLUSTRATIVE DEMO');
-    expect(body).toContain('/landing/scene.css');
-    expect(body).toContain('/landing/scene.js');
+    expect(body).toContain('href="/landing/graphite.css"');
+    expect(body).toContain('src="/landing/graphite.js"');
     expect(body.split('href="/auth/github?go=%2F"').length - 1).toBe(2);
     expect(res.headers.get('content-security-policy')).toContain(
       "script-src 'self'",
@@ -71,8 +69,15 @@ describe('GET /login', () => {
     expect(body.split('href="/auth/github?go=%2Fkeys"').length - 1).toBe(2);
   });
 
-  it('allows anonymous requests for cinematic JS and CSS assets', async () => {
-    for (const path of ['/landing/scene.css', '/landing/scene.js']) {
+  it('allows anonymous requests for landing assets and editable diagrams', async () => {
+    for (const path of [
+      '/landing/graphite.css',
+      '/landing/graphite.js',
+      '/landing/kansas-city.json',
+      '/landing/review/kansas-city-3.json',
+      '/landing/stills/02-dark-fiber.webp',
+      '/landing/atlas/02-dark-fiber.json',
+    ]) {
       const res = await handle.fetch(path, {
         headers: { accept: '*/*' },
         redirect: 'manual',
@@ -82,10 +87,56 @@ describe('GET /login', () => {
     }
   });
 
-  it('shows ten animated examples and repeats the same sequence for a seamless loop', async () => {
-    const res = await handle.fetch('/login');
-    const body = await res.text();
-    expect(body).toContain('class="strip"');
+  it('highlights the exact hops in each downloadable Kansas City flow', async () => {
+    const body = await (await handle.fetch('/login')).text();
+    const file = new URL(
+      '../../public/landing/kansas-city.json',
+      import.meta.url,
+    );
+    const page = parseDoc(readFileSync(file, 'utf8'))?.pages[0];
+    assert(page, 'The editor must be able to open the Kansas City example');
+    expect(body).toContain('href="/landing/kansas-city.json" download');
+    expect(page.flowPaths).toHaveLength(2);
+    expect(body).toContain(`data-route="${page.flowPaths[0]!.id}"`);
+    const buttons = [
+      ...body.matchAll(/<button [^>]*data-path="([^"]+)"[^>]*>/g),
+    ];
+    expect(buttons.map(([, id]) => id)).toEqual(
+      page.flowPaths.map((f) => f.id),
+    );
+    const labels = new Map(page.nodes.map((node) => [node.id, node.label]));
+    const links = new Map(page.links.map((link) => [link.id, link]));
+    for (const [index, flow] of page.flowPaths.entries()) {
+      const steps = flow.waypoints.map((id) => labels.get(id)).join(' → ');
+      const button = buttons[index]![0];
+      expect(button).toContain(`aria-pressed="${index === 0}"`);
+      expect(button).toContain(`data-steps="${steps}"`);
+      if (index === 0)
+        expect(body).toContain(`aria-live="polite">${steps}</span>`);
+
+      // Read the highlighted cables back from the SVG. A hop may traverse
+      // a link in either direction, but the sequence must follow the file.
+      const route = body
+        .split(`<g class="route ${flow.id}">`)[1]
+        ?.split('</g>')[0];
+      assert(route, `Missing SVG route for ${flow.id}`);
+      const hops = [
+        ...route.matchAll(/<use href="#([^"]+)" class="highlight"/g),
+      ];
+      expect(hops, flow.id).toHaveLength(flow.waypoints.length - 1);
+      for (const [i, [, id]] of hops.entries()) {
+        const link = links.get(id!);
+        assert(link, `Unknown link ${id} on ${flow.id}`);
+        expect(body).toContain(`<path id="${id}"`);
+        expect([link.from, link.to].sort(), flow.id).toEqual(
+          flow.waypoints.slice(i, i + 2).sort(),
+        );
+      }
+    }
+  });
+
+  it('pairs each still with an optional animation and editable Atlas download', async () => {
+    const body = await (await handle.fetch('/login')).text();
     const expected = [
       '01-multicloud',
       '02-dark-fiber',
@@ -98,26 +149,36 @@ describe('GET /login', () => {
       '09-phoenix',
       '10-miami',
     ];
-    const frames = [
-      ...body.matchAll(/src="\/showcase\/([^"]+)\.webp" alt="([^"]*)"/g),
-    ];
-    expect(frames.map(([, slug]) => slug)).toEqual([...expected, ...expected]);
-    expect(frames.slice(0, expected.length).every(([, , alt]) => alt)).toBe(
-      true,
-    );
-    expect(frames.slice(expected.length).every(([, , alt]) => alt === '')).toBe(
-      true,
-    );
-    expect(
-      body.match(/<figure class="frame" aria-hidden="true">/g),
-    ).toHaveLength(expected.length);
-    const fallback = body.match(
-      /<div class="still-fallback">(.*?)<\/div>/,
-    )?.[1];
-    expect(fallback?.match(/<span>/g)).toHaveLength(expected.length);
+    const cards = body.match(/<article\b[^>]*>[\s\S]*?<\/article>/g) ?? [];
+    expect(cards).toHaveLength(expected.length);
+    expect(body).not.toContain('src="/showcase/');
+    expect(body).toContain('aria-controls="cards"');
+    const preview = body.match(/<dialog\b[\s\S]*?<\/dialog>/)?.[0];
+    expect(preview).toMatch(/<button [^>]*aria-pressed="false"/);
+    expect(preview).toMatch(/<a [^>]*\sdownload[\s=>]/);
+    for (const [i, slug] of expected.entries()) {
+      const card = cards[i]!;
+      const still = `/landing/stills/${slug}.webp`;
+      expect(card).toContain(`href="${still}"`);
+      expect(card).toContain(`src="${still}"`);
+      expect(card).toMatch(/<img [^>]*alt="[^"]+"/);
+      expect(card).toContain(`data-loop="/showcase/${slug}.webp"`);
+      expect(card).toContain(
+        `href="/landing/atlas/${slug}.json" download="${slug}.json"`,
+      );
 
-    // The ASSETS fixture accepts any WebP path. Inspect the shipped files too.
-    for (const slug of expected) {
+      // ASSETS is stubbed. Check the real inputs, including the source Vite
+      // publishes under /landing/atlas/ for File → Open.
+      const source = new URL(
+        `../../reference/atlas/json/${slug}.json`,
+        import.meta.url,
+      );
+      expect(parseDoc(readFileSync(source, 'utf8')), slug).not.toBeNull();
+      const poster = readFileSync(
+        new URL(`../../public${still}`, import.meta.url),
+      );
+      expect(poster.toString('ascii', 8, 12), slug).toBe('WEBP');
+      expect(poster.includes('ANMF'), slug).toBe(false);
       const file = readFileSync(
         new URL(`../../public/showcase/${slug}.webp`, import.meta.url),
       );
@@ -154,10 +215,11 @@ describe('guest mode: the editor without an account', () => {
     expect(res.status).toBe(200);
     const body = await res.text();
     // Primary CTA enters as a guest; sign-in is the secondary path.
-    expect(body).toContain('href="/try"');
-    expect(body).toContain('No sign-up needed');
+    expect(body).toContain('class="button primary" href="/try"');
+    expect(body).toContain('href="#examples"');
+    expect(body).toContain('data-route=');
     expect(body).toContain('/auth/github?go=%2F');
-    expect(body).toContain('agent (MCP) access');
+    expect(body).toContain('Sign in with GitHub');
   });
 
   it('/try sets the guest cookie and returns to /', async () => {
@@ -230,8 +292,7 @@ describe('guest mode: the editor without an account', () => {
   it('/login still leads with GitHub sign-in and offers guest entry', async () => {
     const res = await handle.fetch('/login');
     const body = await res.text();
-    expect(body).toContain('Sign in with GitHub to enter Topology Dojo');
-    expect(body).toContain('Or continue without an account.');
+    expect(body).toContain('class="button primary" href="/auth/github?go=%2F"');
     expect(body).toContain('href="/try"');
   });
 });

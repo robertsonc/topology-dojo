@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test';
+import { landingPage } from '../worker/landing.js';
+
+test.beforeEach(async ({ page }) => {
+  // Supply the Worker entry point under Vite. Assets use their real public paths.
+  await page.route('**/landing-test', async (route) => {
+    const pageResponse = landingPage({
+      mode: 'front',
+      authHref: '/auth/github?go=%2F',
+      tryHref: '/try',
+    });
+    await route.fulfill({
+      body: await pageResponse.text(),
+      headers: Object.fromEntries(pageResponse.headers),
+    });
+  });
+});
+
+test('a guest can explore a path and opt into Atlas playback', async ({
+  page,
+}) => {
+  const loops: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/showcase/')) loops.push(path);
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/landing-test');
+  const second = page.getByRole('button', { name: 'Via Spine 02' });
+  await second.click();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.route.path2')).toHaveCSS('display', 'inline');
+  await expect(page.locator('.route.path1')).toHaveCSS('display', 'none');
+  await page.getByRole('button', { name: 'Next examples' }).click();
+  await expect(
+    page.getByRole('button', { name: 'Previous examples' }),
+  ).toBeEnabled();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.getByRole('button', { name: 'View all 10' }).click();
+  const card = page.getByRole('link', { name: 'Preview 1.6 Tb/s dark fiber' });
+  await card.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  expect(loops).toEqual([]);
+  await expect(
+    dialog.getByRole('link', { name: 'Download JSON' }),
+  ).toHaveAttribute('href', /\/landing\/atlas\/02-dark-fiber\.json$/);
+  await dialog.getByRole('button', { name: 'Play paths' }).click();
+  await expect.poll(() => loops).toEqual(['/showcase/02-dark-fiber.webp']);
+  await page.keyboard.press('ArrowRight');
+  await expect(dialog.getByRole('heading')).toHaveText('Seattle design studio');
+  await expect(
+    dialog.getByRole('button', { name: 'Play paths' }),
+  ).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(card).toBeFocused();
+});
+
+test('review is local and only the chosen uplinks are shown', async ({
+  page,
+}) => {
+  const calls: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/') || path.startsWith('/mcp')) calls.push(path);
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/landing-test');
+  const mode = (name: string) =>
+    page.getByRole('button', { name, exact: true });
+  await expect(mode('Human')).toHaveAttribute('aria-pressed', 'true');
+  await mode('Human + Agent Collab').click();
+  const change = page.getByRole('checkbox');
+  await expect(change).toHaveCount(2);
+  await change.first().uncheck();
+  await change.last().uncheck();
+  await expect(mode('Accept selected')).toBeDisabled();
+  await change.first().check();
+  await expect(page.locator('[data-add="leaf2-app1"]')).toBeVisible();
+  await expect(page.locator('[data-add="leaf3-db2"]')).toHaveCSS(
+    'display',
+    'none',
+  );
+  await mode('Accept selected').click();
+  await expect(
+    page.getByRole('link', { name: 'Download revised Kansas City JSON' }),
+  ).toHaveAttribute('href', '/landing/review/kansas-city-1.json');
+  await mode('Reset sample').click();
+  await expect(change.last()).toBeChecked();
+  await mode('Agent via MCP').click();
+  await expect(mode('Copy MCP URL')).toBeVisible();
+  await expect(mode('Copy example prompt')).toBeVisible();
+  await expect(page.locator('#prompt')).toContainText('App 01 to DB 02');
+  await mode('Human').click();
+  await expect(mode('Via Spine 01')).toBeVisible();
+  expect(calls).toEqual([]);
+});

@@ -1,0 +1,351 @@
+{
+  "title": "Kansas City DC",
+  "pages": [
+    {
+      "id": "kansas-city",
+      "name": "Spine–leaf fabric",
+      "viewBox": "0 0 1440 840",
+      "linkAttach": {
+        "pad": 2,
+        "distribute": true
+      },
+      "nodes": [
+        {
+          "id": "spine1",
+          "type": "switchEnterprise",
+          "x": 480,
+          "y": 132,
+          "label": "Spine 01",
+          "color": "#9cb8c3",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "n",
+          "labelOffset": -30,
+          "meta": {
+            "role": "spine",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "spine2",
+          "type": "switchEnterprise",
+          "x": 960,
+          "y": 132,
+          "label": "Spine 02",
+          "color": "#9cb8c3",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "n",
+          "labelOffset": -30,
+          "meta": {
+            "role": "spine",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "leaf1",
+          "type": "switch",
+          "x": 180,
+          "y": 420,
+          "label": "Leaf 01",
+          "color": "#86a4b2",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "e",
+          "labelOffsetX": 44,
+          "meta": {
+            "role": "leaf",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "leaf2",
+          "type": "switch",
+          "x": 540,
+          "y": 420,
+          "label": "Leaf 02",
+          "color": "#86a4b2",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "e",
+          "labelOffsetX": 44,
+          "meta": {
+            "role": "leaf",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "leaf3",
+          "type": "switch",
+          "x": 900,
+          "y": 420,
+          "label": "Leaf 03",
+          "color": "#86a4b2",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "e",
+          "labelOffsetX": 44,
+          "meta": {
+            "role": "leaf",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "leaf4",
+          "type": "switch",
+          "x": 1260,
+          "y": 420,
+          "label": "Leaf 04",
+          "color": "#86a4b2",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "e",
+          "labelOffsetX": 44,
+          "meta": {
+            "role": "leaf",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "app1",
+          "type": "server",
+          "x": 180,
+          "y": 692,
+          "label": "App 01",
+          "color": "#9bafb9",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "s",
+          "labelOffset": 41,
+          "meta": {
+            "role": "app",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "app2",
+          "type": "server",
+          "x": 540,
+          "y": 692,
+          "label": "App 02",
+          "color": "#9bafb9",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "s",
+          "labelOffset": 41,
+          "meta": {
+            "role": "app",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "db1",
+          "type": "database",
+          "x": 900,
+          "y": 692,
+          "label": "DB 01",
+          "color": "#9bafb9",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "s",
+          "labelOffset": 41,
+          "meta": {
+            "role": "db",
+            "site": "Kansas City DC"
+          }
+        },
+        {
+          "id": "db2",
+          "type": "database",
+          "x": 1260,
+          "y": 692,
+          "label": "DB 02",
+          "color": "#9bafb9",
+          "labelColor": "#e0eaeb",
+          "labelPlacement": "s",
+          "labelOffset": 41,
+          "meta": {
+            "role": "db",
+            "site": "Kansas City DC"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "spine1-leaf1",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf1",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine1-leaf2",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf2",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine1-leaf3",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf3",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine1-leaf4",
+          "type": "line",
+          "from": "spine1",
+          "to": "leaf4",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine2-leaf1",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf1",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine2-leaf2",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf2",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine2-leaf3",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf3",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "spine2-leaf4",
+          "type": "line",
+          "from": "spine2",
+          "to": "leaf4",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "leaf1-app1",
+          "type": "line",
+          "from": "leaf1",
+          "to": "app1",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "leaf2-app2",
+          "type": "line",
+          "from": "leaf2",
+          "to": "app2",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "leaf3-db1",
+          "type": "line",
+          "from": "leaf3",
+          "to": "db1",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        },
+        {
+          "id": "leaf4-db2",
+          "type": "line",
+          "from": "leaf4",
+          "to": "db2",
+          "fromPort": "s",
+          "toPort": "n",
+          "color": "#708895",
+          "strokeWidth": 2.2
+        }
+      ],
+      "anchors": [],
+      "zones": [],
+      "flowPaths": [
+        {
+          "id": "path1",
+          "name": "Via Spine 01",
+          "waypoints": ["app1", "leaf1", "spine1", "leaf4", "db2"],
+          "followLinks": true,
+          "color": "#5ec2ae",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 3,
+          "opacity": 0.95,
+          "layer": "via-spine1"
+        },
+        {
+          "id": "path2",
+          "name": "Via Spine 02",
+          "waypoints": ["app1", "leaf1", "spine2", "leaf4", "db2"],
+          "followLinks": true,
+          "color": "#92b4ca",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 3,
+          "opacity": 0.95,
+          "layer": "via-spine2"
+        }
+      ],
+      "policyMarkers": [],
+      "duration": 9000,
+      "transition": "fade",
+      "lineJumps": "gap",
+      "caption": "Use the two path layers to compare routes from App 01 to DB 02 through either spine."
+    }
+  ],
+  "customNodes": [],
+  "sheet": {
+    "size": "custom",
+    "border": false,
+    "titleBlock": {
+      "show": false
+    }
+  },
+  "palette": {
+    "id": "custom",
+    "accent": "#5ec2ae",
+    "secondary": "#92b4ca",
+    "name": "Graphite"
+  },
+  "layers": [
+    {
+      "id": "via-spine1",
+      "name": "Via Spine 01",
+      "kind": "service",
+      "color": "#5ec2ae",
+      "defaultVisible": true
+    },
+    {
+      "id": "via-spine2",
+      "name": "Via Spine 02",
+      "kind": "service",
+      "color": "#92b4ca",
+      "defaultVisible": false
+    }
+  ]
+}

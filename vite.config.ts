@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { CSP } from './worker/csp.js';
+import { SHOWCASE } from './worker/landing.js';
+import { reviewedDiagram } from './worker/landing-proposal.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -43,9 +45,33 @@ function vendorCacheBust(): Plugin {
   };
 }
 
+/** Publish only the editable diagrams listed on the landing page. */
+function atlasDownloads(): Plugin {
+  return {
+    name: 'atlas-downloads',
+    apply: 'build',
+    generateBundle() {
+      for (const [slug] of SHOWCASE) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `landing/atlas/${slug}.json`,
+          source: readFileSync(`${ROOT}reference/atlas/json/${slug}.json`),
+        });
+      }
+      for (const selection of [1, 2, 3] as const) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `landing/review/kansas-city-${selection}.json`,
+          source: reviewedDiagram(selection),
+        });
+      }
+    },
+  };
+}
+
 export default defineConfig({
   root: '.',
-  plugins: [vendorCacheBust()],
+  plugins: [vendorCacheBust(), atlasDownloads()],
   // What the Worker sends with the app in production (worker/csp.ts).
   server: { headers: { 'content-security-policy': CSP } },
   preview: { headers: { 'content-security-policy': CSP } },
