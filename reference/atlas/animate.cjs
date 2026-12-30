@@ -1,4 +1,4 @@
-/* Build short looping WebPs. Paths are measured from the same cubics used in the gallery art. */
+/* Build stills and short looping WebPs using the same gallery artwork. */
 const fs = require("node:fs"),
   glow = require("./glow.cjs"),
   cp = require("node:child_process");
@@ -8,7 +8,9 @@ const W = 600,
   count = 28,
   scale = W / 1680,
   options = { maxBuffer: 48 * 1024 * 1024 };
-fs.mkdirSync("showcase", { recursive: true });
+const stillsOnly = process.argv.includes("--stills-only");
+const cards = process.argv.slice(2).filter((arg) => arg !== "--stills-only");
+if (!stillsOnly) fs.mkdirSync("showcase", { recursive: true });
 function command(args, input) {
   const r = cp.spawnSync("ffmpeg", ["-loglevel", "error", "-y", ...args], {
     ...options,
@@ -23,8 +25,26 @@ for (let name of fs
   .sort()) {
   const slug = name.replace(".paths.json", ""),
     num = +slug.slice(0, 2);
-  if (process.argv.length > 2 && !process.argv.slice(2).includes(String(num)))
-    continue;
+  if (cards.length && !cards.includes(String(num))) continue;
+  // Use the clean artwork before any packet marks are added.
+  const still = "thumb/" + slug + ".webp";
+  command([
+    "-i",
+    "thumb/" + slug + ".png",
+    "-vf",
+    "scale=900:600:flags=lanczos",
+    "-c:v",
+    "libwebp",
+    "-pix_fmt",
+    "bgra",
+    "-quality",
+    "92",
+    "-compression_level",
+    "6",
+    still,
+  ]);
+  console.log(still, fs.statSync(still).size);
+  if (stillsOnly) continue;
   const base = command(
     [
       "-i",
