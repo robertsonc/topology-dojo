@@ -1,0 +1,146 @@
+{
+  "slug": "03-seattle",
+  "title": "Seattle / Design studio",
+  "palette": [
+    "#4bfaaf",
+    "#52cbff",
+    "#b8e274",
+    "#ffbe73"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "access1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Design",
+      "color": "#4bfaaf",
+      "rect": [
+        50,
+        582,
+        300,
+        424
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "access2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Render farm",
+      "color": "#52cbff",
+      "rect": [
+        370,
+        582,
+        300,
+        424
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "access3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Review",
+      "color": "#4bfaaf",
+      "rect": [
+        690,
+        582,
+        300,
+        424
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "access4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Production",
+      "color": "#52cbff",
+      "rect": [
+        1010,
+        582,
+        300,
+        424
+      ]
+    },
+    {
+      "id": "area5",
+      "list": [
+        "access5",
+        "wired5",
+        "ap5",
+        "wifi5"
+      ],
+      "label": "Lounge",
+      "color": "#4bfaaf",
+      "rect": [
+        1330,
+        582,
+        300,
+        424
+      ]
+    }
+  ],
+  "num": 3,
+  "series": "BR-01   /   COLLAPSED CORE",
+  "site": "Seattle",
+  "code": "BR-01",
+  "arch": "Collapsed core",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "CORES"
+    ],
+    [
+      "05",
+      "ACCESS SW."
+    ],
+    [
+      "05",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#4bfaaf",
+      "SD-WAN"
+    ],
+    [
+      "#52cbff",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "Core uplink"
+    ],
+    [
+      "#b8e274",
+      "Wired LAN"
+    ],
+    [
+      "#ffbe73",
+      "PoE"
+    ],
+    [
+      "#ffbe73",
+      "Wi-Fi"
+    ]
+  ]
+}

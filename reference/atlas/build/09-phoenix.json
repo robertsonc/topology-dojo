@@ -1,0 +1,129 @@
+{
+  "slug": "09-phoenix",
+  "title": "Phoenix / Resort hotel",
+  "palette": [
+    "#ffbc64",
+    "#ff8076",
+    "#50f2cb",
+    "#fb89c0"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "access1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Guest floors",
+      "color": "#ffbc64",
+      "rect": [
+        46,
+        116,
+        730,
+        282
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "access2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Lobby",
+      "color": "#ff8076",
+      "rect": [
+        904,
+        116,
+        730,
+        282
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "access3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Conference",
+      "color": "#ffbc64",
+      "rect": [
+        46,
+        722,
+        730,
+        282
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "access4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Facilities",
+      "color": "#ff8076",
+      "rect": [
+        904,
+        722,
+        730,
+        282
+      ]
+    }
+  ],
+  "num": 9,
+  "series": "BR-11   /   COLLAPSED CORE",
+  "site": "Phoenix",
+  "code": "BR-11",
+  "arch": "Collapsed core",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "CORES"
+    ],
+    [
+      "04",
+      "ACCESS SW."
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#ffbc64",
+      "SD-WAN"
+    ],
+    [
+      "#ff8076",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "Core uplink"
+    ],
+    [
+      "#50f2cb",
+      "Wired LAN"
+    ],
+    [
+      "#fb89c0",
+      "PoE"
+    ],
+    [
+      "#fb89c0",
+      "Wi-Fi"
+    ]
+  ]
+}

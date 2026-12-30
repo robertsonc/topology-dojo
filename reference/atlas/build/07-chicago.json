@@ -1,0 +1,129 @@
+{
+  "slug": "07-chicago",
+  "title": "Chicago / Retail flagship",
+  "palette": [
+    "#ff83bc",
+    "#b797ff",
+    "#ffca70",
+    "#66e9ff"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "access1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Checkout",
+      "color": "#ff83bc",
+      "rect": [
+        826,
+        126,
+        804,
+        206
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "access2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Sales floor",
+      "color": "#b797ff",
+      "rect": [
+        986,
+        346,
+        644,
+        206
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "access3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Stockroom",
+      "color": "#ff83bc",
+      "rect": [
+        986,
+        566,
+        644,
+        206
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "access4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Security",
+      "color": "#b797ff",
+      "rect": [
+        826,
+        786,
+        804,
+        206
+      ]
+    }
+  ],
+  "num": 7,
+  "series": "BR-07   /   COLLAPSED CORE",
+  "site": "Chicago",
+  "code": "BR-07",
+  "arch": "Collapsed core",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "CORES"
+    ],
+    [
+      "04",
+      "ACCESS SW."
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#ff83bc",
+      "SD-WAN"
+    ],
+    [
+      "#b797ff",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "Core uplink"
+    ],
+    [
+      "#ffca70",
+      "Wired LAN"
+    ],
+    [
+      "#66e9ff",
+      "PoE"
+    ],
+    [
+      "#66e9ff",
+      "Wi-Fi"
+    ]
+  ]
+}

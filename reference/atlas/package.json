@@ -1,0 +1,11 @@
+{
+  "name": "topology-dojo-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node render.cjs && node animate.cjs"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

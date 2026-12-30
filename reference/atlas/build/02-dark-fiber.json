@@ -1,0 +1,102 @@
+{
+  "slug": "02-dark-fiber",
+  "title": "Dark fiber interconnect",
+  "palette": [
+    "#37f3d8",
+    "#b391ff",
+    "#ff93c4",
+    "#ffcd77"
+  ],
+  "zones": [
+    {
+      "id": "zone-a",
+      "list": [
+        "arack1",
+        "al1",
+        "arack2",
+        "al2",
+        "arack3",
+        "al3",
+        "arack4",
+        "al4",
+        "as1",
+        "ab1",
+        "as2",
+        "ab2",
+        "aot"
+      ],
+      "label": "DC-A   /   Kansas City",
+      "color": "#37f3d8",
+      "rect": [
+        34,
+        148,
+        666,
+        816
+      ]
+    },
+    {
+      "id": "zone-b",
+      "list": [
+        "brack1",
+        "bl1",
+        "brack2",
+        "bl2",
+        "brack3",
+        "bl3",
+        "brack4",
+        "bl4",
+        "bs1",
+        "bb1",
+        "bs2",
+        "bb2",
+        "bot"
+      ],
+      "label": "DC-B   /   Ashburn",
+      "color": "#b391ff",
+      "rect": [
+        980,
+        148,
+        666,
+        816
+      ]
+    }
+  ],
+  "num": 2,
+  "stats": [
+    [
+      "02",
+      "DCs"
+    ],
+    [
+      "04",
+      "SPINES"
+    ],
+    [
+      "12",
+      "LEAVES"
+    ],
+    [
+      "01",
+      "DCI"
+    ]
+  ],
+  "series": "DATA CENTER",
+  "legend": [
+    [
+      "#37f3d8",
+      "Kansas City fabric"
+    ],
+    [
+      "#b391ff",
+      "Ashburn fabric"
+    ],
+    [
+      "#a6c7e5",
+      "Server access"
+    ],
+    [
+      "#ffcd77",
+      "Optical transport"
+    ]
+  ]
+}

@@ -1,0 +1,1007 @@
+{
+  "title": "Chicago / Retail flagship",
+  "pages": [
+    {
+      "id": "atlas-07-chicago",
+      "name": "Chicago / Retail flagship",
+      "viewBox": "0 0 1680 1120",
+      "linkAttach": {
+        "pad": 2,
+        "distribute": true
+      },
+      "nodes": [
+        {
+          "id": "sdwan",
+          "type": "cloud",
+          "x": 160,
+          "y": 340,
+          "label": "SD-WAN",
+          "color": "#ff83bc",
+          "meta": {
+            "role": "sdwan",
+            "site": "Chicago",
+            "code": "BR-07",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · SD-WAN overlay · SD-WAN",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "internet",
+          "type": "cloud",
+          "x": 160,
+          "y": 780,
+          "label": "Internet",
+          "color": "#b797ff",
+          "meta": {
+            "role": "internet",
+            "site": "Chicago",
+            "code": "BR-07",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Internet underlay · Internet",
+          "shapeWidth": 182,
+          "shapeHeight": 88,
+          "innerClouds": "none"
+        },
+        {
+          "id": "edge1",
+          "type": "ec",
+          "x": 420,
+          "y": 460,
+          "label": "Edge 01",
+          "color": "#ff83bc",
+          "meta": {
+            "role": "edge",
+            "site": "Chicago",
+            "code": "BR-07",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · SD-WAN edge · Edge 01",
+          "labelPlacement": "n",
+          "variant": "physical",
+          "labelOffset": -33
+        },
+        {
+          "id": "edge2",
+          "type": "ec",
+          "x": 420,
+          "y": 660,
+          "label": "Edge 02",
+          "color": "#b797ff",
+          "meta": {
+            "role": "edge",
+            "site": "Chicago",
+            "code": "BR-07",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · SD-WAN edge · Edge 02",
+          "labelPlacement": "s",
+          "variant": "physical",
+          "labelOffset": 41
+        },
+        {
+          "id": "core1",
+          "type": "switchEnterprise",
+          "x": 680,
+          "y": 340,
+          "label": "Core 01",
+          "color": "#ff83bc",
+          "meta": {
+            "role": "core",
+            "site": "Chicago",
+            "code": "BR-07",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Collapsed core · Core 01",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "core2",
+          "type": "switchEnterprise",
+          "x": 680,
+          "y": 780,
+          "label": "Core 02",
+          "color": "#b797ff",
+          "meta": {
+            "role": "core",
+            "site": "Chicago",
+            "code": "BR-07",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Collapsed core · Core 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access1",
+          "type": "switch",
+          "x": 920,
+          "y": 230,
+          "label": "Access 01",
+          "color": "#ff83bc",
+          "meta": {
+            "role": "access",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Checkout",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Access switch · Access 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired1",
+          "type": "host",
+          "x": 1140,
+          "y": 190,
+          "label": "POS terminal",
+          "color": "#ffca70",
+          "meta": {
+            "role": "wired",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Checkout",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wired endpoint · POS terminal",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap1",
+          "type": "ap",
+          "x": 1220,
+          "y": 270,
+          "label": "AP 01",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "ap",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Checkout",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless access point · AP 01",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi1",
+          "type": "mobile",
+          "x": 1540,
+          "y": 270,
+          "label": "Mobile POS",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Checkout",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless client · Mobile POS",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access2",
+          "type": "switch",
+          "x": 1080,
+          "y": 450,
+          "label": "Access 02",
+          "color": "#b797ff",
+          "meta": {
+            "role": "access",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Sales floor",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Access switch · Access 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired2",
+          "type": "iot",
+          "x": 1300,
+          "y": 410,
+          "label": "Signage",
+          "color": "#ffca70",
+          "meta": {
+            "role": "wired",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Sales floor",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wired endpoint · Signage",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap2",
+          "type": "ap",
+          "x": 1380,
+          "y": 490,
+          "label": "AP 02",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "ap",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Sales floor",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless access point · AP 02",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi2",
+          "type": "mobile",
+          "x": 1540,
+          "y": 490,
+          "label": "Sales tablet",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Sales floor",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless client · Sales tablet",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access3",
+          "type": "switch",
+          "x": 1080,
+          "y": 670,
+          "label": "Access 03",
+          "color": "#ff83bc",
+          "meta": {
+            "role": "access",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Stockroom",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Access switch · Access 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired3",
+          "type": "printer",
+          "x": 1300,
+          "y": 630,
+          "label": "Label printer",
+          "color": "#ffca70",
+          "meta": {
+            "role": "wired",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Stockroom",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wired endpoint · Label printer",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap3",
+          "type": "ap",
+          "x": 1380,
+          "y": 710,
+          "label": "AP 03",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "ap",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Stockroom",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless access point · AP 03",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi3",
+          "type": "mobile",
+          "x": 1540,
+          "y": 710,
+          "label": "Stock scanner",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Stockroom",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless client · Stock scanner",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "access4",
+          "type": "switch",
+          "x": 920,
+          "y": 890,
+          "label": "Access 04",
+          "color": "#b797ff",
+          "meta": {
+            "role": "access",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Security",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Access switch · Access 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wired4",
+          "type": "camera",
+          "x": 1140,
+          "y": 850,
+          "label": "IP camera",
+          "color": "#ffca70",
+          "meta": {
+            "role": "wired",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Security",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wired endpoint · IP camera",
+          "labelPlacement": "n",
+          "labelOffset": -33
+        },
+        {
+          "id": "ap4",
+          "type": "ap",
+          "x": 1220,
+          "y": 930,
+          "label": "AP 04",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "ap",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Security",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless access point · AP 04",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        },
+        {
+          "id": "wifi4",
+          "type": "voip",
+          "x": 1540,
+          "y": 930,
+          "label": "Patrol radio",
+          "color": "#66e9ff",
+          "meta": {
+            "role": "wireless",
+            "site": "Chicago",
+            "code": "BR-07",
+            "area": "Security",
+            "architecture": "Collapsed core"
+          },
+          "labelColor": "#edf5fc",
+          "tooltip": "Chicago · Wireless client · Patrol radio",
+          "labelPlacement": "s",
+          "labelOffset": 41
+        }
+      ],
+      "links": [
+        {
+          "id": "sdwan-edge1",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge1",
+          "color": "#ff83bc",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Chicago · SD-WAN ↔ Edge 01 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "sdwan-edge2",
+          "type": "tunnel",
+          "from": "sdwan",
+          "to": "edge2",
+          "color": "#ff83bc",
+          "layer": "sdwan",
+          "transport": "SD-WAN",
+          "tooltip": "Chicago · SD-WAN ↔ Edge 02 · SD-WAN",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w",
+          "dots": true,
+          "flowSpeed": 4.8,
+          "flowParticles": 2
+        },
+        {
+          "id": "internet-edge1",
+          "type": "line",
+          "from": "internet",
+          "to": "edge1",
+          "color": "#b797ff",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Internet ↔ Edge 01 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "internet-edge2",
+          "type": "line",
+          "from": "internet",
+          "to": "edge2",
+          "color": "#b797ff",
+          "layer": "internet",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Internet ↔ Edge 02 · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "edge1-core1",
+          "type": "line",
+          "from": "edge1",
+          "to": "core1",
+          "color": "#ff83bc",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Edge 01 ↔ Core 01 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "edge1-core2",
+          "type": "line",
+          "from": "edge1",
+          "to": "core2",
+          "color": "#ff83bc",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Edge 01 ↔ Core 02 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "edge2-core1",
+          "type": "line",
+          "from": "edge2",
+          "to": "core1",
+          "color": "#b797ff",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Edge 02 ↔ Core 01 · Ethernet",
+          "opacity": 0.76,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "edge2-core2",
+          "type": "line",
+          "from": "edge2",
+          "to": "core2",
+          "color": "#b797ff",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Edge 02 ↔ Core 02 · Ethernet",
+          "opacity": 0.96,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core1-access1",
+          "type": "line",
+          "from": "core1",
+          "to": "access1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 01 ↔ Access 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core2-access1",
+          "type": "line",
+          "from": "core2",
+          "to": "access1",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 02 ↔ Access 01 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access1-wired1",
+          "type": "line",
+          "from": "access1",
+          "to": "wired1",
+          "color": "#ffca70",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Access 01 ↔ POS terminal · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access1-ap1",
+          "type": "poe",
+          "from": "access1",
+          "to": "ap1",
+          "color": "#66e9ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Chicago · Access 01 ↔ AP 01 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap1-wifi1",
+          "type": "wifi",
+          "from": "ap1",
+          "to": "wifi1",
+          "color": "#66e9ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Chicago · AP 01 ↔ Mobile POS · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core1-access2",
+          "type": "line",
+          "from": "core1",
+          "to": "access2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 01 ↔ Access 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core2-access2",
+          "type": "line",
+          "from": "core2",
+          "to": "access2",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 02 ↔ Access 02 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access2-wired2",
+          "type": "line",
+          "from": "access2",
+          "to": "wired2",
+          "color": "#ffca70",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Access 02 ↔ Signage · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access2-ap2",
+          "type": "poe",
+          "from": "access2",
+          "to": "ap2",
+          "color": "#66e9ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Chicago · Access 02 ↔ AP 02 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap2-wifi2",
+          "type": "wifi",
+          "from": "ap2",
+          "to": "wifi2",
+          "color": "#66e9ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Chicago · AP 02 ↔ Sales tablet · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core1-access3",
+          "type": "line",
+          "from": "core1",
+          "to": "access3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 01 ↔ Access 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core2-access3",
+          "type": "line",
+          "from": "core2",
+          "to": "access3",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 02 ↔ Access 03 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access3-wired3",
+          "type": "line",
+          "from": "access3",
+          "to": "wired3",
+          "color": "#ffca70",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Access 03 ↔ Label printer · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access3-ap3",
+          "type": "poe",
+          "from": "access3",
+          "to": "ap3",
+          "color": "#66e9ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Chicago · Access 03 ↔ AP 03 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap3-wifi3",
+          "type": "wifi",
+          "from": "ap3",
+          "to": "wifi3",
+          "color": "#66e9ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Chicago · AP 03 ↔ Stock scanner · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core1-access4",
+          "type": "line",
+          "from": "core1",
+          "to": "access4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 01 ↔ Access 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "core2-access4",
+          "type": "line",
+          "from": "core2",
+          "to": "access4",
+          "color": "#a1c1e0",
+          "layer": "fabric",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Core 02 ↔ Access 04 · Ethernet",
+          "opacity": 0.83,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access4-wired4",
+          "type": "line",
+          "from": "access4",
+          "to": "wired4",
+          "color": "#ffca70",
+          "layer": "lan",
+          "transport": "Ethernet",
+          "tooltip": "Chicago · Access 04 ↔ IP camera · Ethernet",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "access4-ap4",
+          "type": "poe",
+          "from": "access4",
+          "to": "ap4",
+          "color": "#66e9ff",
+          "layer": "power",
+          "transport": "PoE",
+          "tooltip": "Chicago · Access 04 ↔ AP 04 · PoE",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        },
+        {
+          "id": "ap4-wifi4",
+          "type": "wifi",
+          "from": "ap4",
+          "to": "wifi4",
+          "color": "#66e9ff",
+          "layer": "wifi",
+          "transport": "Wi-Fi",
+          "tooltip": "Chicago · AP 04 ↔ Patrol radio · Wi-Fi",
+          "opacity": 0.9,
+          "strokeWidth": 2.2,
+          "fromPort": "e",
+          "toPort": "w"
+        }
+      ],
+      "anchors": [],
+      "zones": [
+        {
+          "id": "area1",
+          "nodes": [
+            "access1",
+            "wired1",
+            "ap1",
+            "wifi1"
+          ],
+          "label": "Checkout",
+          "color": "#ff83bc",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Checkout"
+        },
+        {
+          "id": "area2",
+          "nodes": [
+            "access2",
+            "wired2",
+            "ap2",
+            "wifi2"
+          ],
+          "label": "Sales floor",
+          "color": "#b797ff",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Sales floor"
+        },
+        {
+          "id": "area3",
+          "nodes": [
+            "access3",
+            "wired3",
+            "ap3",
+            "wifi3"
+          ],
+          "label": "Stockroom",
+          "color": "#ff83bc",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Stockroom"
+        },
+        {
+          "id": "area4",
+          "nodes": [
+            "access4",
+            "wired4",
+            "ap4",
+            "wifi4"
+          ],
+          "label": "Security",
+          "color": "#b797ff",
+          "borderStyle": "solid",
+          "padding": 14,
+          "labelAlign": "left",
+          "paddingTop": 32,
+          "tooltip": "Security"
+        }
+      ],
+      "flowPaths": [
+        {
+          "id": "route1",
+          "waypoints": [
+            "wifi1",
+            "ap1",
+            "access1",
+            "core1",
+            "edge1",
+            "sdwan"
+          ],
+          "followLinks": true,
+          "color": "#ff83bc",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        },
+        {
+          "id": "route4",
+          "waypoints": [
+            "wifi4",
+            "ap4",
+            "access4",
+            "core2",
+            "edge2",
+            "internet"
+          ],
+          "followLinks": true,
+          "color": "#b797ff",
+          "animation": "particles",
+          "speed": "medium",
+          "width": 2,
+          "opacity": 0.96,
+          "layer": "traces"
+        }
+      ],
+      "policyMarkers": [],
+      "duration": 9000,
+      "transition": "fade",
+      "lineJumps": "gap",
+      "caption": "Dual uplinks connect four departments to the collapsed core. Checkout, cameras and stock control share the access layer."
+    }
+  ],
+  "customNodes": [],
+  "sheet": {
+    "size": "custom",
+    "border": false,
+    "titleBlock": {
+      "show": false
+    }
+  },
+  "palette": {
+    "id": "custom",
+    "accent": "#ff83bc",
+    "secondary": "#b797ff",
+    "name": "Atlas 07"
+  },
+  "layers": [
+    {
+      "id": "internet",
+      "name": "Internet underlay",
+      "kind": "underlay",
+      "color": "#b797ff",
+      "defaultVisible": true
+    },
+    {
+      "id": "fabric",
+      "name": "Collapsed core",
+      "kind": "underlay",
+      "color": "#ff83bc",
+      "defaultVisible": true
+    },
+    {
+      "id": "lan",
+      "name": "Wired access",
+      "kind": "underlay",
+      "color": "#ffca70",
+      "defaultVisible": true
+    },
+    {
+      "id": "power",
+      "name": "PoE access points",
+      "kind": "underlay",
+      "color": "#66e9ff",
+      "defaultVisible": true
+    },
+    {
+      "id": "wifi",
+      "name": "Wi-Fi clients",
+      "kind": "service",
+      "color": "#66e9ff",
+      "defaultVisible": true
+    },
+    {
+      "id": "sdwan",
+      "name": "SD-WAN overlay",
+      "kind": "overlay",
+      "color": "#ff83bc",
+      "defaultVisible": true
+    },
+    {
+      "id": "traces",
+      "name": "Illustrative paths",
+      "kind": "service",
+      "color": "#ebf6ff",
+      "defaultVisible": true
+    }
+  ]
+}

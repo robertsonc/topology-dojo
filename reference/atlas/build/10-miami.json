@@ -1,0 +1,129 @@
+{
+  "slug": "10-miami",
+  "title": "Miami / Marine terminal",
+  "palette": [
+    "#3fe4fb",
+    "#52f6b1",
+    "#c69aff",
+    "#ffc264"
+  ],
+  "zones": [
+    {
+      "id": "area1",
+      "list": [
+        "leaf1",
+        "wired1",
+        "ap1",
+        "wifi1"
+      ],
+      "label": "Pier one",
+      "color": "#3fe4fb",
+      "rect": [
+        36,
+        184,
+        494,
+        376
+      ]
+    },
+    {
+      "id": "area2",
+      "list": [
+        "leaf2",
+        "wired2",
+        "ap2",
+        "wifi2"
+      ],
+      "label": "Pier two",
+      "color": "#52f6b1",
+      "rect": [
+        1150,
+        184,
+        494,
+        376
+      ]
+    },
+    {
+      "id": "area3",
+      "list": [
+        "leaf3",
+        "wired3",
+        "ap3",
+        "wifi3"
+      ],
+      "label": "Yard",
+      "color": "#3fe4fb",
+      "rect": [
+        36,
+        618,
+        494,
+        376
+      ]
+    },
+    {
+      "id": "area4",
+      "list": [
+        "leaf4",
+        "wired4",
+        "ap4",
+        "wifi4"
+      ],
+      "label": "Gatehouse",
+      "color": "#52f6b1",
+      "rect": [
+        1150,
+        618,
+        494,
+        376
+      ]
+    }
+  ],
+  "num": 10,
+  "series": "BR-18   /   IP CLOS",
+  "site": "Miami",
+  "code": "BR-18",
+  "arch": "IP Clos",
+  "stats": [
+    [
+      "02",
+      "EDGES"
+    ],
+    [
+      "02",
+      "SPINES"
+    ],
+    [
+      "04",
+      "ACCESS LEAVES"
+    ],
+    [
+      "04",
+      "APs"
+    ]
+  ],
+  "legend": [
+    [
+      "#3fe4fb",
+      "SD-WAN"
+    ],
+    [
+      "#52f6b1",
+      "Internet"
+    ],
+    [
+      "#a1c1e0",
+      "IP Clos"
+    ],
+    [
+      "#c69aff",
+      "Wired LAN"
+    ],
+    [
+      "#ffc264",
+      "PoE"
+    ],
+    [
+      "#ffc264",
+      "Wi-Fi"
+    ]
+  ]
+}
