@@ -4,7 +4,7 @@
     {
       "id": "atlas-03-seattle",
       "name": "Seattle / Design studio",
-      "viewBox": "0 0 1680 1120",
+      "viewBox": "0 0 1344 896",
       "linkAttach": {
         "pad": 2,
         "distribute": true
@@ -13,55 +13,55 @@
         {
           "id": "sdwan",
           "type": "cloud",
-          "x": 360,
-          "y": 180,
+          "x": 288,
+          "y": 122,
           "label": "SD-WAN",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "meta": {
             "role": "sdwan",
             "site": "Seattle",
             "code": "BR-01",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · SD-WAN overlay · SD-WAN",
-          "shapeWidth": 182,
-          "shapeHeight": 88,
-          "innerClouds": "none"
+          "shapeWidth": 146,
+          "shapeHeight": 70,
+          "innerClouds": "both"
         },
         {
           "id": "internet",
           "type": "cloud",
-          "x": 1320,
-          "y": 180,
+          "x": 1056,
+          "y": 122,
           "label": "Internet",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "meta": {
             "role": "internet",
             "site": "Seattle",
             "code": "BR-01",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Internet underlay · Internet",
-          "shapeWidth": 182,
-          "shapeHeight": 88,
-          "innerClouds": "none"
+          "shapeWidth": 146,
+          "shapeHeight": 70,
+          "innerClouds": "both"
         },
         {
           "id": "edge1",
           "type": "ec",
-          "x": 580,
-          "y": 320,
+          "x": 464,
+          "y": 256,
           "label": "Edge 01",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "meta": {
             "role": "edge",
             "site": "Seattle",
             "code": "BR-01",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · SD-WAN edge · Edge 01",
           "labelPlacement": "w",
           "variant": "physical",
@@ -70,17 +70,17 @@
         {
           "id": "edge2",
           "type": "ec",
-          "x": 1100,
-          "y": 320,
+          "x": 880,
+          "y": 256,
           "label": "Edge 02",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "meta": {
             "role": "edge",
             "site": "Seattle",
             "code": "BR-01",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · SD-WAN edge · Edge 02",
           "labelPlacement": "e",
           "variant": "physical",
@@ -89,17 +89,17 @@
         {
           "id": "core1",
           "type": "switchEnterprise",
-          "x": 700,
-          "y": 460,
+          "x": 560,
+          "y": 368,
           "label": "Core 01",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "meta": {
             "role": "core",
             "site": "Seattle",
             "code": "BR-01",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Collapsed core · Core 01",
           "labelPlacement": "w",
           "labelOffsetX": -56
@@ -107,17 +107,17 @@
         {
           "id": "core2",
           "type": "switchEnterprise",
-          "x": 980,
-          "y": 460,
+          "x": 784,
+          "y": 368,
           "label": "Core 02",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "meta": {
             "role": "core",
             "site": "Seattle",
             "code": "BR-01",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Collapsed core · Core 02",
           "labelPlacement": "e",
           "labelOffsetX": 56
@@ -125,10 +125,10 @@
         {
           "id": "access1",
           "type": "switch",
-          "x": 200,
-          "y": 640,
+          "x": 160,
+          "y": 512,
           "label": "Access 01",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "meta": {
             "role": "access",
             "site": "Seattle",
@@ -136,7 +136,7 @@
             "area": "Design",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Access switch · Access 01",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -144,10 +144,10 @@
         {
           "id": "wired1",
           "type": "host",
-          "x": 140,
-          "y": 800,
+          "x": 112,
+          "y": 640,
           "label": "CAD station",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Seattle",
@@ -155,7 +155,7 @@
             "area": "Design",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wired endpoint · CAD station",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -163,10 +163,10 @@
         {
           "id": "ap1",
           "type": "ap",
-          "x": 260,
-          "y": 780,
+          "x": 208,
+          "y": 624,
           "label": "AP 01",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Seattle",
@@ -174,7 +174,7 @@
             "area": "Design",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless access point · AP 01",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -182,10 +182,10 @@
         {
           "id": "wifi1",
           "type": "mobile",
-          "x": 260,
-          "y": 920,
+          "x": 208,
+          "y": 736,
           "label": "Pen tablet",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Seattle",
@@ -193,7 +193,7 @@
             "area": "Design",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless client · Pen tablet",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -201,10 +201,10 @@
         {
           "id": "access2",
           "type": "switch",
-          "x": 520,
-          "y": 640,
+          "x": 416,
+          "y": 512,
           "label": "Access 02",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "meta": {
             "role": "access",
             "site": "Seattle",
@@ -212,7 +212,7 @@
             "area": "Render farm",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Access switch · Access 02",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -220,10 +220,10 @@
         {
           "id": "wired2",
           "type": "server",
-          "x": 460,
-          "y": 800,
+          "x": 368,
+          "y": 640,
           "label": "GPU server",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Seattle",
@@ -231,7 +231,7 @@
             "area": "Render farm",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wired endpoint · GPU server",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -239,10 +239,10 @@
         {
           "id": "ap2",
           "type": "ap",
-          "x": 580,
-          "y": 780,
+          "x": 464,
+          "y": 624,
           "label": "AP 02",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Seattle",
@@ -250,7 +250,7 @@
             "area": "Render farm",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless access point · AP 02",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -258,10 +258,10 @@
         {
           "id": "wifi2",
           "type": "host",
-          "x": 580,
-          "y": 920,
+          "x": 464,
+          "y": 736,
           "label": "Operator",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Seattle",
@@ -269,7 +269,7 @@
             "area": "Render farm",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless client · Operator",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -277,10 +277,10 @@
         {
           "id": "access3",
           "type": "switch",
-          "x": 840,
-          "y": 640,
+          "x": 672,
+          "y": 512,
           "label": "Access 03",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "meta": {
             "role": "access",
             "site": "Seattle",
@@ -288,7 +288,7 @@
             "area": "Review",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Access switch · Access 03",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -296,10 +296,10 @@
         {
           "id": "wired3",
           "type": "iot",
-          "x": 780,
-          "y": 800,
+          "x": 624,
+          "y": 640,
           "label": "Studio display",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Seattle",
@@ -307,7 +307,7 @@
             "area": "Review",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wired endpoint · Studio display",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -315,10 +315,10 @@
         {
           "id": "ap3",
           "type": "ap",
-          "x": 900,
-          "y": 780,
+          "x": 720,
+          "y": 624,
           "label": "AP 03",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Seattle",
@@ -326,7 +326,7 @@
             "area": "Review",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless access point · AP 03",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -334,10 +334,10 @@
         {
           "id": "wifi3",
           "type": "mobile",
-          "x": 900,
-          "y": 920,
+          "x": 720,
+          "y": 736,
           "label": "Presenter",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Seattle",
@@ -345,7 +345,7 @@
             "area": "Review",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless client · Presenter",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -353,10 +353,10 @@
         {
           "id": "access4",
           "type": "switch",
-          "x": 1160,
-          "y": 640,
+          "x": 928,
+          "y": 512,
           "label": "Access 04",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "meta": {
             "role": "access",
             "site": "Seattle",
@@ -364,7 +364,7 @@
             "area": "Production",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Access switch · Access 04",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -372,10 +372,10 @@
         {
           "id": "wired4",
           "type": "nas",
-          "x": 1100,
-          "y": 800,
+          "x": 880,
+          "y": 640,
           "label": "Media NAS",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Seattle",
@@ -383,7 +383,7 @@
             "area": "Production",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wired endpoint · Media NAS",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -391,10 +391,10 @@
         {
           "id": "ap4",
           "type": "ap",
-          "x": 1220,
-          "y": 780,
+          "x": 976,
+          "y": 624,
           "label": "AP 04",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Seattle",
@@ -402,7 +402,7 @@
             "area": "Production",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless access point · AP 04",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -410,10 +410,10 @@
         {
           "id": "wifi4",
           "type": "host",
-          "x": 1220,
-          "y": 920,
+          "x": 976,
+          "y": 736,
           "label": "Editor",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Seattle",
@@ -421,7 +421,7 @@
             "area": "Production",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless client · Editor",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -429,10 +429,10 @@
         {
           "id": "access5",
           "type": "switch",
-          "x": 1480,
-          "y": 640,
+          "x": 1184,
+          "y": 512,
           "label": "Access 05",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "meta": {
             "role": "access",
             "site": "Seattle",
@@ -440,7 +440,7 @@
             "area": "Lounge",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Access switch · Access 05",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -448,10 +448,10 @@
         {
           "id": "wired5",
           "type": "iot",
-          "x": 1420,
-          "y": 800,
+          "x": 1136,
+          "y": 640,
           "label": "Room panel",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Seattle",
@@ -459,7 +459,7 @@
             "area": "Lounge",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wired endpoint · Room panel",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -467,10 +467,10 @@
         {
           "id": "ap5",
           "type": "ap",
-          "x": 1540,
-          "y": 780,
+          "x": 1232,
+          "y": 624,
           "label": "AP 05",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Seattle",
@@ -478,7 +478,7 @@
             "area": "Lounge",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless access point · AP 05",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -486,10 +486,10 @@
         {
           "id": "wifi5",
           "type": "mobile",
-          "x": 1540,
-          "y": 920,
+          "x": 1232,
+          "y": 736,
           "label": "Guest",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Seattle",
@@ -497,7 +497,7 @@
             "area": "Lounge",
             "architecture": "Collapsed core"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Seattle · Wireless client · Guest",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -509,74 +509,152 @@
           "type": "tunnel",
           "from": "sdwan",
           "to": "edge1",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "layer": "sdwan",
           "transport": "SD-WAN",
           "tooltip": "Seattle · SD-WAN ↔ Edge 01 · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.43,
           "strokeWidth": 2.2,
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1,
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 267,
+              "y": 176
+            },
+            {
+              "x": 294,
+              "y": 190
+            },
+            {
+              "x": 423,
+              "y": 205
+            },
+            {
+              "x": 450,
+              "y": 219
+            }
+          ]
         },
         {
           "id": "sdwan-edge2",
           "type": "tunnel",
           "from": "sdwan",
           "to": "edge2",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "layer": "sdwan",
           "transport": "SD-WAN",
           "tooltip": "Seattle · SD-WAN ↔ Edge 02 · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.43,
           "strokeWidth": 2.2,
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1,
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 322,
+              "y": 176
+            },
+            {
+              "x": 401,
+              "y": 190
+            },
+            {
+              "x": 780,
+              "y": 205
+            },
+            {
+              "x": 859,
+              "y": 219
+            }
+          ]
         },
         {
           "id": "internet-edge1",
           "type": "line",
           "from": "internet",
           "to": "edge1",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "layer": "internet",
           "transport": "Ethernet",
           "tooltip": "Seattle · Internet ↔ Edge 01 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
-          "toPort": "n"
+          "toPort": "n",
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 1022,
+              "y": 176
+            },
+            {
+              "x": 943,
+              "y": 190
+            },
+            {
+              "x": 564,
+              "y": 205
+            },
+            {
+              "x": 485,
+              "y": 219
+            }
+          ],
+          "dots": false
         },
         {
           "id": "internet-edge2",
           "type": "line",
           "from": "internet",
           "to": "edge2",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "layer": "internet",
           "transport": "Ethernet",
           "tooltip": "Seattle · Internet ↔ Edge 02 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
-          "toPort": "n"
+          "toPort": "n",
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 1077,
+              "y": 176
+            },
+            {
+              "x": 1050,
+              "y": 190
+            },
+            {
+              "x": 921,
+              "y": 205
+            },
+            {
+              "x": 894,
+              "y": 219
+            }
+          ],
+          "dots": false
         },
         {
           "id": "edge1-core1",
           "type": "line",
           "from": "edge1",
           "to": "core1",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Edge 01 ↔ Core 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -585,12 +663,12 @@
           "type": "line",
           "from": "edge1",
           "to": "core2",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Edge 01 ↔ Core 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -599,12 +677,12 @@
           "type": "line",
           "from": "edge2",
           "to": "core1",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Edge 02 ↔ Core 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -613,12 +691,12 @@
           "type": "line",
           "from": "edge2",
           "to": "core2",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Edge 02 ↔ Core 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -627,21 +705,29 @@
           "type": "line",
           "from": "core1",
           "to": "access1",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 01 ↔ Access 01 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 496
+              "x": 523,
+              "y": 397
             },
             {
-              "x": 200,
-              "y": 570
+              "x": 458,
+              "y": 413
+            },
+            {
+              "x": 227,
+              "y": 446
+            },
+            {
+              "x": 162,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -652,21 +738,29 @@
           "type": "line",
           "from": "core2",
           "to": "access1",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 02 ↔ Access 01 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 496
+              "x": 741,
+              "y": 397
             },
             {
-              "x": 200,
-              "y": 570
+              "x": 641,
+              "y": 413
+            },
+            {
+              "x": 287,
+              "y": 446
+            },
+            {
+              "x": 187,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -677,12 +771,12 @@
           "type": "line",
           "from": "access1",
           "to": "wired1",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Seattle · Access 01 ↔ CAD station · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -691,7 +785,7 @@
           "type": "poe",
           "from": "access1",
           "to": "ap1",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Seattle · Access 01 ↔ AP 01 · PoE",
@@ -705,7 +799,7 @@
           "type": "wifi",
           "from": "ap1",
           "to": "wifi1",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Seattle · AP 01 ↔ Pen tablet · Wi-Fi",
@@ -719,21 +813,29 @@
           "type": "line",
           "from": "core1",
           "to": "access2",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 01 ↔ Access 02 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 496
+              "x": 543,
+              "y": 397
             },
             {
-              "x": 520,
-              "y": 570
+              "x": 519,
+              "y": 413
+            },
+            {
+              "x": 434,
+              "y": 446
+            },
+            {
+              "x": 410,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -744,21 +846,29 @@
           "type": "line",
           "from": "core2",
           "to": "access2",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 02 ↔ Access 02 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 496
+              "x": 761,
+              "y": 397
             },
             {
-              "x": 520,
-              "y": 570
+              "x": 702,
+              "y": 413
+            },
+            {
+              "x": 494,
+              "y": 446
+            },
+            {
+              "x": 436,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -769,12 +879,12 @@
           "type": "line",
           "from": "access2",
           "to": "wired2",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Seattle · Access 02 ↔ GPU server · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -783,7 +893,7 @@
           "type": "poe",
           "from": "access2",
           "to": "ap2",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Seattle · Access 02 ↔ AP 02 · PoE",
@@ -797,7 +907,7 @@
           "type": "wifi",
           "from": "ap2",
           "to": "wifi2",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Seattle · AP 02 ↔ Operator · Wi-Fi",
@@ -811,21 +921,29 @@
           "type": "line",
           "from": "core1",
           "to": "access3",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 01 ↔ Access 03 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 496
+              "x": 563,
+              "y": 397
             },
             {
-              "x": 840,
-              "y": 570
+              "x": 581,
+              "y": 413
+            },
+            {
+              "x": 642,
+              "y": 446
+            },
+            {
+              "x": 659,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -836,21 +954,29 @@
           "type": "line",
           "from": "core2",
           "to": "access3",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 02 ↔ Access 03 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 496
+              "x": 781,
+              "y": 397
             },
             {
-              "x": 840,
-              "y": 570
+              "x": 763,
+              "y": 413
+            },
+            {
+              "x": 702,
+              "y": 446
+            },
+            {
+              "x": 685,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -861,12 +987,12 @@
           "type": "line",
           "from": "access3",
           "to": "wired3",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Seattle · Access 03 ↔ Studio display · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -875,7 +1001,7 @@
           "type": "poe",
           "from": "access3",
           "to": "ap3",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Seattle · Access 03 ↔ AP 03 · PoE",
@@ -889,7 +1015,7 @@
           "type": "wifi",
           "from": "ap3",
           "to": "wifi3",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Seattle · AP 03 ↔ Presenter · Wi-Fi",
@@ -903,21 +1029,29 @@
           "type": "line",
           "from": "core1",
           "to": "access4",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 01 ↔ Access 04 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 496
+              "x": 583,
+              "y": 397
             },
             {
-              "x": 1160,
-              "y": 570
+              "x": 642,
+              "y": 413
+            },
+            {
+              "x": 850,
+              "y": 446
+            },
+            {
+              "x": 908,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -928,21 +1062,29 @@
           "type": "line",
           "from": "core2",
           "to": "access4",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 02 ↔ Access 04 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 496
+              "x": 801,
+              "y": 397
             },
             {
-              "x": 1160,
-              "y": 570
+              "x": 825,
+              "y": 413
+            },
+            {
+              "x": 910,
+              "y": 446
+            },
+            {
+              "x": 934,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -953,12 +1095,12 @@
           "type": "line",
           "from": "access4",
           "to": "wired4",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Seattle · Access 04 ↔ Media NAS · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -967,7 +1109,7 @@
           "type": "poe",
           "from": "access4",
           "to": "ap4",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Seattle · Access 04 ↔ AP 04 · PoE",
@@ -981,7 +1123,7 @@
           "type": "wifi",
           "from": "ap4",
           "to": "wifi4",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Seattle · AP 04 ↔ Editor · Wi-Fi",
@@ -995,21 +1137,29 @@
           "type": "line",
           "from": "core1",
           "to": "access5",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 01 ↔ Access 05 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 496
+              "x": 603,
+              "y": 397
             },
             {
-              "x": 1480,
-              "y": 570
+              "x": 703,
+              "y": 413
+            },
+            {
+              "x": 1057,
+              "y": 446
+            },
+            {
+              "x": 1157,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -1020,21 +1170,29 @@
           "type": "line",
           "from": "core2",
           "to": "access5",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Seattle · Core 02 ↔ Access 05 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 496
+              "x": 821,
+              "y": 397
             },
             {
-              "x": 1480,
-              "y": 570
+              "x": 886,
+              "y": 413
+            },
+            {
+              "x": 1117,
+              "y": 446
+            },
+            {
+              "x": 1182,
+              "y": 463
             }
           ],
           "fromPort": "s",
@@ -1045,12 +1203,12 @@
           "type": "line",
           "from": "access5",
           "to": "wired5",
-          "color": "#b8e274",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Seattle · Access 05 ↔ Room panel · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -1059,7 +1217,7 @@
           "type": "poe",
           "from": "access5",
           "to": "ap5",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Seattle · Access 05 ↔ AP 05 · PoE",
@@ -1073,7 +1231,7 @@
           "type": "wifi",
           "from": "ap5",
           "to": "wifi5",
-          "color": "#ffbe73",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Seattle · AP 05 ↔ Guest · Wi-Fi",
@@ -1094,11 +1252,11 @@
             "wifi1"
           ],
           "label": "Design",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Design"
         },
         {
@@ -1110,11 +1268,11 @@
             "wifi2"
           ],
           "label": "Render farm",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Render farm"
         },
         {
@@ -1126,11 +1284,11 @@
             "wifi3"
           ],
           "label": "Review",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Review"
         },
         {
@@ -1142,11 +1300,11 @@
             "wifi4"
           ],
           "label": "Production",
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Production"
         },
         {
@@ -1158,11 +1316,11 @@
             "wifi5"
           ],
           "label": "Lounge",
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Lounge"
         }
       ],
@@ -1178,11 +1336,11 @@
             "sdwan"
           ],
           "followLinks": true,
-          "color": "#4bfaaf",
+          "color": "#70d2bf",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         },
         {
@@ -1196,11 +1354,11 @@
             "internet"
           ],
           "followLinks": true,
-          "color": "#52cbff",
+          "color": "#96bcd7",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         }
       ],
@@ -1221,51 +1379,51 @@
   },
   "palette": {
     "id": "custom",
-    "accent": "#4bfaaf",
-    "secondary": "#52cbff",
-    "name": "Atlas 03"
+    "accent": "#70d2bf",
+    "secondary": "#96bcd7",
+    "name": "Graphite"
   },
   "layers": [
     {
       "id": "internet",
       "name": "Internet underlay",
       "kind": "underlay",
-      "color": "#52cbff",
+      "color": "#96bcd7",
       "defaultVisible": true
     },
     {
       "id": "fabric",
       "name": "Collapsed core",
       "kind": "underlay",
-      "color": "#4bfaaf",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {
       "id": "lan",
       "name": "Wired access",
       "kind": "underlay",
-      "color": "#b8e274",
+      "color": "#b4cbd0",
       "defaultVisible": true
     },
     {
       "id": "power",
       "name": "PoE access points",
       "kind": "underlay",
-      "color": "#ffbe73",
+      "color": "#d4b284",
       "defaultVisible": true
     },
     {
       "id": "wifi",
       "name": "Wi-Fi clients",
       "kind": "service",
-      "color": "#ffbe73",
+      "color": "#d4b284",
       "defaultVisible": true
     },
     {
       "id": "sdwan",
       "name": "SD-WAN overlay",
       "kind": "overlay",
-      "color": "#4bfaaf",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {

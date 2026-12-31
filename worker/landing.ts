@@ -1,6 +1,6 @@
-import { fabric, paths, firstPath, reviewOptions } from './landing-fabric.js';
+import { paths, firstPath, reviewOptions } from './landing-fabric.js';
 
-// The build copies only these examples from reference/atlas/json for download.
+// The build renders only these examples and serves their original JSON.
 // slug, title, design, and alternative text for the illustration
 export const SHOWCASE = [
   [
@@ -162,9 +162,9 @@ function arrows(subject: string): string {
 const cards = SHOWCASE.map(
   ([slug, title, category, alt]) => `
   <article class="card">
-    <a class="preview" href="/landing/stills/${slug}.webp" data-loop="/showcase/${slug}.webp" aria-label="Preview ${title}">
+    <a class="preview" href="/landing/atlas/${slug}.svg" data-loop="/landing/atlas/${slug}-play.svg" aria-label="Preview ${title}">
       <div class="picture">
-        <img src="/landing/stills/${slug}.webp" alt="${alt}" loading="lazy" width="900" height="600">
+        <img src="/landing/atlas/${slug}.svg" alt="${alt}" loading="lazy" width="1680" height="1120">
         <span class="magnify">${icon('expand')}</span>
       </div>
       <h3>${title}</h3>
@@ -192,14 +192,17 @@ const examples = `<section id="examples" aria-labelledby="gallery-heading">
         <button type="button" autofocus class="square close" aria-label="Close preview">${icon('close')}</button>
       </div>
     </div>
-    <img class="detail" alt="">
+    <div class="viewer" tabindex="0" role="region" aria-labelledby="preview-name">
+      <img class="detail" alt="">
+    </div>
     <div class="dialog-info">
       <p id="preview-info"></p>
       <div class="actions">
+        <button type="button" class="button secondary zoom" aria-label="Zoom in" aria-pressed="false" title="Zoom in">${icon('expand')}</button>
         <button type="button" class="button secondary play" aria-pressed="false"><span>${icon('play')} Play paths</span><span>${icon('stop')} Stop paths</span></button>
         <a class="button primary" id="download" download>${icon('download')} Download JSON</a>
       </div>
-      <p class="hint">Save your current work, then use <strong>File → Open</strong> in Topology Dojo. The editor uses its own device symbols.</p>
+      <p class="hint">To edit this diagram, save your current work and open the JSON in Topology Dojo with <strong>File → Open</strong>.</p>
     </div>
   </dialog>
 </section>`;
@@ -211,7 +214,7 @@ const drawing = `<figure class="sheet" id="example-sheet" data-route="path1">
     <span class="proposal-note" hidden>New links</span>
     <a class="download original" href="/landing/kansas-city.json" download="kansas-city.json" aria-label="Download editable Kansas City JSON" title="Download JSON to open with File → Open">${icon('download')} JSON</a>
   </figcaption>
-  <div class="paper">${fabric}</div>
+  <img class="fabric" src="/landing/fabric/path1.svg" alt="App 01 to DB 02 through Spine 01 in a two-spine, four-leaf fabric.">
   <div class="trace" data-view="human">
     <span>${icon('path')} App 01 <span class="direction">→</span> DB 02</span>
     <div class="choices enhanced" role="group" aria-label="Select an example path">${paths}</div>
@@ -257,8 +260,8 @@ export function landingPage(o: LandingOptions): Response {
 <meta name="theme-color" content="#091219">
 <meta name="description" content="Draw network topologies by hand, co-author a cloud diagram with your agent, or build and export diagrams through MCP.">
 <title>Topology Dojo · Network diagram editor</title>
-<link rel="stylesheet" href="/landing/graphite.css">
-<script defer src="/landing/graphite.js"></script>
+<link rel="stylesheet" href="/landing/graphite.css?v=2">
+<script defer src="/landing/graphite.js?v=2"></script>
 </head>
 <body id="top">
 <header><div class="wrap bar">

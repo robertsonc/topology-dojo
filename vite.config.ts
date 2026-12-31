@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { CSP } from './worker/csp.js';
-import { SHOWCASE } from './worker/landing.js';
-import { reviewedDiagram } from './worker/landing-proposal.js';
+import { landingAssets } from './scripts/landing-assets.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 
@@ -45,25 +44,33 @@ function vendorCacheBust(): Plugin {
   };
 }
 
-/** Publish only the editable diagrams listed on the landing page. */
-function atlasDownloads(): Plugin {
+/** Serve the same finite set of editable documents and renders in dev and production. */
+function landingDiagrams(): Plugin {
   return {
-    name: 'atlas-downloads',
-    apply: 'build',
+    name: 'landing-diagrams',
+    configureServer(server) {
+      let assets: ReturnType<typeof landingAssets> | undefined;
+      server.watcher.on('change', (file) => {
+        if (file.includes('/reference/atlas/json/')) assets = undefined;
+      });
+      server.middlewares.use((req, res, next) => {
+        const path = req.url?.split('?')[0];
+        if (!path || !/^\/landing\/(atlas|review|fabric)\//.test(path))
+          return next();
+        // Never use the request path as a disk path.
+        const source = (assets ??= landingAssets()).get(path);
+        if (source === undefined) return next();
+        res.setHeader('Content-Security-Policy', CSP);
+        res.setHeader(
+          'Content-Type',
+          path.endsWith('.svg') ? 'image/svg+xml' : 'application/json',
+        );
+        res.end(source);
+      });
+    },
     generateBundle() {
-      for (const [slug] of SHOWCASE) {
-        this.emitFile({
-          type: 'asset',
-          fileName: `landing/atlas/${slug}.json`,
-          source: readFileSync(`${ROOT}reference/atlas/json/${slug}.json`),
-        });
-      }
-      for (const selection of [1, 2, 3] as const) {
-        this.emitFile({
-          type: 'asset',
-          fileName: `landing/review/kansas-city-${selection}.json`,
-          source: reviewedDiagram(selection),
-        });
+      for (const [path, source] of landingAssets()) {
+        this.emitFile({ type: 'asset', fileName: path.slice(1), source });
       }
     },
   };
@@ -71,7 +78,7 @@ function atlasDownloads(): Plugin {
 
 export default defineConfig({
   root: '.',
-  plugins: [vendorCacheBust(), atlasDownloads()],
+  plugins: [vendorCacheBust(), landingDiagrams()],
   // What the Worker sends with the app in production (worker/csp.ts).
   server: { headers: { 'content-security-policy': CSP } },
   preview: { headers: { 'content-security-policy': CSP } },
