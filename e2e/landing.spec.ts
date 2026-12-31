@@ -96,3 +96,30 @@ test('review is local and only the chosen uplinks are shown', async ({
   await expect(mode('Via Spine 01')).toBeVisible();
   expect(calls).toEqual([]);
 });
+
+test('guests can read the privacy policy and find the deletion contact without signing in', async ({
+  page,
+}) => {
+  await page.goto('/landing-test');
+  await page
+    .getByRole('contentinfo')
+    .getByRole('link', { name: 'Privacy Policy' })
+    .click();
+  await expect(page).toHaveURL(/\/privacy\/$/);
+  await expect(page.getByText('Draft for review')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Privacy Policy', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Signing in with Google' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'dojo@harnessed.cloud' }),
+  ).toHaveAttribute('href', 'mailto:dojo@harnessed.cloud');
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});

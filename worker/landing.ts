@@ -129,6 +129,7 @@ function actions(o: LandingOptions): string {
     <div class="actions">
       <a class="button primary" href="${o.authHref}" aria-label="Sign in with GitHub to enter Topology Dojo">${github} Sign in with GitHub</a>
     </div>
+    <p class="hint">We use your account ID and available display name to identify you. <a href="/privacy/">Privacy Policy</a></p>
     <p class="hint"><a href="${o.tryHref}">Or continue without an account.</a></p>`;
   return `
     <div data-view="human">
@@ -283,6 +284,7 @@ export function landingPage(o: LandingOptions): Response {
 </main>
 <footer><div class="wrap">
   <p>Sign in with GitHub for cloud diagrams, revision history, and share links.</p>
+  <a class="text-link" href="/privacy/">Privacy Policy</a>
   <a class="text-link" href="${repo}">${github} Source code ${icon('external')}</a>
 </div></footer>
 </body></html>`;

@@ -39,6 +39,7 @@ describe('GET /login', () => {
     expect(res.headers.get('content-type')).toContain('text/html');
     const body = await res.text();
     expect(body).toContain('Sign in with GitHub');
+    expect(body).toContain('href="/privacy/"');
     expect(body).toContain('/auth/github?go=%2F');
   });
 
