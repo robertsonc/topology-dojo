@@ -539,7 +539,10 @@ export function editTools(options: EditToolOptions): ToolDef[] {
 
       // A model takes "2 hubs" for two links to each of them.
       const several =
-        options.request === undefined || asksForSeveral(options.request);
+        options.request === undefined ||
+        asksForSeveral(options.request) ||
+        // "Make that four" is about what was said before.
+        !addsToNetwork(options.request);
       const timesOf = (count = 1): number => (several ? count : 1);
       const isNew = (id: string): boolean =>
         !before?.nodes.some((n) => n.id === id);

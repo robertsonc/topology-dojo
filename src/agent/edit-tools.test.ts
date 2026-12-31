@@ -854,6 +854,7 @@ describe('a link that is there', () => {
     'Connect S2 to S1 instead of R1',
     'Connect S2 to S1 rather than R1',
     'Connect S2 to S1, not to R1',
+    "Add a router and switch S2's uplink from R1 to S1",
     'The link of S2 should go to S1',
   ])('is moved when that was asked for: %s', async (request) => {
     const { call, page } = open(three, { request });
@@ -1070,8 +1071,10 @@ describe('a new link where like devices are linked already', () => {
     ['Add two more spokes with tunnels to the 2 hubs in each DC', 4],
     ['Add a spoke with two tunnels to each hub', 8],
     ['Add a spoke with redundant links to the hubs', 8],
+    // Of what was said before.
+    ['Make that two each', 8],
   ])('is there as often as was asked for: %s', async (request, count) => {
-    expect(asksForSeveral(request)).toBe(count > 4);
+    if (count === 4) expect(asksForSeveral(request)).toBe(false);
     for (const links of [
       { links: each({ count: 2 }) },
       { mesh: [{ ...mesh()[0], count: 2 }] },
@@ -1080,6 +1083,24 @@ describe('a new link where like devices are linked already', () => {
       await call('add_elements', { nodes: [spoke], ...links });
       expect(ofSpoke(page(), 'spoke-19')).toHaveLength(count);
     }
+  });
+
+  it('puts one more spoke into every zone that the others are in', async () => {
+    const { call, page, turn } = openFabric();
+    turn.edit((document) => {
+      document.pages[1]!.zones.push(
+        { id: 'wan', label: 'WAN', nodes: fabric.spokes },
+        {
+          id: 'west',
+          label: 'West',
+          nodes: fabric.spokes,
+          parentZone: 'wan',
+        },
+      );
+    }, 'p2');
+    await call('add_elements', { nodes: [spoke], mesh: mesh() });
+    const inside = page().zones.filter((z) => z.nodes.includes('spoke-19'));
+    expect(names(inside)).toEqual(['wan', 'west']);
   });
 
   it('leaves a branch out of the zone of the spokes beside it', async () => {

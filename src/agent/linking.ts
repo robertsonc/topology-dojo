@@ -37,6 +37,7 @@ const kindOf = (node: { id: string; label?: string }): string =>
  */
 export const onlyConnects = (request: string): boolean =>
   /\b(connect|add|attach|hook)\b/i.test(request) &&
+  !/\bswitch(es|ing)?\b[^.;]*\bfrom\b[^.;]*\bto\b/i.test(request) &&
   !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|rather|not|no longer|swap|change|away)\b/i.test(
     request,
   );

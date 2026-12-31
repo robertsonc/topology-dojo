@@ -677,6 +677,7 @@ describe('a request that adds to a network', () => {
     'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, connect 18 spokes to all hubs',
     'Add 2 data centers with 2 spines each and 18 spokes',
     'Add another data center with 2 hubs',
+    'Add our new fabric with two leaves and two hubs',
     'Build 2 identical data centers with 2 border leaves each and 18 spokes, and connect the spokes to both hubs',
     'Add 2 brand new regional DCs and connect them to the hubs',
     'Add a third DC with border leaves and hubs',
