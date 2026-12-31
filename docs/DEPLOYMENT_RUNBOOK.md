@@ -239,10 +239,16 @@ npm run test:e2e
 npx wrangler deploy --env staging --dry-run
 ```
 
-This mirrors the CI `check` and `e2e` jobs (`ci.yml`). CI additionally runs
-the Python catalog reference tools inside `check` and a third job, `visio`
-(the `.vsdx` export opened in LibreOffice), which need Python 3.12 and
+CI also runs the Python catalog reference tools inside `check` and opens
+the `.vsdx` export in LibreOffice in `visio`. These need Python 3.12 and
 LibreOffice respectively.
+
+Pull requests, staging and releases split the full Playwright suite across
+four parallel `browser` jobs. The required `e2e` check passes only when all
+four succeed. For a failure, inspect the failing browser job and download
+its `playwright-report-<shard>` artifact. To reproduce shard 2 locally on
+the same commit, run `npm run test:e2e -- --shard=2/4`. Omit the shard
+argument to run the full suite.
 
 The dry run validates bundling but does not prove remote bindings or apply a
 migration.
@@ -262,8 +268,8 @@ Review the effective configuration before continuing:
 
 Dispatch [`deploy-staging.yml`](../.github/workflows/deploy-staging.yml)
 (`workflow_dispatch`, optional `ref` input — defaults to the ref the run was
-dispatched on). It re-runs `ci.yml` (all three jobs: `check`, `e2e`,
-`visio`) against the resolved commit, then deploys through the shared
+dispatched on). It re-runs `ci.yml` against the resolved commit, including
+the browser shards, then deploys through the shared
 [`deploy-worker.yml`](../.github/workflows/deploy-worker.yml). The
 underlying command is:
 
