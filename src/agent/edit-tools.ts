@@ -27,6 +27,7 @@ import type { ToolDef } from '../mcp/tools.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import { pageFramedForExport } from '../render/content-bounds.js';
 import type { LinkConfig } from '../vendor/topology-ds.js';
+import { likeOthers, refuseLinkFields } from './linking.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
 /** Elements one call may name, of each sort. */
@@ -60,6 +61,13 @@ const count = z
     'How many alike the two are to have, e.g. 2 in parallel. Default 1.',
   );
 
+const linkType = z
+  .string()
+  .optional()
+  .describe(
+    'Only if it was said. Default: as like devices are linked, or line.',
+  );
+
 const ADD = {
   nodes: z
     .array(
@@ -88,7 +96,7 @@ const ADD = {
       z.looseObject({
         from: z.string().describe('Node id.'),
         to: z.string().describe('Node id.'),
-        type: z.string().optional().describe('Default: line.'),
+        type: linkType,
         label: z.string().optional(),
         fromLabel: z.string().optional().describe('Port at the from end.'),
         toLabel: z.string().optional().describe('Port at the to end.'),
@@ -102,7 +110,7 @@ const ADD = {
       z.object({
         from: ids,
         to: ids,
-        type: z.string().optional().describe('Default: line.'),
+        type: linkType,
         count,
       }),
     )
@@ -154,7 +162,7 @@ export const EDIT_TOOLS: Readonly<Record<string, string>> = {
   add_elements:
     'Add devices, links and zones to a page. Links can name devices added in the same call.',
   change_elements:
-    'Change fields of elements that are there: label, color, type, ports, position.',
+    'Change fields of elements that are there: label, color, type, ports, position. To link two devices, use add_elements.',
   remove_elements:
     'Remove elements by id. Links of a removed device go with it.',
   build_fabric:
@@ -437,6 +445,9 @@ export interface EditToolOptions {
   onStaged: (staged: StagedWrite) => void;
   /** The counts for `build_fabric` as the request has them, where it does. */
   asRequested?: (intent: FabricIntent) => FabricIntent;
+  /** The request asks for a plain link itself, so "line" is not only what the
+   * model writes when nothing was said. */
+  plainLinks?: boolean;
   /** `build_fabric` put its network on this page. */
   onBuilt?: (pageId: string) => void;
 }
@@ -484,6 +495,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       mistakes.each(given.nodes, 'nodes', (item) => {
         const id = item.id.trim();
         if (!id) throw new Error('needs an id');
+        refuseLinkFields(fieldsOf(item, 'between'), id);
         const type = item.type.trim();
         if (!getNodeType(type, document.customNodes))
           throw new Error(
@@ -518,23 +530,49 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         turn.place(page.id, id, how);
       });
 
+      const isNew = (id: string): boolean =>
+        !before?.nodes.some((n) => n.id === id);
+      /** Links that are as those of like devices are. */
+      const asOthers = new Map<LinkConfig, string>();
       const linkOf = (item: Fields): LinkConfig => {
-        const type = String(item.type ?? 'line').trim();
-        if (!getLinkType(type))
+        const given = String(item.type ?? 'line').trim();
+        if (!getLinkType(given))
           throw new Error(
-            `unknown type "${type}"; use one of the link types you were given`,
+            `unknown type "${given}"; use one of the link types you were given`,
           );
         const from = endOf(page, String(item.from));
         const to = endOf(page, String(item.to));
         if (from === to) throw new Error(`links "${from}" to itself`);
         const wanted = typeof item.id === 'string' ? item.id.trim() : '';
-        return {
+        const like = likeOthers(page, linksBefore, { from, to }, isNew);
+        const open =
+          item.type === undefined || (given === 'line' && !options.plainLinks);
+        const follows = like && (open || like.type === given);
+        let link = {
           ...fieldsOf(item, 'id', 'count'),
-          id: wanted || `${from}-${to}`,
-          type,
+          type: follows ? like.type : given,
           from,
           to,
-        };
+        } as LinkConfig;
+        if (follows) {
+          if (!like.starts) link = turned(link);
+          link = { ...like.fields, ...link };
+          const device = page.nodes.find((n) => n.id === like.device);
+          if (device && isNew(device.id) && like.labelPlacement)
+            device.labelPlacement ??= like.labelPlacement;
+        }
+        link.id = wanted || `${link.from}-${link.to}`;
+        if (follows) asOthers.set(link, like.type);
+        return link;
+      };
+      /** Whether one of two links of a pair says nothing against the other:
+       * the same one, listed again with more or less about it. */
+      const agrees = (a: LinkConfig, b: LinkConfig): boolean => {
+        const other = a.from === b.from ? b : turned(b);
+        return Object.entries(a).every(([key, value]) => {
+          const there = (other as unknown as Fields)[key];
+          return key === 'id' || there === undefined || there === value;
+        });
       };
       /** Draw `link` until there are `wanted` like it. */
       const draw = (
@@ -554,17 +592,39 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       // A small model names a pair more than once: from both of its ends, or
       // in links and in mesh. That is one link. The very same entry twice can
       // be either, so it is asked for.
+      const older = new Set(before?.links.map((l) => l.id));
       const listed = new Set<string>();
       mistakes.each(given.links, 'links', (item) => {
         const link = linkOf(item);
-        if (listed.has(said(link)))
+        const entry = said({
+          ...fieldsOf(item, 'count'),
+          from: endOf(page, item.from),
+          to: endOf(page, item.to),
+        } as LinkConfig);
+        if (listed.has(entry))
           throw new Error(
             `${link.from} – ${link.to} is listed twice; list it once, and only if several alike are meant give it a "count"`,
           );
-        listed.add(said(link));
-        draw(link, item.count ?? 1, (there) => sameLink(there, link));
+        listed.add(entry);
+        const again = (there: LinkConfig): boolean =>
+          asOthers.has(link) &&
+          !older.has(there.id) &&
+          there.type === link.type &&
+          pair(there) === pair(link) &&
+          agrees(there, link);
+        const drawn = page.links.find(again);
+        // Listed again with more about it, such as a label.
+        if (drawn)
+          Object.assign(drawn, {
+            ...(drawn.from === link.from ? link : turned(link)),
+            id: drawn.id,
+          });
+        draw(
+          link,
+          item.count ?? 1,
+          (there) => again(there) || sameLink(there, link),
+        );
       });
-      const older = new Set(before?.links.map((l) => l.id));
       mistakes.each(given.mesh, 'mesh', ({ from, to, type, count = 1 }) => {
         for (const a of from)
           for (const b of to) {
@@ -621,6 +681,13 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           nodes: page.nodes.length - counted[0],
           links: page.links.length - counted[1],
         },
+        ...(asOthers.size
+          ? {
+              linkedAsLikeDevicesAre: [...new Set(asOthers.values())].join(
+                ', ',
+              ),
+            }
+          : {}),
         ...(check.length ? { check } : {}),
         ...(thereAlready.length ? { thereAlready } : {}),
         ...(doubled.size ? { nowSeveralLinksBetween: [...doubled] } : {}),
@@ -641,6 +708,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           const fields = fieldsOf(set, 'id', 'row');
           if (!Object.keys(fields).length && !unset.length)
             throw new Error('needs "set" with fields, or "unset"');
+          if (page.nodes.some((n) => n.id === id)) refuseLinkFields(fields, id);
           for (const end of ['from', 'to'])
             if (fields[end] !== undefined)
               fields[end] = endOf(page, String(fields[end]));

@@ -63,6 +63,7 @@ import {
   requestedFabric,
   unmetRequest,
 } from '../src/agent/intent.js';
+import { saysPlainLink } from '../src/agent/linking.js';
 import { renderDocument } from './render.js';
 import { WorkspaceService, type WorkspaceUser } from './workspaces.js';
 
@@ -457,6 +458,7 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     const asked = requestedFabric(input.request);
     const toolbox = new ChatToolbox({
       asRequested: (intent) => (asked ? asRequested(asked, intent) : intent),
+      plainLinks: saysPlainLink(input.request),
       turn: work,
       openPageId: input.pageId,
       reads: service,

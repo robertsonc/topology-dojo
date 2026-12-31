@@ -4,6 +4,8 @@
  * must end up in a sensible place.
  */
 import { describe, expect, it } from 'vitest';
+import { buildFabric } from '../api/fabric.js';
+import type { LayerDef } from '../api/layers.js';
 import { analyzeLayout } from '../api/layout.js';
 import {
   blankPage,
@@ -13,14 +15,24 @@ import {
 } from '../pages/model.js';
 import { withDocumentHitBoxes } from '../render/hit-boxes.js';
 import { inspectPage } from '../render/inspect.js';
-import { ChatToolbox, WRITE_TOOL } from './chat-tools.js';
+import {
+  ChatToolbox,
+  WRITE_TOOL,
+  type ChatToolboxOptions,
+} from './chat-tools.js';
+import { saysPlainLink } from './linking.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { TurnWorkspace } from './turn-workspace.js';
 
-function open(page: Partial<Page> = {}) {
+function open(
+  page: Partial<Page> = {},
+  options: Partial<ChatToolboxOptions> = {},
+  layers?: LayerDef[],
+) {
   const document = {
     title: 'Campus',
     customNodes: [],
+    ...(layers ? { layers } : {}),
     pages: [
       { ...blankPage('Frame 1'), id: 'p1' },
       { ...blankPage('Frame 1 copy'), id: 'p2', ...page },
@@ -33,6 +45,7 @@ function open(page: Partial<Page> = {}) {
     reads: {} as never,
     renderDocument: () => '',
     consumeWrite: async () => {},
+    ...options,
   });
   const call = async (name: string, args: unknown) => {
     const outcome = await box.call(name, JSON.stringify(args));
@@ -708,6 +721,248 @@ describe('changing and removing', () => {
     });
     expect(ok).toBe(true);
     expect(page().name).toBe('DC');
+  });
+});
+
+describe('a link written as a field of a device', () => {
+  const two: Partial<Page> = {
+    nodes: [
+      { id: 's1', type: 'switch', x: 300, y: 340, label: 'Switch 1' },
+      { id: 's2', type: 'switch', x: 560, y: 340, label: 'Switch 2' },
+    ],
+  };
+
+  it.each([
+    'between',
+    'links',
+    'linkedTo',
+    'connected_to',
+    'connections',
+    'connect',
+    'from',
+    'neighbors',
+  ])(
+    'is refused with the way to do it, and nothing is changed: %s',
+    async (field) => {
+      const { call, turn } = open(two);
+      const { ok, said } = await call('change_elements', {
+        changes: [{ id: 's2', set: { label: 'Access', [field]: ['s1'] } }],
+      });
+      expect(ok).toBe(false);
+      expect(said.error).toContain(`"${field}"`);
+      expect(said.error).toContain('add_elements with {"links":[{"from":"s2"');
+      expect(turn.changesDocument()).toBe(false);
+    },
+  );
+
+  it('is refused for a new device and in an operation too', async () => {
+    const { call, turn } = open(two);
+    const calls = [
+      call('add_elements', {
+        nodes: [{ ...device('s3'), connectedTo: ['s1'] }],
+      }),
+      call(WRITE_TOOL, {
+        operations: [
+          {
+            type: 'element.patch',
+            pageId: 'p2',
+            kind: 'nodes',
+            elementId: 's2',
+            patch: { set: { between: ['s1'] } },
+          },
+        ],
+      }),
+      call(WRITE_TOOL, {
+        operations: [
+          {
+            type: 'element.add',
+            pageId: 'p2',
+            kind: 'nodes',
+            element: { ...device('s3'), x: 1, y: 1, linkedTo: 's1' },
+          },
+        ],
+      }),
+    ];
+    for (const { ok, said } of await Promise.all(calls)) {
+      expect(ok).toBe(false);
+      expect(said.error).toContain('does not link');
+    }
+    expect(turn.changesDocument()).toBe(false);
+  });
+
+  it('is not seen in the fields that devices and links do have', async () => {
+    const { call, page } = open(branch);
+    const { ok } = await call('change_elements', {
+      changes: [
+        { id: 'wan', set: { from: 'spoke', to: 'hub', transport: 'mpls' } },
+        {
+          id: 'hub',
+          set: { linkAttach: { mode: 'ports' }, meta: { peers: 2 } },
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    expect(page().links[0]).toMatchObject({ from: 'spoke', to: 'hub' });
+  });
+});
+
+describe('a new link where like devices are linked already', () => {
+  const fabric = buildFabric({
+    dcs: 2,
+    spinesPerDc: 2,
+    leavesPerDc: 2,
+    borderLeavesPerDc: 2,
+    spokes: 18,
+  });
+  const hubs = fabric.sites.flatMap((site) => site.hubs);
+  const openFabric = (options?: Partial<ChatToolboxOptions>) =>
+    open(
+      { ...structuredClone(fabric.page), id: 'p2' },
+      options,
+      structuredClone(fabric.layers),
+    );
+  const ofSpoke = (page: Page, id: string) =>
+    page.links.filter((l) => l.from === id || l.to === id);
+  const spoke = { id: 'spoke-19', type: 'ec', label: 'Spoke 19' };
+  const each = (fields: object = {}) =>
+    hubs.map((hub) => ({ from: 'spoke-19', to: hub, ...fields }));
+  const mesh = (type?: string) => [{ from: hubs, to: ['spoke-19'], type }];
+
+  it.each([
+    ['a mesh', { mesh: mesh() }],
+    ['links', { links: each() }],
+    ['links called lines', { links: each({ type: 'line' }) }],
+    ['tunnels', { links: each({ type: 'tunnel' }) }],
+    ['links and a mesh', { links: each({ label: 'WAN' }), mesh: mesh() }],
+    ['both types', { links: each({ type: 'line' }), mesh: mesh('tunnel') }],
+    [
+      'links from both ends',
+      {
+        links: [
+          ...each(),
+          ...hubs.map((hub) => ({ from: hub, to: 'spoke-19' })),
+        ],
+      },
+    ],
+  ])('is as theirs are, once, when sent as %s', async (_, links) => {
+    const { call, page } = openFabric();
+    const { ok, said } = await call('add_elements', {
+      nodes: [spoke],
+      ...links,
+    });
+    expect(ok).toBe(true);
+    expect(said).not.toHaveProperty('fixThese');
+    expect(said).toMatchObject({
+      added: { nodes: 1, links: 4 },
+      linkedAsLikeDevicesAre: 'tunnel',
+    });
+    expect(
+      inspectPage(page(), { maxPerCategory: 1_000 }).findings.filter(
+        (f) => f.severity === 'problem' && !/\bcross\b/.test(f.message),
+      ),
+    ).toEqual([]);
+    // Just as those of the spoke beside it.
+    const look = (id: string) =>
+      ofSpoke(page(), id)
+        .map(({ id: _id, label: _label, ...rest }) =>
+          JSON.stringify(Object.entries(rest).sort()).replaceAll(id, 'it'),
+        )
+        .sort();
+    expect(look('spoke-19')).toEqual(look('spoke-18'));
+  });
+
+  it('is not drawn again by a second call, which can still name it', async () => {
+    const { call, page } = openFabric();
+    await call('add_elements', { nodes: [spoke], mesh: mesh() });
+    await call('add_elements', { links: each({ label: 'WAN' }) });
+    await call('add_elements', { mesh: mesh('tunnel') });
+    const links = ofSpoke(page(), 'spoke-19');
+    expect(links).toHaveLength(4);
+    expect(links.every((l) => l.label === 'WAN' && l.type === 'tunnel')).toBe(
+      true,
+    );
+  });
+
+  it('is there several times when that was asked for', async () => {
+    const { call, page } = openFabric();
+    await call('add_elements', { nodes: [spoke], links: each({ count: 2 }) });
+    expect(ofSpoke(page(), 'spoke-19')).toHaveLength(8);
+    const named = openFabric();
+    await named.call('add_elements', {
+      nodes: [spoke],
+      links: [...each({ label: 'MPLS' }), ...each({ label: 'Internet' })],
+    });
+    expect(ofSpoke(named.page(), 'spoke-19')).toHaveLength(8);
+  });
+
+  it('is so for a device with a name of its own, by its type', async () => {
+    const { call, page } = openFabric();
+    await call('add_elements', {
+      nodes: [{ ...spoke, label: 'Denver' }],
+      mesh: mesh(),
+    });
+    expect(ofSpoke(page(), 'spoke-19').map((l) => l.type)).toEqual(
+      Array(4).fill('tunnel'),
+    );
+  });
+
+  it('is what the person says it is', async () => {
+    const plain = openFabric({ plainLinks: true });
+    await plain.call('add_elements', {
+      nodes: [spoke],
+      links: each({ type: 'line' }),
+    });
+    expect(ofSpoke(plain.page(), 'spoke-19').map((l) => l.type)).toEqual(
+      Array(4).fill('line'),
+    );
+    expect(
+      ofSpoke(plain.page(), 'spoke-19').some((l) => l.layer || l.fromPort),
+    ).toBe(false);
+  });
+
+  it('is a line where likeness says nothing', async () => {
+    const { call, page } = openFabric();
+    const { said } = await call('add_elements', {
+      nodes: [device('server-1', undefined, 'server')],
+      links: [
+        // No other server; hubs and spokes are not linked among themselves.
+        { from: 'server-1', to: 'dc1-hub-1' },
+        { from: 'dc1-hub-1', to: 'dc1-hub-2' },
+        { from: 'spoke-1', to: 'spoke-2' },
+      ],
+    });
+    expect(said).not.toHaveProperty('linkedAsLikeDevicesAre');
+    expect(
+      page()
+        .links.slice(-3)
+        .map((l) => l.type),
+    ).toEqual(['line', 'line', 'line']);
+  });
+
+  it('is a line where like devices are linked in more than one way', async () => {
+    const { call, page } = open({
+      nodes: ['hub', 'spoke-1', 'spoke-2'].map((id, i) => ({
+        ...device(id, undefined, 'ec'),
+        x: 200 + 200 * i,
+        y: 200,
+      })),
+      links: [
+        { id: 'l1', type: 'line', from: 'hub', to: 'spoke-1' },
+        { id: 't1', type: 'tunnel', from: 'hub', to: 'spoke-1' },
+      ],
+    });
+    await call('add_elements', { links: [{ from: 'hub', to: 'spoke-2' }] });
+    expect(page().links.at(-1)!.type).toBe('line');
+  });
+
+  it.each([
+    ['Add one more spoke connected to all the hubs', false],
+    ['Connect Spoke 19 to the hubs, online by tomorrow', false],
+    ['Add a spoke with a plain line to each hub', true],
+    ['Cable the new switch to both cores', true],
+    ['Add a physical link between Hub 1 and Spoke 3', true],
+  ])('reads whether a plain link was asked for: %s', (request, plain) => {
+    expect(saysPlainLink(request)).toBe(plain);
   });
 });
 
