@@ -10,10 +10,6 @@
 /vendor/*
   Cache-Control: public, max-age=31536000, immutable
 
-# Older showcase thumbnails use stable URLs.
-/showcase/*
-  Cache-Control: public, max-age=86400
-
 # Revalidate the public diagrams and their editable downloads together.
 /landing/*
   Cache-Control: public, no-cache

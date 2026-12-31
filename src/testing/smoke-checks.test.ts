@@ -13,7 +13,7 @@
  *     (docs/GAME_DAY.md). The assistant is opt-in, so its check passes either
  *     way unless it is expected to be off.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseArgs, runSmoke } from '../../scripts/smoke.mjs';
 import {
   buildWorkerBundle,
@@ -112,6 +112,35 @@ describe('smoke suite against a fully-enabled deployment', () => {
       'fault-inert',
     ]);
   }, 30_000);
+
+  it('fails a missing SVG served as SPA HTML unless the login page uses the old gallery', async () => {
+    const request = globalThis.fetch;
+    let legacy = false;
+    const stub = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation((url, init) => {
+        const path = new URL(String(url)).pathname;
+        if (path === '/landing/atlas/01-multicloud.svg')
+          return request(new URL('/missing.svg', base), init);
+        if (legacy && path === '/login')
+          return Promise.resolve(
+            new Response(
+              '<img src="/landing/stills/01-multicloud.webp">Sign in with GitHub',
+              {
+                headers: { 'content-type': 'text/html' },
+              },
+            ),
+          );
+        return request(url, init);
+      });
+    try {
+      expect(statusByName(await runSmoke(base, {})).showcase).toBe('fail');
+      legacy = true;
+      expect(statusByName(await runSmoke(base, {})).showcase).toBe('skip');
+    } finally {
+      stub.mockRestore();
+    }
+  });
 
   it('says that the assistant is on, and fails if it should be off', async () => {
     const check = async (expectAssistant?: 'on' | 'off') =>

@@ -67,7 +67,7 @@ are off in production: `API_KEYS_ENABLED` (on in staging) and
   conditional QA/UAT track before making a support claim.
 - **See who's using it**: the deployment owner has a private admin dashboard
   (login roster, per-user workspace metadata — never diagram content) behind
-  their own GitHub identity, and a pre-login showcase filmstrip demonstrates
+  their own GitHub identity, and a public gallery demonstrates
   the tool's output to visitors before they sign in.
 
 Every production deploy goes through a CI-gated, `main`-only GitHub Actions
@@ -707,17 +707,13 @@ agent-authored revision timeline entries. Still deferred: session duration /
 
 ### Public showcase
 
-_Since PR #292 (2026-11-03) the sign-in page is the cinematic landing page
-(`worker/landing.ts`, assets under `public/landing/`); the film-strip below
-is one section of it._
-
 The public front door and sign-in page share the Atlas gallery. Its ten
 animated diagrams show a four-cloud SD-WAN, a 1.6 Tb/s dark fiber link
 between two spine-leaf data centers, and eight branches split between
-collapsed core and IP Clos designs. The WebPs are public static assets
-with no dependency on a share URL. People who prefer reduced motion see
-a list of the examples. The [editable diagrams and rendering instructions](../reference/atlas/README.md)
-live outside the public assets.
+collapsed core and IP Clos designs. The build renders each still and animated
+SVG from the same JSON visitors can download. Playback starts only when
+someone chooses **Play paths**. See the [editable diagrams and rendering
+instructions](../reference/atlas/README.md).
 
 ### Phase 1 — adoption blockers (PR #283, 2026-10-23)
 

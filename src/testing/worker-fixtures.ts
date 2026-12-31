@@ -66,9 +66,9 @@ const APP_SHELL =
 const assetsStub = {
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    if (pathname.startsWith('/showcase/') && pathname.endsWith('.webp')) {
-      return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
-        headers: { 'content-type': 'image/webp' },
+    if (pathname === '/landing/atlas/01-multicloud.svg') {
+      return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        headers: { 'content-type': 'image/svg+xml' },
       });
     }
     // single-page-application not_found_handling: unknown paths serve the
