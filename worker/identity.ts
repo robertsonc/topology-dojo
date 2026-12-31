@@ -168,6 +168,8 @@ async function clientSecret(
   }
 }
 
+// Workers supports only manual and follow. Both credential-bearing requests
+// use manual and reject non-2xx responses, including redirects.
 async function githubUser(accessToken: string): Promise<SessionUser> {
   const response = await fetch('https://api.github.com/user', {
     headers: {
@@ -176,7 +178,7 @@ async function githubUser(accessToken: string): Promise<SessionUser> {
       'user-agent': 'topology-dojo',
       'x-github-api-version': '2022-11-28',
     },
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error('Profile lookup failed');
@@ -285,7 +287,7 @@ export async function finishLogin(
     const github = provider === 'github';
     const response = await fetch(providers[provider].token, {
       method: 'POST',
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
       headers: {
         accept: 'application/json',

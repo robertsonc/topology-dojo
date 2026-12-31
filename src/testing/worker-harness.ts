@@ -85,6 +85,8 @@ export interface StartMiniflareOptions {
   kvNamespaces?: string[];
   /** Plain string vars, e.g. GITHUB_CLIENT_SECRET / SESSION_HMAC_SECRET. */
   vars?: Record<string, string>;
+  /** Intercept upstream requests after workerd applies native fetch semantics. */
+  outboundService?: MiniflareOptions['outboundService'];
   compatibilityDate?: string;
 }
 
@@ -98,6 +100,7 @@ export async function startMiniflare(
   const miniflare = new Miniflare({
     scriptPath: options.bundle.path,
     modules: true,
+    outboundService: options.outboundService,
     compatibilityDate: options.compatibilityDate ?? DEFAULT_COMPATIBILITY_DATE,
     ...(options.durableObjects
       ? { durableObjects: options.durableObjects }

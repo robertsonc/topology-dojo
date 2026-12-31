@@ -1,7 +1,7 @@
 /**
  * SEC-1115-01: the MCP OAuth authorize flow, end to end through the REAL
  * `OAuthProvider` and the real default handler in Miniflare
- * (`MCP_OAUTH_FIXTURE`; GitHub's two endpoints are stubbed inside it).
+ * (`MCP_OAUTH_FIXTURE`; upstream calls go through workerd to a local service).
  *
  * Covers: a consent page of our own before any upstream redirect; the
  * approve action needs its CSRF token; the upstream state is an opaque key
@@ -66,11 +66,12 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
 
   beforeAll(async () => {
     oidc = await oidcFixture();
-    const bundle = await buildWorkerBundle(oidc.shim + MCP_OAUTH_FIXTURE, {
+    const bundle = await buildWorkerBundle(MCP_OAUTH_FIXTURE, {
       sourcefile: 'mcp-oauth-fixture.ts',
     });
     handle = await startMiniflare({
       bundle,
+      outboundService: oidc.outboundService,
       kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
       vars: {
         GITHUB_CLIENT_ID: 'gh-client',
@@ -302,6 +303,20 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
       { redirect: 'manual', headers: { cookie } },
     );
   }
+
+  it.each([
+    ['google', 'redirect'],
+    ['github', 'user-9999'],
+  ])(
+    'refuses %s upstream redirects without forwarding credentials',
+    async (provider, code) => {
+      const { url, cookie } = await webStart(provider);
+      const done = await finish(url, cookie, code);
+      expect(done.status).toBe(401);
+      expect(setCookies(done).tdg_session).toBeUndefined();
+      expect(oidc.followedRedirects).toBe(0);
+    },
+  );
 
   it('offers exactly the configured methods and preserves a safe return path', async () => {
     const page = await (await handle.fetch('/login?go=%2Fkeys')).text();
