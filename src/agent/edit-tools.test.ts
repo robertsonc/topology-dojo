@@ -848,6 +848,8 @@ describe('a link that is there', () => {
     'Move the uplink of S2 from R1 to S1',
     'Reconnect S2 to S1',
     'Connect S2 to S1 instead of R1',
+    'Connect S2 to S1 rather than R1',
+    'Connect S2 to S1, not to R1',
     'The link of S2 should go to S1',
   ])('is moved when that was asked for: %s', async (request) => {
     const { call, page } = open(three, { request });
@@ -957,15 +959,21 @@ describe('a new link where like devices are linked already', () => {
     expect(ofSpoke(named.page(), 'spoke-19')).toHaveLength(8);
   });
 
-  it('is so for a device with a name of its own, by its type', async () => {
+  it.each([
+    ['by its type', { ...spoke, label: 'Denver' }],
+    ['as a branch', { ...spoke, label: 'Denver', type: 'branchoffice' }],
+    ['as a site', { ...spoke, label: 'Site Denver', type: 'cloud' }],
+  ])('is so for a device with a name of its own, %s', async (_, denver) => {
     const { call, page } = openFabric();
-    await call('add_elements', {
-      nodes: [{ ...spoke, label: 'Denver' }],
-      mesh: mesh(),
-    });
+    await call('add_elements', { nodes: [denver], mesh: mesh() });
     expect(ofSpoke(page(), 'spoke-19').map((l) => l.type)).toEqual(
       Array(4).fill('tunnel'),
     );
+    expect(
+      inspectPage(page(), { maxPerCategory: 1_000 }).findings.filter(
+        (f) => f.severity === 'problem' && !/\bcross\b/.test(f.message),
+      ),
+    ).toEqual([]);
   });
 
   it('is what the person says it is', async () => {

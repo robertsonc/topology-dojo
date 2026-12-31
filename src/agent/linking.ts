@@ -37,7 +37,7 @@ const kindOf = (node: { id: string; label?: string }): string =>
  */
 export const onlyConnects = (request: string): boolean =>
   /\b(connect|add|attach|hook)\b/i.test(request) &&
-  !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|swap|change|away)\b/i.test(
+  !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|rather|not|no longer|swap|change|away|from)\b/i.test(
     request,
   );
 
@@ -75,6 +75,13 @@ export function saysPlainLink(
   return plain.some((clause) => names(clause, ends) || !names(clause, others));
 }
 
+/** Spokes of a WAN, by any of their names. */
+export const isSite = (node: Named): boolean =>
+  /^(branch|home)office$/.test(node.type ?? '') ||
+  /\b(spokes?|branch(es)?|sites?|stores?|offices?)\b/i.test(
+    `${node.label ?? ''} ${node.id}`,
+  );
+
 /** What a new link takes over from those of like devices: how it looks and
  * where it belongs, and none of their facts, such as a VLAN or a carrier. */
 const TAKEN_OVER = [
@@ -101,7 +108,8 @@ export interface LikeLink {
 /**
  * How the devices like `id` are linked to `other`, when all of them are linked
  * to it by one sort of link: those of the same name but for the number, or for
- * a new device with a name of its own at least two of its type.
+ * a new device with a name of its own at least two of its type, or two sites
+ * for one more.
  */
 function likeOne(
   page: Page,
@@ -123,7 +131,11 @@ function likeOne(
   const typed = isNew
     ? there.filter(({ node }) => node.type === self.type)
     : [];
-  const alike = named.length ? named : typed.length > 1 ? typed : [];
+  const sites =
+    isNew && isSite(self) ? there.filter(({ node }) => isSite(node)) : [];
+  const alike = named.length
+    ? named
+    : ([typed, sites].find((some) => some.length > 1) ?? []);
   const [first] = alike;
   if (!first || alike.some(({ link }) => link.type !== first.link.type))
     return null;

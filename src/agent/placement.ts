@@ -25,6 +25,7 @@ import { mirrorPairKey } from '../api/tiers.js';
 import type { Page } from '../pages/model.js';
 import { segmentIntersectsRect } from '../render/inspect.js';
 import type { NodeConfig } from '../vendor/topology-ds.js';
+import { isSite } from './linking.js';
 
 export interface Placing {
   /** The row the model gave, if it did. */
@@ -393,12 +394,14 @@ function nextInLine(
   near: Neighbours,
   placed: Placed,
 ): Spot | null {
-  const alike = [...placed.values()].filter(
+  const beside = [...placed.values()].filter(
     (other) =>
-      other.type === node.type &&
       !ends.includes(other) &&
       ends.every((end) => near.get(other.id)?.has(end.id)),
   );
+  const ofType = beside.filter((other) => other.type === node.type);
+  // A branch office goes on with the row of spokes.
+  const alike = ofType.length || !isSite(node) ? ofType : beside.filter(isSite);
   if (!alike.length) return null;
   const spread = (axis: 'x' | 'y'): number =>
     Math.max(...alike.map((n) => n[axis])) -

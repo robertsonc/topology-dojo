@@ -665,6 +665,8 @@ describe('a request that adds to a network', () => {
     'Add a new spoke to the 2 DCs',
     'Connect 3 more branches to both hubs in all data centers',
     'Add 2 leaves to DC1',
+    'Add a spoke to the network',
+    'Add 3 switches and connect them to each data center',
   ])('is told: %s', (request) => {
     expect(addsToNetwork(request)).toBe(true);
   });
@@ -674,6 +676,8 @@ describe('a request that adds to a network', () => {
     'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, connect 18 spokes to all hubs',
     'Add 2 data centers with 2 spines each and 18 spokes',
     'Add another data center with 2 hubs',
+    'Build 2 identical data centers with 2 border leaves each and 18 spokes, and connect the spokes to both hubs',
+    'Add 2 brand new regional DCs and connect them to the hubs',
     'Add a third DC with border leaves and hubs',
     'Add 2 more spine-leaf fabrics with 4 spokes',
     'Add a page with a new SD-WAN network of 12 spokes',

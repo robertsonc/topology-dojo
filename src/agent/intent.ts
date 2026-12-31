@@ -356,7 +356,7 @@ const BORDER_TO_HUB = new RegExp(
 
 /** A site or a network that is to be new, and not "the 2 DCs". */
 const NEW_NETWORK =
-  /(?<!\b(the|all|both|these|those|existing|current|of|to|in) )\b(an?|\d+|another|new|more|extra|additional|second|third|fourth)( (new|more|extra|additional|second|third|fourth|separate|similar|identical|whole|complete|regional|remote|backup|redundant|small|large|spine|leaf|sdwan|\d+))* (dcs?|datacenters?|fabrics?|networks?|wans?|sdwans?|topolog(y|ies)|diagrams?)\b/;
+  /(?<!\b(the|all|both|these|those|existing|current|of|to|in) )\b(an?|\d+|another|new|more|extra|additional|second|third|fourth)( (?!(the|to|of|in|at|on|for|from|with|and|or|into|each|every|both|all|spokes?|hubs?|branch|branches|sites?|leaves|leafs|spines|switch|switches|routers?)\b)[a-z\d]+){0,4} (dcs?|datacenters?|fabrics?|networks?|wans?|sdwans?|topolog(y|ies)|diagrams?)\b/;
 
 /**
  * Whether a request only adds devices to a network that is there: "one more
