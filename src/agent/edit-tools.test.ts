@@ -861,6 +861,24 @@ describe('a link that is there', () => {
     );
   });
 
+  it('is not moved, but what else the call changes is done', async () => {
+    const { call, page } = open(three, {
+      request: 'Rename S2 to Access and connect it to S1.',
+    });
+    const { ok, said } = await call('change_elements', {
+      changes: [
+        { id: 's2', set: { label: 'Access' } },
+        { id: 'l1', set: { from: 's1', to: 's2' } },
+      ],
+    });
+    expect(ok).toBe(true);
+    expect(said.notDone).toEqual([
+      expect.stringContaining('{"links":[{"from":"s1","to":"s2"}]}') as string,
+    ]);
+    expect(page().nodes[2]!.label).toBe('Access');
+    expect(page().links[0]).toMatchObject({ from: 'r1', to: 's1' });
+  });
+
   it('is not removed to connect two others', async () => {
     const { call, turn } = open(three, {
       request: 'Rename S2 to Access and connect it to S1.',

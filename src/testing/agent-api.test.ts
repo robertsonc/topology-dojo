@@ -87,6 +87,11 @@ const scripts = {
     nodes: [{ id: 'spoke-19', type: 'ec', label: 'Spoke 19' }],
     links: ['dc1-hub-1', 'dc1-hub-2', 'dc2-hub-1', 'dc2-hub-2'].map((to) => ({ from: 'spoke-19', to, type: 'line' })),
   }]]),
+  // Two more switches of which one is linked, whatever it is told.
+  lonely: (step, signal, messages) => step ? reply(messages.at(-1).role === 'user' ? 'Added both: ' + messages.at(-1).content : 'Added both.') : reply('', [['add_elements', {
+    nodes: ['b', 'c'].map((id) => ({ id, type: 'switch', label: id })),
+    links: [{ from: 'a', to: 'b' }],
+  }]]),
   // Asks for one data center of two, and for the hubs in all in each of them.
   wanWrong: (step) => step ? reply('Built it.') : reply('', [['build_fabric', { dcs: 1, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18, hubsPerDc: 4 }]]),
   // Half the leaves, whatever it is told; all of them once it is told; and
@@ -882,6 +887,14 @@ describe('a turn', () => {
       ...Array<string>(4).fill('line'),
       ...Array<string>(4).fill('tunnel'),
     ]);
+  });
+
+  it('is told once of a new device without links, and may leave it so', async () => {
+    const me = await Person.create('2076');
+    const { record } = await me.turn('Add two switches connected to a #lonely');
+    expect(record.reply).toContain('c (c) is new and has no links');
+    expect(record.change).toBeDefined();
+    expect(record.proposal).toBeUndefined();
   });
 
   it('says how it was built, but not what the person had settled', async () => {

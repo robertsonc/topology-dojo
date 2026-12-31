@@ -742,8 +742,12 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           .find((p) => p.id === page.id)
           ?.links.map((l) => [l.id, l]),
       );
+      const { changes } = args as z.infer<z.ZodObject<typeof CHANGE>>;
+      /** Moves of a link that were not asked for. The rest of the call is
+       * used: a model that is refused it sends only the other half again. */
+      const notMoved: string[] = [];
       mistakes.each(
-        (args as z.infer<z.ZodObject<typeof CHANGE>>).changes,
+        changes,
         'changes',
         ({ id: name, set = {}, unset = [] }) => {
           const id = elementOf(page, name.trim())
@@ -761,10 +765,13 @@ export function editTools(options: EditToolOptions): ToolDef[] {
             old &&
             onlyConnects(options.request ?? '') &&
             pair({ from: old.from, to: old.to, ...fields }) !== pair(old)
-          )
-            throw new Error(
-              `this would take the link "${id}" away from ${old.from} and ${old.to}, which was not asked for: call add_elements with a new link instead`,
+          ) {
+            const { from = old.from, to = old.to } = fields;
+            notMoved.push(
+              `"${id}" stays between ${old.from} and ${old.to}: moving it was not asked for. For a new link call add_elements with ${JSON.stringify({ links: [{ from, to }] })}`,
             );
+            return;
+          }
           updateElement(page, id, {
             ...Object.fromEntries(unset.map((field) => [field, null])),
             ...fields,
@@ -774,6 +781,9 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         },
       );
       mistakes.throwIfAny();
+      if (notMoved.length === changes.length)
+        throw new Error(notMoved.join('; '));
+      if (notMoved.length) return { notDone: notMoved };
       return JSON.stringify(page) === asItWas
         ? {
             nothingChanged:
