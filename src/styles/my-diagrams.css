@@ -66,3 +66,16 @@
 .ws-navigation {
   padding: 8px 16px 0;
 }
+
+.diagram-name .dialog {
+  width: 420px;
+}
+.diagram-name .field {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.diagram-name [role='alert']:not(:empty) {
+  margin-top: 6px;
+  color: var(--status-error-fg);
+}

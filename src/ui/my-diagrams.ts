@@ -1,4 +1,4 @@
-import { TEXT_LIMITS } from '../api/text.js';
+import { diagramTitle } from './diagram-name.js';
 import {
   archiveWorkspace,
   commitWorkspaceOperations,
@@ -18,16 +18,6 @@ interface LibraryHost {
   open: (item: WorkspaceListItem, signal: AbortSignal) => Promise<boolean>;
   recover: (key: string) => void;
   newCloud: () => void;
-}
-
-export function diagramTitle(question: string, value: string): string | null {
-  const title = prompt(question, value)?.trim();
-  if (!title) return null;
-  if (title.length > TEXT_LIMITS.title)
-    throw new Error(
-      'Use a title of at most ' + TEXT_LIMITS.title + ' characters.',
-    );
-  return title;
 }
 
 export function openMyDiagrams(host: LibraryHost): void {
@@ -67,15 +57,35 @@ export function openMyDiagrams(host: LibraryHost): void {
     root.remove();
     release();
   }
+  function button(label: string, primary = false) {
+    const b = document.createElement('button');
+    b.className = 'btn btn-sm' + (primary ? ' btn-primary' : '');
+    b.textContent = label;
+    return b;
+  }
   function action(
     label: string,
     run: () => Promise<void> | void,
     primary = false,
   ) {
-    const b = document.createElement('button');
-    b.className = 'btn btn-sm' + (primary ? ' btn-primary' : '');
-    b.textContent = label;
+    const b = button(label, primary);
     b.onclick = () => void perform(run);
+    return b;
+  }
+  // Ask before disabling the library controls so Cancel can return focus
+  // to the same row without rebuilding the list.
+  function namedAction(
+    mode: 'rename' | 'duplicate',
+    suggested: string,
+    run: (title: string) => Promise<void>,
+  ) {
+    const b = button(mode === 'rename' ? 'Rename' : 'Duplicate');
+    b.onclick = async () => {
+      if (busy) return;
+      const title = await diagramTitle(mode, suggested);
+      if (!title || (mode === 'rename' && title === suggested)) return;
+      await perform(() => run(title));
+    };
     return b;
   }
   async function perform(run: () => Promise<void> | void) {
@@ -198,9 +208,7 @@ export function openMyDiagrams(host: LibraryHost): void {
         if (row.migrated) {
           if (!current && !archived)
             buttons.append(
-              action('Rename', async () => {
-                const title = diagramTitle('Rename cloud diagram', row.title);
-                if (!title || title === row.title) return;
+              namedAction('rename', row.title, async (title) => {
                 const result = await commitWorkspaceOperations(row.id, {
                   operationId: 'rename_' + crypto.randomUUID(),
                   baseRevision: row.revision!,
@@ -217,12 +225,7 @@ export function openMyDiagrams(host: LibraryHost): void {
             );
           if (!archived)
             buttons.append(
-              action('Duplicate', async () => {
-                const title = diagramTitle(
-                  'Duplicate the last cloud revision as',
-                  row.title + ' copy',
-                );
-                if (!title) return;
+              namedAction('duplicate', row.title + ' copy', async (title) => {
                 const { document } = await getWorkspace(row.id);
                 if (lifetime.signal.aborted) return;
                 await createWorkspace({ ...document, title });

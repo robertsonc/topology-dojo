@@ -1962,7 +1962,10 @@ suggest edits. Review access in **Connected apps**.
 Sign in to the hosted editor. Use **File** to choose where your
 diagram lives.
 
-- **New cloud diagram…** asks for a title and opens a blank cloud diagram.
+- **New cloud diagram…** opens a name field with **Untitled** selected.
+  Enter a name of up to 160 characters and press **Enter** or choose **Create**
+  to open a blank diagram. **Cancel** or **Escape** leaves your diagram open
+  without creating a cloud record.
 - **Save to cloud** asks before uploading your current local draft. Once
   connected, the browser syncs edits automatically. **Ctrl/Cmd+S** performs
   the same save or requests a sync. For guests, local Vite and public shared

@@ -79,7 +79,9 @@ import {
   type DocumentStep,
 } from '../workspace/document-step.js';
 import { recentDiagrams, keepDraft, readDraft } from '../workspace/library.js';
-import { openMyDiagrams, diagramTitle } from './my-diagrams.js';
+import { openMyDiagrams } from './my-diagrams.js';
+import { diagramTitle } from './diagram-name.js';
+import { askConfirm } from './confirm-dialog.js';
 import type { ConnectAgentTarget } from './connect-agent.js';
 import { autosaveKey, parseDoc, serializeDoc } from '../pages/persist.js';
 import { registerOverlay } from './overlay.js';
@@ -142,6 +144,8 @@ export interface WorkspacePanelHost {
   getDoc(): TopologyDocument;
   getOwner(): string;
   localSlot(): boolean;
+  /** Has another tab replaced this tab’s last autosave? */
+  foreignAutosave(): boolean;
   blank(title: string): TopologyDocument;
   connect(): void;
   /**
@@ -870,6 +874,7 @@ export function mountWorkspacePanel(
   let activeWorkspace: ActiveWorkspace | null = null;
   let workspaceAuthenticated = false;
   let switching = false;
+  let naming = false;
   let restoringLink = false;
   let workspacePanel: HTMLElement | null = null;
   let workspaceChoices: WorkspaceListItem[] = [];
@@ -1835,27 +1840,79 @@ export function mountWorkspacePanel(
   }
 
   async function create(mode: 'new' | 'copy' | 'promote') {
-    if (switching || !host.localSlot()) return;
+    if (switching || naming || !host.localSlot()) return;
+    if (mode === 'promote') {
+      try {
+        await switchDiagram(
+          () => createWorkspace(structuredClone(host.getDoc())),
+          'promote',
+        );
+      } catch (error) {
+        reportFailure(error);
+      }
+      return;
+    }
+
+    // Unlike a native prompt, this dialog leaves sync, autosave and other
+    // tabs running. Never submit a different canvas than the one named.
+    naming = true;
+    let created = false;
     try {
-      const title =
-        mode === 'promote'
-          ? host.getDoc().title
-          : diagramTitle(
-              mode === 'new' ? 'New cloud diagram' : 'Save a cloud copy as',
-              mode === 'new' ? 'Untitled' : host.getDoc().title + ' copy',
-            );
-      if (title === null) return;
-      await switchDiagram(
-        () =>
-          createWorkspace(
-            mode === 'new'
-              ? host.blank(title)
-              : { ...structuredClone(host.getDoc()), title },
-          ),
-        mode === 'promote' ? 'promote' : 'replace',
+      const owner = host.getOwner();
+      const workspace = activeWorkspace;
+      const canvas = serializeDoc(host.getDoc());
+      const checkSource = () => {
+        if (
+          owner !== host.getOwner() ||
+          workspace !== activeWorkspace ||
+          !host.localSlot() ||
+          canvas !== serializeDoc(host.getDoc())
+        ) {
+          throw new Error(
+            'The diagram changed. Review your current diagram before continuing.',
+          );
+        }
+        if (host.foreignAutosave()) {
+          throw new Error(
+            'Another tab changed the browser draft. Review that draft before switching diagrams.',
+          );
+        }
+      };
+      const title = await diagramTitle(
+        mode,
+        mode === 'new' ? 'Untitled' : host.getDoc().title + ' copy',
       );
+      if (!title) return;
+      checkSource();
+      await switchDiagram(async () => {
+        // Flushing unsaved changes may have rebased the source.
+        checkSource();
+        const snapshot = await createWorkspace(
+          mode === 'new'
+            ? host.blank(title)
+            : { ...structuredClone(host.getDoc()), title },
+        );
+        created = true;
+        checkSource();
+        return snapshot;
+      }, 'replace');
     } catch (error) {
-      reportFailure(error);
+      const message = error instanceof Error ? error.message : String(error);
+      if (
+        await askConfirm(document.body, {
+          title: created
+            ? 'Cloud diagram created'
+            : 'Could not open cloud diagram',
+          message: created
+            ? 'The new diagram is in My diagrams. Open it there instead of creating it again. ' +
+              message
+            : message,
+          action: 'My diagrams',
+        })
+      )
+        diagrams();
+    } finally {
+      naming = false;
     }
   }
 

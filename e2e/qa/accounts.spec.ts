@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext } from '@playwright/test';
+import { exerciseCloudCopy } from '../cloud-copy.js';
 import { checkDeployment, origin, qaSession } from './session.js';
 
 test.beforeAll(checkDeployment);
@@ -81,6 +82,26 @@ for (const round of [1, 2] as const) {
           .toBe(401);
         await qa.signIn(other, 'alice');
         expect(await status(other, url)).toBe(200);
+
+        const editor = await other.newPage();
+        await editor.goto('/');
+        await expect(editor.locator('#userName')).toHaveText(/^qa_.*_alice$/);
+        const { original, copy } = await exerciseCloudCopy(editor);
+        for (const [workspace, revisions] of [
+          [original, [1, 2]],
+          [copy, [1]],
+        ] as const) {
+          const endpoint = workspaces + '/' + workspace;
+          const history = await other.request.get(
+            endpoint + '/changes?since=0',
+          );
+          expect(history.status()).toBe(200);
+          const { changes } = await history.json();
+          expect(
+            changes.map((change: { revision: number }) => change.revision),
+          ).toEqual(revisions);
+          expect(await status(bob, endpoint)).toBe(404);
+        }
       } finally {
         await Promise.allSettled(contexts.map((context) => context.close()));
         await qa.cleanup();

@@ -1915,6 +1915,13 @@ const workspacePanelHandle = mountWorkspacePanel({
   localSlot,
   connect: () => commands.run('file.connect'),
   getOwner: () => signedInAccount?.login ?? '',
+  foreignAutosave: () => {
+    const raw = localStorage.getItem(autosaveKey());
+    if (!raw || !autosave.isForeignChange(raw)) return false;
+    // An older draft may have been normalized when we loaded it.
+    const parsed = parseDoc(raw);
+    return !parsed || autosave.isForeignChange(serializeDoc(parsed));
+  },
   blank: (title) => blankDocument(title),
   loadDoc: (next, sync, sameDocument) =>
     loadDoc(next, sync, 'local', sameDocument),
