@@ -112,7 +112,9 @@ To sign in:
    in with a different provider creates a separate account, even if both
    accounts use the same email address.
 3. You return to the editor with the guest document still open. The account
-   chip shows your account handle. Open it to see **Signed in as**, **API keys**,
+   chip shows your GitHub username or your Google profile name. If Google
+   supplies no name, it shows **Google account**. Open the chip to see
+   **Signed in as**, **API keys**,
    **Authoring preferences**, **Theme** and **Sign out**.
 
 To keep your current diagram across devices, choose **File → Save to cloud**
