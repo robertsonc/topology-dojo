@@ -879,6 +879,7 @@ describe('a link that is there', () => {
     'Add a link from S1 to S2 and remove the one from R1 to S1',
     'Add a firewall between R1 and S1',
     'Take out the uplink of S1 and connect S1 to S2',
+    'Add a router and erase the link from R1 to S1',
   ])('is removed when that was asked for: %s', async (request) => {
     const { call } = open(three, { request });
     expect((await call('remove_elements', { ids: ['l1'] })).ok).toBe(true);
@@ -909,8 +910,11 @@ describe('a link that is there', () => {
     });
     const left = (words: string) =>
       leftUnlinked(words, turn.base, turn.document);
-    expect(left(request)).toEqual(['s4 (s4) is new and has no links']);
+    expect(left(request)).toEqual([
+      expect.stringContaining('s4 (s4) is new and has no links') as string,
+    ]);
     expect(left('Add two switches')).toEqual([]);
+    expect(left('Add an isolated switch and connect R1 to S3')).toEqual([]);
     expect(left('Add two switches, not connected to anything')).toEqual([]);
     await call('add_elements', { links: [{ from: 'r1', to: 's4' }] });
     expect(left(request)).toEqual([]);

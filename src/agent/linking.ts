@@ -48,7 +48,7 @@ export const onlyConnects = (request: string): boolean =>
 /** Whether a request says of something that it is to go, or to have another
  * device put in its way: a link that is there may then be removed. */
 export const takesAway = (request: string): boolean =>
-  /\b(remov\w*|delet\w*|drop\w*|rid|without|replac\w*|clear\w*|clean\w*|eliminat\w*|cut\w*|break\w*|unplug\w*|unlink\w*|detach\w*|retir\w*|decommission\w*|merg\w*|consolidat\w*|simplif\w*|tak(e|es|en|ing)|only|between|inline|in line|in front|behind|through|insert\w*|split\w*)\b/i.test(
+  /\b(remov\w*|delet\w*|eras\w*|scrap\w*|omit\w*|kill\w*|lose|pull\w*|drop\w*|rid|without|replac\w*|clear\w*|clean\w*|eliminat\w*|cut\w*|break\w*|unplug\w*|unlink\w*|detach\w*|retir\w*|decommission\w*|merg\w*|consolidat\w*|simplif\w*|tak(e|es|en|ing)|only|between|inline|in line|in front|behind|through|insert\w*|split\w*)\b/i.test(
     request,
   );
 
@@ -66,7 +66,7 @@ export function leftUnlinked(
     !/\b(connect(s|ed|ing)?|link(s|ed|ing)?|cabl(e|es|ed|ing)|attach(ed)?|hook(ed)?|wired?|tunnels?|uplinks?|homed)\b/i.test(
       request,
     ) ||
-    /\b(un(connected|linked|attached)|disconnected|standalone|without|not|no|don't)\b/i.test(
+    /\b(un(connected|linked|attached)|disconnected|standalone|stand-alone|alone|isolated|separate|spare|without|not|no|don't)\b/i.test(
       request,
     )
   )
@@ -77,7 +77,10 @@ export function leftUnlinked(
     const linked = new Set(page.links.flatMap((l) => [l.from, l.to]));
     return page.nodes
       .filter((n) => !known.has(n.id) && !linked.has(n.id))
-      .map((n) => `${n.id} (${n.label ?? n.type}) is new and has no links`);
+      .map(
+        (n) =>
+          `${n.id} (${n.label ?? n.type}) is new and has no links: add them, unless it is to stand alone`,
+      );
   });
 }
 
