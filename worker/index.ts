@@ -1,15 +1,15 @@
 /**
  * Cloudflare Worker entry. The whole worker is wrapped in an OAuth 2.1 provider
  * (Cloudflare's `workers-oauth-provider`) so the MCP endpoint is real-auth
- * protected, with GitHub as the upstream identity provider:
+ * protected, with configurable upstream identity providers:
  *
  *   /mcp                     → MCP over Streamable HTTP (OAuth-protected)
- *   /authorize, /callback    → GitHub sign-in (the default handler)
+ *   /authorize, /callback    → account sign-in (the default handler)
  *   /token, /register        → the OAuth provider's own endpoints
  *   /api/topology/:id, /v/:id, /* → the default handler (share API + static SPA)
  *   /keys, /api/keys         → user-tied API keys (proposal 0005; default handler)
  *
- * An authenticated MCP session receives the GitHub user as `this.props` in the
+ * An authenticated MCP session receives the signed-in user as `this.props` in the
  * agent — from the OAuth grant, or (when `API_KEYS_ENABLED`) from a user-minted
  * `Bearer tdk_…` API key resolved through the provider's `resolveExternalToken`
  * hook (`worker/api-keys.ts`), which yields the same `{ id, login, name }` shape

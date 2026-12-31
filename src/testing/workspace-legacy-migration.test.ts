@@ -80,6 +80,15 @@ async function call(
 }
 
 describe('legacy drafts on the agent (MCP) workspace surface', () => {
+  it('never imports a GitHub draft into another provider with the same login', async () => {
+    const id = 'github-only';
+    const uid = 'google_' + 'a'.repeat(43);
+    await seed(id);
+    const manifest = await call('manifest', { id, uid });
+    expect(manifest.body.error).toContain('unknown workspace');
+    expect((await call('legacy-raw', { id, uid })).body.uid).toBeFalsy();
+  });
+
   it('rejects a workspace read on a legacy draft without migrating it', async () => {
     await seed('t1');
 

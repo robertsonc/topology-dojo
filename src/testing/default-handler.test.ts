@@ -23,6 +23,9 @@ beforeAll(async () => {
     kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
     vars: {
       GITHUB_CLIENT_ID: 'test-client-id',
+      GOOGLE_CLIENT_ID: 'missing-secret',
+      APPLE_CLIENT_ID: 'missing-key',
+      MICROSOFT_CLIENT_SECRET: 'missing-id',
       GITHUB_CLIENT_SECRET,
     },
   });
@@ -41,6 +44,18 @@ describe('GET /login', () => {
     expect(body).toContain('Sign in with GitHub');
     expect(body).toContain('href="/privacy/"');
     expect(body).toContain('/auth/github?go=%2F');
+  });
+
+  it('does not offer partially configured providers or start their flows', async () => {
+    const page = await (await handle.fetch('/login')).text();
+    for (const provider of ['google', 'apple', 'microsoft', 'unknown']) {
+      expect(page).not.toContain('/auth/' + provider);
+      expect(
+        (await handle.fetch('/auth/' + provider, { redirect: 'manual' }))
+          .status,
+      ).toBe(404);
+      expect((await handle.fetch('/callback/' + provider)).status).toBe(404);
+    }
   });
 
   it('tells Cloudflare not to add its analytics script to a page', async () => {

@@ -38,12 +38,13 @@ and agent writes meet at one revisioned coordinator. The renderer remains the
 same engine-agnostic core, with the vendored engine bundled instead of
 `require`d.
 
-Auth is **OAuth 2.1** (Cloudflare's `workers-oauth-provider`) with **GitHub** as
-the upstream identity provider. The whole Worker is wrapped in the provider;
+Auth is **OAuth 2.1** (Cloudflare's `workers-oauth-provider`) with **GitHub** by default.
+[Google, Apple and Microsoft](../../docs/DEPLOYMENT_RUNBOOK.md#optional-sign-in-providers)
+are optional. Use the same provider and account as in the editor. The whole Worker is wrapped in the provider;
 `/mcp` is the protected API route. A client (e.g. Claude) is sent to a
 Topology Dojo consent page that names the client and where it redirects, then
-through GitHub sign-in — no token to paste — and the authenticated GitHub user
-is exposed to the agent as `this.props`. Approval is remembered per GitHub user
+through sign-in — no token to paste — and the authenticated user
+is exposed to the agent as `this.props`. Approval is remembered per user
 and client; `/connections` lists the apps a user has connected and revokes
 them. Only the S256 PKCE method is accepted. Grants issued before the
 consent page existed are refused at `/mcp` (`invalid_token`), so those clients
@@ -133,7 +134,7 @@ the per-session in-memory store), the link keeps working after the MCP session
 ends. The link is `<PUBLIC_BASE_URL>/v/<id>`; opening it loads the snapshot into
 the editor (the SPA fetches `/api/topology/<id>`).
 
-This link is public: anyone with the URL can view the snapshot for up to 30 days. Do not publish internal addresses, credentials, or other sensitive content. Publishing again mints a new snapshot id and URL; it does not renew the previous URL. Every snapshot URL expires 30 days after it is created. Public GETs may be cached for about a minute so an owner revoke can take effect quickly. Every publish also lands in the owner's listing index, so `list_shares` (and the browser Share dialog) can enumerate the live links. The publisher can revoke a link with `unpublish_topology` (pass the 12-character share id) or `DELETE /api/topology/<id>` while signed in as the same GitHub user; revoke deletes the KV key and `/v/<id>` then 404s. Snapshots are public to anyone with the URL; remote publishes are rate-limited per authenticated user (see [Rate limits and export size](#rate-limits-and-export-size)). These tools are **remote-only** — the local stdio server has no KV/origin, so they are not registered there.
+This link is public: anyone with the URL can view the snapshot for up to 30 days. Do not publish internal addresses, credentials, or other sensitive content. Publishing again mints a new snapshot id and URL; it does not renew the previous URL. Every snapshot URL expires 30 days after it is created. Public GETs may be cached for about a minute so an owner revoke can take effect quickly. Every publish also lands in the owner's listing index, so `list_shares` (and the browser Share dialog) can enumerate the live links. The publisher can revoke a link with `unpublish_topology` (pass the 12-character share id) or `DELETE /api/topology/<id>` while signed in as the same user; revoke deletes the KV key and `/v/<id>` then 404s. Snapshots are public to anyone with the URL; remote publishes are rate-limited per authenticated user (see [Rate limits and export size](#rate-limits-and-export-size)). These tools are **remote-only** — the local stdio server has no KV/origin, so they are not registered there.
 
 One-time setup for the isolated staging environment (use the environment's
 actual binding names and record the generated ids in `env.staging`):
@@ -595,7 +596,7 @@ come from the environment only; they never pass through tool arguments.
 ### Blast radius
 
 The Orchestrator API key is deployment-wide. When live-data is enabled,
-**every authenticated MCP session** on that Worker (any GitHub user who
+**every authenticated MCP session** on that Worker (any user who
 completes OAuth) can call the full fabric tool set against the connected
 Orchestrator — inventory, overlay policies, and flow tables — unless the
 optional `LIVE_DATA_GITHUB_IDS` allowlist further restricts the grant.
@@ -781,13 +782,13 @@ Wait at least that many seconds before retrying the same class of call.
 Prefer `edit_topology` batches over per-element `add_*` tools — a batch is
 one quota unit.
 
-| Surface                                                                                                                                                          | Limit       | Scope                                               | Exceeded                                                                           |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Mutating MCP tools (authoring writes, `propose_workspace_changes`, `apply_workspace_changes`, `create_checkpoint`, `create_workspace`, `build_flow_topology`, …) | 120 / 60s   | Authenticated GitHub user (registry Durable Object) | Tool error; retry after the stated delay                                           |
-| `share_topology`                                                                                                                                                 | 8 / 300s    | Authenticated GitHub user                           | Tool error; retry after the stated delay                                           |
-| `render_svg`                                                                                                                                                     | 2 MiB UTF-8 | Per response                                        | Tool error — do not retry the same page; reduce density or `inspect_render` first  |
-| `export_flipbook`                                                                                                                                                | 6 MiB UTF-8 | Per response                                        | Tool error — do not retry the same document; `render_svg` individual pages instead |
-| Public `GET /api/topology/:id`                                                                                                                                   | 60 / 60s    | Client IP (`CF-Connecting-IP`)                      | HTTP 429 + `Retry-After`; response is not cached                                   |
+| Surface                                                                                                                                                          | Limit       | Scope                                        | Exceeded                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | -------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Mutating MCP tools (authoring writes, `propose_workspace_changes`, `apply_workspace_changes`, `create_checkpoint`, `create_workspace`, `build_flow_topology`, …) | 120 / 60s   | Authenticated user (registry Durable Object) | Tool error; retry after the stated delay                                           |
+| `share_topology`                                                                                                                                                 | 8 / 300s    | Authenticated user                           | Tool error; retry after the stated delay                                           |
+| `render_svg`                                                                                                                                                     | 2 MiB UTF-8 | Per response                                 | Tool error — do not retry the same page; reduce density or `inspect_render` first  |
+| `export_flipbook`                                                                                                                                                | 6 MiB UTF-8 | Per response                                 | Tool error — do not retry the same document; `render_svg` individual pages instead |
+| Public `GET /api/topology/:id`                                                                                                                                   | 60 / 60s    | Client IP (`CF-Connecting-IP`)               | HTTP 429 + `Retry-After`; response is not cached                                   |
 
 Read-only MCP tools (`get_topology`, `inspect_render`, `validate_topology`,
 workspace/profile reads, live-data inventory, …) are not request-quota'd.

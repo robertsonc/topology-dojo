@@ -295,6 +295,25 @@ describe('api-keys store (pure, in-memory KV)', () => {
     expect((err as ApiKeyRequestError).status).toBe(409);
   });
 
+  it.each(['apple', 'google', 'microsoft'])(
+    'preserves %s owner ids and scope checks',
+    async (provider) => {
+      const kv = memoryKv();
+      const uid = provider + '_' + 'a'.repeat(43);
+      const { token } = await createApiKey(
+        kv,
+        memoryIndex(),
+        { uid, login: 'test' },
+        { label: 'agent', scopes: ['workspace'] },
+        NOW,
+      );
+      const principal = await resolveApiKey(kv, token, NOW);
+      expect(principal?.id).toBe(uid);
+      expect(principalAllows(principal, 'workspace')).toBe(true);
+      expect(principalAllows(principal, 'share')).toBe(false);
+    },
+  );
+
   it('resolves a live key to the OAuth-shaped principal and refuses wrong/unknown secrets', async () => {
     const kv = memoryKv();
     const index = memoryIndex();

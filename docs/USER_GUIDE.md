@@ -57,7 +57,7 @@ Topology Dojo has several related but distinct surfaces.
 | Diagram author or developer | Local browser editor    | Local editing and development                                               | Runs through Vite without hosted authentication or Worker-backed workspace, profile, admin, and share services.                                                                    |
 | Link recipient              | Public shared-copy view | Reviewing or adapting an agent-published snapshot                           | No sign-in is required. The link is public, and edits go to a separate browser-local copy.                                                                                         |
 | Agent operator              | Local MCP server        | Local or development-time agent authoring                                   | Uses stdio. Its private draft state is process-local, and it cannot publish hosted share links.                                                                                    |
-| Agent operator              | Hosted MCP endpoint     | Durable private drafts, public snapshot publishing, and authenticated tools | Uses OAuth with GitHub at the deployment's **/mcp** endpoint.                                                                                                                      |
+| Agent operator              | Hosted MCP endpoint     | Durable private drafts, public snapshot publishing, and authenticated tools | Uses OAuth at the deployment's **/mcp** endpoint.                                                                                                                                  |
 | Diagram owner               | Workspace               | Saving a diagram, reviewing revisions and optional agent collaboration      | Authorized clients can read cloud diagrams and propose edits. Only the owner can grant direct edits for one page.                                                                  |
 | Deployment owner            | Admin dashboard         | Login, workspace, and MCP-session metadata                                  | Available only when analytics is enabled and the signed-in GitHub numeric ID matches the configured administrator. It never displays diagram contents, prompts, or tool arguments. |
 
@@ -92,25 +92,27 @@ As a guest you can draw, use templates and the SD-WAN generator, validate,
 lay out and export. The document autosaves to this browser only. A **Sign in**
 chip sits at the right end of the top bar.
 
-Signing in with GitHub adds the per-user features, which stay hidden (and
+Signing in adds the per-user features, which stay hidden (and
 whose server routes refuse requests) until you do:
 
 | Needs sign-in                     | Why                                         |
 | --------------------------------- | ------------------------------------------- |
 | Cloud diagrams and history        | Each diagram has its own workspace          |
 | **Share** links                   | Published snapshots are owned and revocable |
-| Hosted MCP server (`/mcp`)        | OAuth grant tied to your GitHub identity    |
+| Hosted MCP server (`/mcp`)        | OAuth grant tied to your account            |
 | **API keys** and **/connections** | Credentials and grants issued to you        |
 | **Authoring preferences**         | Per-owner profile                           |
 
 To sign in:
 
-1. Select **Sign in** (top bar chip or the landing page link), then
-   **Sign in with GitHub**.
-2. Complete GitHub authorization. Topology Dojo requests the **read:user**
-   scope to identify the owner of drafts and workspaces.
+1. Select **Sign in** on the top bar or landing page.
+2. Choose GitHub, Google, Apple or Microsoft from the options enabled on
+   your deployment and complete sign-in. **Use the same method and account
+   each time.** If you saved work with GitHub, choose GitHub again. Signing
+   in with a different provider creates a separate account, even if both
+   accounts use the same email address.
 3. You return to the editor with the guest document still open. The account
-   chip shows the GitHub login. Open it to see **Signed in as**, **API keys**,
+   chip shows your account handle. Open it to see **Signed in as**, **API keys**,
    **Authoring preferences**, **Theme** and **Sign out**.
 
 To keep your current diagram across devices, choose **File → Save to cloud**
@@ -121,8 +123,7 @@ explains how to start a new diagram, recover a local draft and review edits.
 Signing out ends the hosted session. Local autosave and recovery copies
 can remain in the browser profile.
 
-Sign-in is open to GitHub accounts unless a particular deployment adds an
-external access policy.
+Your deployment may also have an external access policy.
 
 ### Local browser editor
 
@@ -168,12 +169,12 @@ Configure an MCP-compatible client with:
 
 Compatible clients use the endpoint's OAuth discovery and dynamic client
 registration. The user first sees a Topology Dojo consent page that names the
-client and the address it redirects to. **Approve** continues to GitHub;
+client and the address it redirects to. Choose the same provider you use for the editor. **Approve** continues to sign-in.
 **Cancel** returns an `access_denied` error to the client. The client chose its
 own name, so approve only a connection you started. When you are already signed
 in to the hosted editor, an app you approved before skips the consent page.
 There is no application token to paste into an ordinary client setup. Hosted
-MCP drafts are isolated by the authenticated GitHub identity.
+MCP drafts are isolated by your signed-in account.
 
 **/connections** (signed in) lists the apps connected to your account, newest
 first. **Disconnect** revokes an app's tokens and forgets your approval, so the
@@ -194,7 +195,7 @@ script, a CI job. The agent sends it as a bearer header:
     Authorization: Bearer tdk_<id>_<secret>
 
 The key acts **as you**: the same private drafts, workspaces, share links, and
-rate limits as your GitHub sign-in. Each key has a label, optional scopes
+rate limits as your browser sign-in. Each key has a label, optional scopes
 (`share`, `workspace`, `live-data` — every key can author, validate, lay out,
 and render), and an optional expiry. The full key is shown once, at creation;
 only a hash is stored. Revoke a key on the same page; agents using it start
@@ -214,7 +215,7 @@ A minimal client configuration:
 
 ## 3. Where data lives
 
-GitHub sign-in alone does not move the open canvas into a canonical server
+Signing in alone does not move the open canvas into a canonical server
 workspace. Use this table when deciding whether a diagram is recoverable,
 shared, or public.
 
@@ -224,7 +225,7 @@ shared, or public.
 | Shared-link working copy                  | A separate browser localStorage slot                                           | The person who opened the public link                                 | It does not overwrite the normal local draft. Refresh resumes the shared copy. Choose **Keep this copy** to adopt it or **Back to my document** to discard it from the canvas.                                                                                                   |
 | Downloaded JSON                           | A file chosen by the browser                                                   | Anyone who receives the file                                          | Full portable document backup under the user's control.                                                                                                                                                                                                                          |
 | Local MCP private draft                   | Memory in the local MCP process                                                | The connected local MCP client                                        | Treat as temporary. Export or retrieve the JSON before stopping the process.                                                                                                                                                                                                     |
-| Hosted MCP private draft                  | Per-user hosted registry                                                       | The authenticated GitHub owner and that owner's MCP session           | No user-facing automatic expiry is documented. Use My diagrams → Open and migrate to convert the draft to a workspace.                                                                                                                                                           |
+| Hosted MCP private draft                  | Per-user hosted registry                                                       | The signed-in owner and that owner's MCP session                      | No user-facing automatic expiry is documented. Use My diagrams → Open and migrate to convert the draft to a workspace.                                                                                                                                                           |
 | Cloud diagram (workspace)                 | Hosted per-document coordinator                                                | The authenticated owner and authorized tools operating for that owner | Revisioned and server-backed. Recent history can be compacted. Named checkpoints are capped at 12.                                                                                                                                                                               |
 | Workspace offline cache and pending queue | IndexedDB in the current browser plus a lightweight local workspace pointer    | The person using that browser profile                                 | Supports reload and reconnection recovery. Do not clear site data while operations are pending.                                                                                                                                                                                  |
 | Public share snapshot                     | Hosted KV and public **/v/<id>** URL                                           | Anyone with the URL; no login to view                                 | Each URL expires 30 days after publication. Publishing again creates a new URL; it does not renew the old one. The publisher can revoke with **unpublish_topology** or **Unpublish link** (signed-in `DELETE /api/topology/<id>`). Public GETs may be cached for about a minute. |
@@ -1777,7 +1778,7 @@ The link:
 - can be revoked by the publisher from the Share dialog, with the
   **unpublish_topology** MCP tool (**list_shares** enumerates live links), or
   via **Unpublish link** on the shared-viewer banner
-  (`DELETE /api/topology/<id>`, signed in as the same GitHub user).
+  (`DELETE /api/topology/<id>`, signed in as the same user).
 
 Do not publish internal addresses, credentials, sensitive metadata, or policy
 details unless they are approved for public access for that retention period.
@@ -1934,7 +1935,7 @@ suggest edits. Review access in **Connected apps**.
 
 ### Save or open a cloud diagram
 
-Sign in to the hosted editor with GitHub. Use **File** to choose where your
+Sign in to the hosted editor. Use **File** to choose where your
 diagram lives.
 
 - **New cloud diagram…** asks for a title and opens a blank cloud diagram.
@@ -2025,7 +2026,7 @@ opening one closes the other.
 1. Choose **File → Connect an agent…** or **Connect an agent…** in
    **Workspace**. Choose your client and follow its setup instructions.
    You can also copy the server URL. Opening the dialog grants no access.
-2. Review the client's permissions and sign in with the same GitHub account.
+2. Review the client's permissions and sign in with the same account and provider.
    **Connected apps** lets you review or revoke a grant.
 3. Open the desired cloud diagram and page on the hosted editor. Let it sync,
    then reopen the dialog and review **Verify the current page**. Choose
@@ -2234,7 +2235,7 @@ when analytics is enabled. The server independently enforces the permission.
 The dashboard shows:
 
 - total recorded users and logins;
-- GitHub login/name and stable numeric ID;
+- account handle, display name when available, and stable account ID;
 - first-seen and last-login time;
 - login count;
 - expandable workspace metadata: title, page count, revision, or legacy state;
@@ -2570,14 +2571,14 @@ deployment, `LIVE_DATA_GITHUB_IDS` can also restrict them to listed owners.
 
 ### Authentication loops or fails
 
-For the hosted editor, sign out and retry **Sign in with GitHub**. For MCP,
+For the hosted editor, sign out and retry **Sign in** with the same provider. For MCP,
 remove the stale client authorization and reconnect so OAuth discovery runs
 again; **/connections** can disconnect the app on the server side too. A
 `401 invalid_token` that says the authorization has been revoked means the
 grant was disconnected or predates the consent page: reconnect the client. For an API key that suddenly returns 401: check it was not revoked or
 expired on **/keys**, that the deployment still has `API_KEYS_ENABLED`, and
 that the client sends it only as an `Authorization: Bearer` header on `/mcp`;
-repeated wrong-key attempts from one address are refused for about five minutes (a best-effort brake on guessing, not an exact quota). Deployment operators should verify the GitHub OAuth callback, secrets,
+repeated wrong-key attempts from one address are refused for about five minutes (a best-effort brake on guessing, not an exact quota). Deployment operators should verify the provider callback, secrets,
 KV bindings, and authenticated readiness checks using the
 [deployment runbook](DEPLOYMENT_RUNBOOK.md).
 
@@ -2626,7 +2627,7 @@ KV bindings, and authenticated readiness checks using the
   corrections, only confirmed rules reach agents, and they do not guarantee a
   particular agent result.
 - **Admin analytics are metadata-only but still identity data.** When enabled,
-  the deployment stores GitHub identity, login/workspace metadata, and bounded
+  the deployment stores account identity, login/workspace metadata, and bounded
   MCP-session activity (tool names, timestamps, coarse success/error). The
   administrator cannot inspect diagram contents, prompts, or tool arguments
   through the dashboard. Agent-session trails are not a complete historical

@@ -1,22 +1,14 @@
-/**
- * Browser login flow (optional for the editor, required for per-user
- * surfaces: workspaces, sharing, profiles, API keys, MCP grants), reusing the same GitHub OAuth App as the
- * MCP auth — but a separate, parallel flow: instead of issuing an MCP grant it
- * sets a signed session cookie (see src/server/session). The MCP authorization
- * endpoints (`/authorize`, the MCP `/callback` branch) are untouched.
- *
- *   GET /login          → branded "Sign in with GitHub" page
- *   GET /try            → enter the editor as a guest (sets tdg_guest)
- *   GET /auth/github    → start: set a state nonce, bounce to GitHub
- *   GET /callback?state=web… → finish: set the session cookie (handled here)
- *   GET /logout         → clear the session, back to /login
- *   GET /api/me         → { login, name } for the signed-in user (or 401;
- *                         `?optional=1`: { login: null })
- *
- * The HMAC key for the session cookie is SESSION_HMAC_SECRET when set,
- * otherwise GITHUB_CLIENT_SECRET (see sessionHmacSecret). The dedicated
- * secret is optional so existing deployments keep working.
- */
+/** Browser sign-in issues a session cookie. MCP uses the same upstream
+ * providers with separate state, consent and grants in mcp-authorize.ts. */
+import { SignJWT, jwtVerify } from 'jose';
+import {
+  beginLogin,
+  enabledProviders,
+  finishLogin,
+  randomKey,
+  type Provider,
+  type LoginFlow,
+} from './identity.js';
 import type { WorkerEnv } from './env.js';
 import { analyticsEnabled, assistantEnabled, isAdmin } from './env.js';
 import {
@@ -69,17 +61,6 @@ const COOKIE_SESSION = SESSION_COOKIE_NAME;
 const COOKIE_STATE = 'tdg_oauth_state';
 const WEB_STATE_PREFIX = 'web.';
 
-interface GitHubToken {
-  access_token?: string;
-}
-interface GitHubUser {
-  id: number;
-  login: string;
-  name: string | null;
-}
-
-/** A path is a safe same-origin redirect target (no open-redirect). */
-
 function cookie(name: string, value: string, maxAgeSec: number): string {
   return (
     `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; ` +
@@ -96,21 +77,30 @@ export async function currentUser(
   return verifySession(token, sessionHmacSecret(env));
 }
 
-/** Start the browser login: stash a state nonce + return path, go to GitHub. */
-export function startWebLogin(request: Request, env: WorkerEnv): Response {
-  const url = new URL(request.url);
-  const go = safePath(url.searchParams.get('go'));
-  const nonce = crypto.randomUUID();
-  const gh = new URL('https://github.com/login/oauth/authorize');
-  gh.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
-  gh.searchParams.set('redirect_uri', new URL('/callback', request.url).href);
-  gh.searchParams.set('scope', 'read:user');
-  gh.searchParams.set('state', WEB_STATE_PREFIX + nonce);
+const flowKey = (env: WorkerEnv) =>
+  new TextEncoder().encode(sessionHmacSecret(env));
+const FLOW_TYPE = 'tdg-web-login+jwt';
+
+/** Keep PKCE and the return path in a short-lived signed, HttpOnly cookie.
+ * Only the opaque state and OIDC nonce travel to the provider. */
+export async function startWebLogin(
+  request: Request,
+  env: WorkerEnv,
+  provider: Provider,
+): Promise<Response> {
+  const go = safePath(new URL(request.url).searchParams.get('go'));
+  const state = WEB_STATE_PREFIX + randomKey();
+  const { flow, location } = await beginLogin(request, env, provider, state);
+  const token = await new SignJWT({ state, go, flow })
+    .setProtectedHeader({ alg: 'HS256', typ: FLOW_TYPE })
+    .setExpirationTime('10m')
+    .sign(flowKey(env));
   return new Response(null, {
     status: 302,
     headers: {
-      location: gh.href,
-      'set-cookie': cookie(COOKIE_STATE, `${nonce}|${go}`, 600),
+      location,
+      'set-cookie': cookie(COOKIE_STATE, token, 600),
+      'cache-control': 'no-store',
     },
   });
 }
@@ -124,6 +114,7 @@ export function isWebCallback(state: string | null): boolean {
  * `ctx` is threaded through so a successful login can be recorded off the
  * response path (`ctx.waitUntil`, best-effort, gated by `ANALYTICS_ENABLED`). */
 export async function completeWebLogin(
+  provider: Provider,
   request: Request,
   env: WorkerEnv,
   ctx: ExecutionContext,
@@ -131,74 +122,61 @@ export async function completeWebLogin(
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state') ?? '';
-  const nonce = state.slice(WEB_STATE_PREFIX.length);
   const stateCookie = parseCookies(request.headers.get('cookie'))[COOKIE_STATE];
-  const [cookieNonce, go] = (stateCookie ?? '').split('|');
-  if (!code || !nonce || !cookieNonce || nonce !== cookieNonce) {
-    return new Response('Bad sign-in state\n', { status: 400 });
-  }
-
-  const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      code,
-      // Match the redirect_uri sent at /authorize (parity with the MCP flow).
-      redirect_uri: new URL('/callback', request.url).href,
-    }),
-  });
-  const tokenText = await tokenRes.text();
-  let token: GitHubToken = {};
+  const bad = () => new Response('Bad sign-in state\n', { status: 400 });
+  if (!stateCookie || !isWebCallback(state)) return bad();
+  let go: string;
+  let flow: LoginFlow;
   try {
-    token = JSON.parse(tokenText) as GitHubToken;
+    const { payload } = await jwtVerify<{
+      state: string;
+      go: string;
+      flow: LoginFlow;
+    }>(stateCookie, flowKey(env), {
+      algorithms: ['HS256'],
+      typ: FLOW_TYPE,
+      requiredClaims: ['exp'],
+    });
+    if (state !== payload.state || payload.flow.provider !== provider)
+      return bad();
+    ({ go, flow } = payload);
   } catch {
-    // non-JSON token response — fall through to the guard below
+    return bad();
   }
-  if (!token.access_token) {
-    // Log the upstream detail server-side; keep the user-facing message terse.
-    console.error(
-      'web login: token exchange failed',
-      tokenRes.status,
-      tokenText,
-    );
-    return new Response('GitHub authorization failed\n', { status: 401 });
+  if (url.searchParams.has('error')) {
+    // A cancelled sign-in returns to the chooser with its original destination.
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: '/login?go=' + encodeURIComponent(safePath(go)),
+        'set-cookie': cookie(COOKIE_STATE, '', 0),
+        'cache-control': 'no-store',
+      },
+    });
   }
-  const userRes = await fetch('https://api.github.com/user', {
-    headers: {
-      authorization: `Bearer ${token.access_token}`,
-      accept: 'application/vnd.github+json',
-      'user-agent': 'topology-dojo',
-      'x-github-api-version': '2022-11-28',
-    },
-  });
-  if (!userRes.ok) {
-    console.error(
-      'web login: GET /user failed',
-      userRes.status,
-      await userRes.text(),
-    );
-    return new Response('Could not read GitHub profile\n', { status: 401 });
-  }
-  const user = (await userRes.json()) as GitHubUser;
-  const sessionUser: SessionUser = {
-    uid: String(user.id),
-    login: user.login,
-    ...(user.name ? { name: user.name } : {}),
-  };
+  if (!code) return bad();
+  const sessionUser = await finishLogin(request, env, flow, code);
+  if (!sessionUser)
+    return new Response('Authorization failed. Please sign in again.\n', {
+      status: 401,
+      headers: {
+        'cache-control': 'no-store',
+        'set-cookie': cookie(COOKIE_STATE, '', 0),
+      },
+    });
   const session = await signSession(sessionUser, sessionHmacSecret(env));
   // Owner-analytics: record the login off the response path, gated + best-effort
   // (never blocks or fails the sign-in). Inert unless ANALYTICS_ENABLED.
   if (analyticsEnabled(env)) ctx.waitUntil(recordLogin(env, sessionUser));
   const headers = new Headers();
-  headers.append('location', safePath(go ?? '/'));
+  headers.set('location', safePath(go));
+  headers.set('cache-control', 'no-store');
   headers.append(
     'set-cookie',
     cookie(COOKIE_SESSION, session, SESSION_TTL_SEC),
   );
   // Clear the one-shot state cookie.
-  headers.append('set-cookie', `${COOKIE_STATE}=; Path=/; Max-Age=0`);
+  headers.append('set-cookie', cookie(COOKIE_STATE, '', 0));
   return new Response(null, { status: 302, headers });
 }
 
@@ -257,25 +235,20 @@ export function isDocumentNavigation(request: Request): boolean {
 /** Guest entry route: the landing page's "enter without signing up" door. */
 export const TRY_PATH = '/try';
 
-function authHref(go: string): string {
-  return `/auth/github?go=${encodeURIComponent(safePath(go))}`;
-}
-
-/** `/login`: the cinematic page with GitHub sign-in as the primary action. */
-export function loginPage(go = '/'): Response {
+export function loginPage(
+  env: WorkerEnv,
+  go = '/',
+  mode: 'login' | 'front' = 'login',
+): Response {
+  const target = encodeURIComponent(safePath(go));
+  const options = enabledProviders(env).map(({ id, label }) => ({
+    label,
+    href: '/auth/' + id + '?go=' + target,
+  }));
   return cinematicLoginPage({
-    authHref: authHref(go),
+    providers: options,
     tryHref: TRY_PATH,
-    mode: 'login',
-  });
-}
-
-/** `/` for a first-time anonymous visitor: the same page, guest entry first. */
-export function frontDoorPage(): Response {
-  return cinematicLoginPage({
-    authHref: authHref('/'),
-    tryHref: TRY_PATH,
-    mode: 'front',
+    mode,
   });
 }
 
