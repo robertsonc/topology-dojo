@@ -166,6 +166,7 @@
   "env": {
     "staging": {
       "name": "topology-dojo-staging",
+      "main": "worker/staging.ts",
       "vars": {
         // Staging origin (the staging GitHub OAuth App's callback is
         // <this>/callback). Never the production PUBLIC_BASE_URL.
@@ -220,6 +221,8 @@
         // companion DIAGNOSTICS_TOKEN is a staging-only dashboard secret
         // (`wrangler secret put DIAGNOSTICS_TOKEN --env staging`), never a var.
         "DIAGNOSTICS_ENV": "staging",
+        // Only the staging entry point accepts GitHub Actions QA sessions.
+        "DIAGNOSTICS_QA": "true",
       },
       // Not inherited either. Workers AI has no per-environment resource.
       "ai": { "binding": "AI" },

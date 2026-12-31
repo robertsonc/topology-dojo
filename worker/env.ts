@@ -208,6 +208,7 @@ export interface WorkerEnv {
    * any `DIAGNOSTICS_*` key ever appears in the top-level (production) vars.
    */
   DIAGNOSTICS_ENV?: string;
+  DIAGNOSTICS_QA?: string;
   /**
    * Staging-only shared secret for `GET /__staging/fault` (set via
    * `wrangler secret put DIAGNOSTICS_TOKEN --env staging`; never configured

@@ -806,6 +806,8 @@ export async function handleApiKeysApi(
     });
   }
   if (request.method === 'POST' && !rest) {
+    // Disposable browser sessions cannot create longer-lived credentials.
+    if (user.uid.startsWith('qa_')) return json({ error: 'forbidden' }, 403);
     let body: unknown;
     try {
       body = await request.json();

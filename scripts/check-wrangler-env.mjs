@@ -145,6 +145,10 @@ export function checkWranglerConfig(config) {
     return violations;
   }
 
+  if (top.main !== 'worker/index.ts' || staging.main !== 'worker/staging.ts')
+    violations.push(
+      '[worker-entry] Keep the QA entry point exclusive to staging.',
+    );
   const topVars = top.vars ?? {};
   const stagingVars = staging.vars ?? {};
   const topKv = Array.isArray(top.kv_namespaces) ? top.kv_namespaces : [];

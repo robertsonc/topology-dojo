@@ -7,6 +7,7 @@ import type { WorkerEnv } from './env.js';
 
 const path = '/account/delete';
 const providerNames = {
+  qa: 'Staging QA',
   github: 'GitHub',
   google: 'Google',
   apple: 'Apple',

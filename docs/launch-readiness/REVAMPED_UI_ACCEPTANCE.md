@@ -26,12 +26,15 @@ staging origin, deployment run, and test date before starting.
    `/healthz` before and after execution. If the SHA differs, rerun against
    the intended deployment.
 
-The staging suite uses fresh signed-out browser profiles and the real Worker
+The browser job uses fresh signed-out browser profiles and the real Worker
 routes and assets. It uses a deliberately missing public link to reach the
 editor without credentials. It checks page independence, label editing,
 browser-local autosave, SVG contents, compact drawers, keyboard access to Present,
 the sign-in entry point, and recovery when a public link is missing. The suite
 uses disposable browser-local edits and exports.
+
+The separate [authenticated job](STAGING_QA.md) runs from main with disposable
+accounts. Only the signed-out job publishes browser artifacts.
 
 ## Participant acceptance
 

@@ -308,6 +308,9 @@ before production), and manually for UAT of any ref:
    bindings, storage, or workspace behavior.
 8. Notify UAT participants that staging now represents the new SHA.
 
+For guest-to-cloud and account isolation checks, follow the
+[disposable staging QA runbook](launch-readiness/STAGING_QA.md).
+
 Staging is a mutable release-candidate environment. Test reports are invalid if
 their recorded SHA does not match the current deployment.
 

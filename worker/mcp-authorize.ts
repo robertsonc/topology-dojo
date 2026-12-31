@@ -204,6 +204,8 @@ export async function handleAuthorize(
   const user = await currentUser(request, env);
   const providers = enabledProviders(env);
   const selected = user ? accountProvider(user.uid) : 'github';
+  if (selected === 'qa')
+    return text('QA browser sessions cannot authorize apps.', 403);
   if (
     user &&
     providers.some((p) => p.id === selected) &&
