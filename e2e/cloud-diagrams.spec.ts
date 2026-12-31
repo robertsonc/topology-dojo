@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
+import { exerciseCloudCopy, nameDiagram } from './cloud-copy.js';
+import { TEXT_LIMITS } from '../src/api/text.js';
+import { autosaveKey } from '../src/pages/persist.js';
 import { menuCommand } from './helpers.js';
 import { sampleDocument, type TopologyDocument } from '../src/pages/model.js';
 import { applyOperations } from '../src/workspace/operations.js';
@@ -86,6 +89,17 @@ async function hosted(page: Page) {
   return { rows, writes };
 }
 
+async function blockRecoveryWrites(page: Page) {
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (key.startsWith('topology-dojo:recovery:'))
+        throw new DOMException('Full', 'QuotaExceededError');
+      write.call(this, key, value);
+    };
+  });
+}
+
 test('a signed-in local draft needs consent once and stays editable without a lease', async ({
   page,
 }) => {
@@ -121,22 +135,169 @@ test('a signed-in local draft needs consent once and stays editable without a le
   ]);
 });
 
-test('new and save as use separate cloud IDs and leave a blank diagram blank', async ({
+test('new and save as keep independent content and revision histories', async ({
   page,
 }) => {
   const { rows, writes } = await hosted(page);
-  page.once('dialog', (dialog) => void dialog.accept('New fabric'));
-  await menuCommand(page, 'file.newCloud');
-  await expect(page.locator('#docTitle')).toHaveValue('New fabric');
-  expect(rows.at(-1)?.document.pages[0]?.nodes).toHaveLength(0);
-  page.once('dialog', (dialog) => void dialog.accept('Second fabric'));
-  await menuCommand(page, 'file.saveAs');
-  await expect(page.locator('#docTitle')).toHaveValue('Second fabric');
-  expect(rows.slice(-2).map((r) => [r.id, r.document.title])).toEqual([
-    ['w_22', 'New fabric'],
-    ['w_23', 'Second fabric'],
+  const { original, copy } = await exerciseCloudCopy(page);
+  expect(
+    rows.slice(-2).map((r) => [r.id, r.document.title, r.revision]),
+  ).toEqual([
+    [original, 'Edited original', 2],
+    [copy, 'Edited copy', 1],
   ]);
-  expect(writes).toEqual(['/api/workspaces', '/api/workspaces']);
+  expect(writes).toEqual([
+    '/api/workspaces',
+    '/api/workspaces/' + original + '/operations',
+    '/api/workspaces',
+    '/api/workspaces/' + copy + '/operations',
+    '/api/workspaces/' + original + '/operations',
+  ]);
+});
+
+test('the naming dialog validates, traps focus, and cancels without touching a draft', async ({
+  page,
+}) => {
+  const { writes } = await hosted(page);
+  await page.locator('#docTitle').fill('Unsaved local draft');
+  await menuCommand(page, 'file.newCloud');
+  const dialog = page.getByRole('dialog', { name: 'New cloud diagram' });
+  const input = dialog.getByRole('textbox', { name: 'Diagram name' });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('Untitled');
+  await input.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Create' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(input).toBeFocused();
+  await input.fill('   ');
+  await input.press('Enter');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.getByRole('alert')).toHaveText('Enter a diagram name.');
+  await input.fill('a'.repeat(TEXT_LIMITS.title + 1));
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    String(TEXT_LIMITS.title),
+  );
+  await expect(input).toBeFocused();
+  await input.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(
+    page
+      .locator('#menubar [data-menu=file], #menuMore')
+      .filter({ visible: true })
+      .first(),
+  ).toBeFocused();
+  await menuCommand(page, 'file.saveAs');
+  await expect(page.getByRole('textbox', { name: 'Diagram name' })).toHaveValue(
+    'Unsaved local draft copy',
+  );
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('#docTitle')).toHaveValue('Unsaved local draft');
+  await expect(page.locator('#workspaceLabel')).toHaveText('Local only');
+  expect(writes).toEqual([]);
+});
+
+test('My diagrams creates once on repeated submit and preserves the displaced draft', async ({
+  page,
+}) => {
+  const { writes, rows } = await hosted(page);
+  await page.locator('#docTitle').fill('Keep me');
+  await menuCommand(page, 'file.diagrams');
+  await page.getByRole('button', { name: 'New cloud diagram' }).click();
+  const input = page.getByRole('textbox', { name: 'Diagram name' });
+  await input.fill('   New fabric   ');
+  await input.evaluate((el) => {
+    const form = (el as HTMLInputElement).form!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await expect(page.locator('#docTitle')).toHaveValue('New fabric');
+  expect(writes).toEqual(['/api/workspaces']);
+  expect(rows.at(-1)?.document.pages[0]?.nodes).toHaveLength(0);
+  await menuCommand(page, 'file.diagrams');
+  await page.locator('.my-diagrams select').selectOption('local');
+  await expect(
+    page.getByRole('article').filter({ hasText: 'Keep me' }),
+  ).toHaveCount(1);
+});
+
+test('a storage change during naming keeps the other tab’s draft and prevents the POST', async ({
+  page,
+}) => {
+  const { writes } = await hosted(page);
+  await menuCommand(page, 'file.newCloud');
+  const other = JSON.stringify({ ...sampleDocument(), title: 'Other tab' });
+  const tab = await page.context().newPage();
+  await tab.route('**/second-tab', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<title>Second tab</title>',
+    }),
+  );
+  await tab.goto('/second-tab');
+  await tab.evaluate(({ key, raw }) => localStorage.setItem(key, raw), {
+    key: autosaveKey(),
+    raw: other,
+  });
+  await tab.close();
+  await nameDiagram(page, 'Stop here');
+  await expect(page.getByRole('alertdialog')).toContainText('changed');
+  expect(
+    await page.evaluate((key) => localStorage.getItem(key), autosaveKey()),
+  ).toBe(other);
+  expect(writes).toEqual([]);
+});
+
+test('an edit during a held create keeps the canvas and offers the existing record', async ({
+  page,
+}) => {
+  const { writes } = await hosted(page);
+  const title = page.locator('#docTitle');
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/workspaces', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.fallback();
+  });
+  const pending = page.waitForRequest(
+    (r) => r.url().endsWith('/api/workspaces') && r.method() === 'POST',
+  );
+  await menuCommand(page, 'file.newCloud');
+  await nameDiagram(page, 'Already created');
+  await pending;
+  try {
+    await title.fill('My newer edit');
+    await title.press('Enter');
+  } finally {
+    release();
+  }
+  const recovery = page.getByRole('alertdialog', {
+    name: 'Cloud diagram created',
+  });
+  await expect(recovery).toBeVisible();
+  await expect(title).toHaveValue('My newer edit');
+  await recovery.getByRole('button', { name: 'My diagrams' }).click();
+  const row = page.getByRole('article').filter({ hasText: 'Already created' });
+  await row.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(title).toHaveValue('Already created');
+  expect(writes).toEqual(['/api/workspaces']);
+});
+
+test('an unwritable recovery copy prevents creating a cloud diagram', async ({
+  page,
+}) => {
+  const { writes } = await hosted(page);
+  await page.locator('#docTitle').fill('Still local');
+  await blockRecoveryWrites(page);
+  await menuCommand(page, 'file.newCloud');
+  await nameDiagram(page, 'Cannot switch');
+  await expect(page.getByRole('alertdialog')).toContainText(
+    'protect this browser draft',
+  );
+  await expect(page.locator('#docTitle')).toHaveValue('Still local');
+  expect(writes).toEqual([]);
 });
 
 test('search past 20 and recover the displaced local canvas after reload', async ({
@@ -168,14 +329,7 @@ test('search past 20 and recover the displaced local canvas after reload', async
 test('an unwritable browser draft cancels the switch', async ({ page }) => {
   await hosted(page);
   await page.locator('#docTitle').fill('Keep this');
-  await page.evaluate(() => {
-    const write = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key: string, value: string) {
-      if (key.startsWith('topology-dojo:recovery:'))
-        throw new DOMException('Full', 'QuotaExceededError');
-      write.call(this, key, value);
-    };
-  });
+  await blockRecoveryWrites(page);
   await menuCommand(page, 'file.diagrams');
   const list = page.locator('.my-diagrams');
   await list.getByRole('button', { name: 'Open', exact: true }).first().click();
@@ -190,8 +344,8 @@ test('a public snapshot cannot restore or update the parked workspace', async ({
   page,
 }) => {
   const { writes } = await hosted(page);
-  page.once('dialog', (dialog) => void dialog.accept('Parked design'));
   await menuCommand(page, 'file.newCloud');
+  await nameDiagram(page, 'Parked design');
   await expect(page.locator('#docTitle')).toHaveValue('Parked design');
   await page.goto('/v/example');
   await expect(page.locator('#docTitle')).toHaveValue('Shared snapshot');
@@ -225,11 +379,11 @@ test('rename, duplicate, archive and restore without replacing the canvas', asyn
     list
       .locator('article')
       .filter({ has: page.getByText(name, { exact: true }) });
-  page.once('dialog', (dialog) => void dialog.accept('Design A'));
   await card('Branch 21').getByRole('button', { name: 'Rename' }).click();
+  await nameDiagram(page, 'Design A');
   await expect(card('Design A')).toContainText('r1');
-  page.once('dialog', (dialog) => void dialog.accept('Design B'));
   await card('Design A').getByRole('button', { name: 'Duplicate' }).click();
+  await nameDiagram(page, 'Design B');
   await card('Design B').getByRole('button', { name: 'Archive' }).click();
   await expect(card('Design B')).toHaveCount(0);
   await list.locator('select').selectOption('archived');

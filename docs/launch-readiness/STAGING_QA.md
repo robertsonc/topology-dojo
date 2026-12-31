@@ -29,8 +29,12 @@ Each round starts in a new Chromium context. The test edits a guest draft,
 signs in as Alice, saves it and reads the saved content from a second Alice
 session. Bob must see an empty list and receive a 404 for the same diagram.
 Signing out the first Alice session leaves the second usable. A five-second
-session then expires and a fresh sign-in restores access. Each rerun gets new
-users. Use synthetic content only.
+session then expires and a fresh sign-in restores access.
+
+The same round exercises I04. Alice creates a blank cloud diagram, adds one
+node, saves a copy, edits each title and reopens both diagrams. Check that
+the original has revisions 1 and 2, the copy has only revision 1, and Bob
+cannot read either diagram. Each rerun gets new users. Use synthetic content only.
 
 ## Access and revocation
 
