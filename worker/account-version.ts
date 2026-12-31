@@ -7,7 +7,13 @@ import {
   type SessionUser,
 } from '../src/server/session.js';
 
-export interface VersionEnv {
+interface SessionEnvironment {
+  DIAGNOSTICS_ENV?: string;
+  DIAGNOSTICS_QA?: string;
+  PUBLIC_BASE_URL?: string;
+}
+
+export interface VersionEnv extends SessionEnvironment {
   TOPOLOGY_REGISTRY: {
     getByName(name: string): { accountVersion(): Promise<string | null> };
   };
@@ -27,7 +33,7 @@ export async function accountVersion(
 
 export async function signedSession(
   request: Request,
-  env: {
+  env: SessionEnvironment & {
     GITHUB_CLIENT_SECRET: string;
     SESSION_HMAC_SECRET?: string;
   },
@@ -36,7 +42,20 @@ export async function signedSession(
   const token = parseCookies(request.headers.get('cookie'))[
     SESSION_COOKIE_NAME
   ];
-  return verifySession(token, sessionHmacSecret(env), undefined, maxAgeSec);
+  const user = await verifySession(
+    token,
+    sessionHmacSecret(env),
+    undefined,
+    maxAgeSec,
+  );
+  if (
+    user?.uid.startsWith('qa_') &&
+    (env.DIAGNOSTICS_ENV !== 'staging' ||
+      env.DIAGNOSTICS_QA !== 'true' ||
+      new URL(request.url).origin !== env.PUBLIC_BASE_URL)
+  )
+    return null;
+  return user;
 }
 
 export async function sessionUser(

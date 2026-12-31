@@ -22,6 +22,7 @@ interface SessionPayload extends SessionUser {
   /** Expiry, unix seconds. */
   exp: number;
   iat?: number;
+  sid?: string;
 }
 
 const enc = new TextEncoder();
@@ -80,12 +81,14 @@ export async function signSession(
   secret: string,
   nowSec: number = Math.floor(Date.now() / 1000),
   ttlSec: number = SESSION_TTL_SEC,
+  sid?: string,
 ): Promise<string> {
   const payload: SessionPayload = {
     uid: user.uid,
     login: user.login,
     ...(user.name ? { name: user.name } : {}),
     ...(user.accountVersion ? { accountVersion: user.accountVersion } : {}),
+    ...(sid ? { sid } : {}),
     iat: nowSec,
     exp: nowSec + ttlSec,
   };

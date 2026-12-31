@@ -77,7 +77,8 @@ export function enabledProviders(env: WorkerEnv) {
     .map((id) => ({ id, label: providers[id].label }));
 }
 
-export function accountProvider(uid: string): Provider {
+export function accountProvider(uid: string): Provider | 'qa' {
+  if (uid.startsWith('qa_')) return 'qa';
   if (uid.startsWith('google_')) return 'google';
   if (uid.startsWith('apple_')) return 'apple';
   if (uid.startsWith('microsoft_')) return 'microsoft';

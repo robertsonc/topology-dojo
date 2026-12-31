@@ -33,3 +33,26 @@ jobs:
           name: staging-ui-qa
           path: playwright-deployed/
           retention-days: 7
+
+  authenticated:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: staging-qa
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      # Never upload authenticated traces, browser state or failure artifacts.
+      - run: npm run test:e2e:qa
+        env:
+          E2E_DEPLOYED_SHA: ${{ inputs.expected_sha }}
+          DEBUG: ''

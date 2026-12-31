@@ -32,6 +32,7 @@ const WRANGLER_JSONC_PATH = path.join(REPO_ROOT, 'wrangler.jsonc');
 function validConfig() {
   return {
     name: 'topology-dojo',
+    main: 'worker/index.ts',
     vars: {
       PUBLIC_BASE_URL: 'https://topology-dojo.example.workers.dev',
       GITHUB_CLIENT_ID: 'prod-client-id',
@@ -55,6 +56,7 @@ function validConfig() {
     env: {
       staging: {
         name: 'topology-dojo-staging',
+        main: 'worker/staging.ts',
         vars: {
           PUBLIC_BASE_URL: 'https://topology-dojo-staging.example.workers.dev',
           GITHUB_CLIENT_ID: 'staging-client-id',
@@ -111,6 +113,12 @@ describe('check-wrangler-env: the real wrangler.jsonc', () => {
 });
 
 describe('check-wrangler-env: synthetic fixtures', () => {
+  it('rejects a staging entry point in production', () => {
+    const config = validConfig();
+    config.main = config.env.staging.main;
+    expect(codesOf(checkWranglerConfig(config))).toContain('worker-entry');
+  });
+
   it('a well-formed config produces zero violations', () => {
     expect(checkWranglerConfig(validConfig())).toEqual([]);
   });
