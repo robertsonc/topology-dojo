@@ -1914,7 +1914,7 @@ const workspacePanelHandle = mountWorkspacePanel({
   getDoc: () => doc,
   localSlot,
   connect: () => commands.run('file.connect'),
-  getOwner: () => signedInLogin ?? '',
+  getOwner: () => signedInAccount?.login ?? '',
   blank: (title) => blankDocument(title),
   loadDoc: (next, sync, sameDocument) =>
     loadDoc(next, sync, 'local', sameDocument),
@@ -7012,10 +7012,9 @@ const shareBtn = app.querySelector<HTMLButtonElement>('#fShare');
 let shareAvailable = false;
 /** The hosted Worker has an assistant (for a guest: once signed in). */
 let assistantAvailable = false;
-/** Who the hosted Worker reports as signed in (null: nobody, or no Worker),
- * and whether they own the deployment: what the account commands ask. */
-let signedInLogin: string | null = null;
-let signedInAdmin = false;
+// Draft ownership uses the stable handle. The visible name can change.
+let signedInAccount: { login: string; label: string; admin: boolean } | null =
+  null;
 shareBtn?.addEventListener('click', () => commands.run('file.share'));
 
 /* Menus. The menu bar, the Tidy and Export buttons and the account chip open
@@ -7028,9 +7027,7 @@ function menuContext(): MenuContext {
     templates: listTemplates(),
     shareAvailable,
     assistantAvailable,
-    account: signedInLogin
-      ? { login: signedInLogin, admin: signedInAdmin }
-      : null,
+    account: signedInAccount,
     icon,
   };
 }
@@ -7062,15 +7059,14 @@ attachMenuButton(
  * bypassed so the fetch 404s and the chip stays hidden — no login UI in dev. All
  * failures here are non-fatal. The doc autosaves to localStorage, so signing out
  * (a full navigation to /logout) never loses work. */
-function wireAccountMenu(login: string): void {
+function wireAccountMenu(chipLabel: string, title: string): void {
   const chip = app.querySelector<HTMLButtonElement>('#userChip');
   const name = app.querySelector<HTMLElement>('#userName');
   const div = app.querySelector<HTMLElement>('#userDiv');
   if (!chip || !name || !div) return;
-  name.textContent = login;
-  chip.title = `Signed in as @${login}`;
-  // Its name starts with the login it shows, then says what it opens.
-  chip.setAttribute('aria-label', `${login}, account menu`);
+  name.textContent = chipLabel;
+  chip.title = `Signed in as ${title}`;
+  chip.setAttribute('aria-label', `${chipLabel}, account menu`);
   chip.hidden = false;
   div.hidden = false;
 
@@ -7257,6 +7253,7 @@ async function showUserChip(): Promise<void> {
     if (!res.ok) return;
     const me = (await res.json()) as {
       login?: string | null;
+      provider?: string;
       name?: string;
       admin?: boolean;
       assistant?: boolean;
@@ -7267,12 +7264,15 @@ async function showUserChip(): Promise<void> {
     }
     if (me.login === null) wireSignInChip();
     if (me.login) {
-      signedInLogin = me.login;
-      signedInAdmin = !!me.admin;
-      wireAccountMenu(me.login);
+      const google = me.provider === 'google';
+      const googleName = google ? me.name?.trim() : undefined;
+      const chipLabel = google ? googleName || 'Google account' : me.login;
+      const label = googleName ? `${googleName} (Google)` : chipLabel;
+      signedInAccount = { login: me.login, label, admin: !!me.admin };
+      wireAccountMenu(chipLabel, google ? label : '@' + me.login);
       enableWorkspaceUi();
       // Sharing needs the hosted Worker (KV + session); reveal only here.
-      // The account menu offers Admin for the owner alone (signedInAdmin);
+      // The account menu offers Admin for the owner alone;
       // the real gate is the /api/admin routes.
       shareAvailable = !!shareBtn;
       if (shareBtn) shareBtn.hidden = false;
@@ -7460,7 +7460,7 @@ const pageIndexArg = (args: unknown): number =>
 bind('file.new', { run: newDocument });
 bind('file.open', { run: () => fileInput.click() });
 bind('file.download', { run: downloadDocJSON });
-const cloudAvailable = () => !!signedInLogin && localSlot();
+const cloudAvailable = () => !!signedInAccount && localSlot();
 bind('file.save', {
   run: () => {
     if (!cloudAvailable()) return downloadDocJSON();
@@ -7503,7 +7503,7 @@ bind('file.generateSdwan', { run: generateSdwan });
 for (const spec of ALL_COMMAND_SPECS)
   if (spec.id.startsWith('file.template.'))
     bind(spec.id, { run: (id) => newFromTemplate(String(id)) });
-const signedIn = (): boolean => signedInLogin !== null;
+const signedIn = (): boolean => signedInAccount !== null;
 bind('account.preferences', {
   run: () => profilePanelHandle.toggle(),
   enabled: signedIn,
@@ -7511,7 +7511,7 @@ bind('account.preferences', {
 // The real gate is the /api/admin routes; this one only hides the way in.
 bind('account.admin', {
   run: () => adminDashboardHandle.toggle(),
-  enabled: () => signedIn() && signedInAdmin,
+  enabled: () => !!signedInAccount?.admin,
 });
 bind('account.deleteData', {
   run: () => window.location.assign('/account/delete'),

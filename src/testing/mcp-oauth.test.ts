@@ -351,6 +351,8 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
         'http://worker.test/callback/' + provider,
       );
       expect(url.searchParams.get('nonce')).toBeTruthy();
+      if (provider === 'google')
+        expect(url.searchParams.get('scope')).toBe('openid profile');
       if (provider === 'apple') {
         expect(url.searchParams.has('scope')).toBe(false);
         expect(url.searchParams.get('response_mode')).toBe('query');
@@ -371,6 +373,8 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
       });
       expect(await me.json()).toMatchObject({
         login: user!.login,
+        provider,
+        ...(provider === 'google' ? { name: 'Test User' } : {}),
         admin: false,
       });
       expect(setCookies(done).tdg_oauth_state).toBe('');

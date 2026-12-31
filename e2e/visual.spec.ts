@@ -8,7 +8,7 @@ import { bootEditor, openFixture } from './helpers.js';
  * Baselines are CANONICAL FOR CI's renderer: other environments rasterize
  * fonts slightly differently (and can differ by a pixel of layout height), so
  * run locally with `--ignore-snapshots`, and refresh baselines from the CI
- * `playwright-report` artifact's `*-actual.png` files when a change is real.
+ * `playwright-report-<shard>` artifact's `*-actual.png` files when a change is real.
  */
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 

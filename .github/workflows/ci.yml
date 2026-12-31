@@ -57,11 +57,14 @@ jobs:
       - name: Build
         run: npm run build
 
-  # Browser-level release gate (#216): a small Playwright suite over the
-  # critical designer flows + visual baselines. Kept separate from `check`
-  # so unit/type failures surface fast without waiting on a browser install.
-  e2e:
+  # Playwright's fullyParallel setting balances individual tests across
+  # runners. Keep the normal worker count on each runner to avoid timeouts.
+  browser:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,18 +74,30 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps --only-shell chromium
       - name: Browser tests
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload traces & screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
           retention-days: 7
+
+  # Preserve the required check name. Run even after a failed or skipped
+  # shard so a skipped dependency cannot make the gate look green.
+  e2e:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all browser shards to pass
+        env:
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: test "$BROWSER_RESULT" = success
 
   # Visio export through a real reader (hw-catalog Phase 5): LibreOffice
   # headless (libvisio) converts the wire-sheet .vsdx to PDF; page count,

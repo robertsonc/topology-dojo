@@ -50,7 +50,7 @@ function context(overrides: Partial<MenuContext> = {}): MenuContext {
     commands: registry().commands,
     templates: TEMPLATES,
     shareAvailable: true,
-    account: { login: 'octocat', admin: true },
+    account: { label: 'octocat', admin: true },
     icon: (name) => `<svg data-icon="${name}"></svg>`,
     ...overrides,
   };
@@ -318,7 +318,7 @@ describe('the menus', () => {
       for (const entry of entries) {
         if (entry.kind === 'separator') continue;
         if (entry.kind === 'heading') {
-          // The account heading ends in the user's login, which is theirs.
+          // The account heading includes the user's own name.
           labels.push(entry.label.replace(/ octocat$/, ''));
           continue;
         }
@@ -482,7 +482,7 @@ describe('what the context decides', () => {
 
   it('offers Admin to the owner only, and only Theme to nobody signed in', () => {
     const member = commandIds(
-      accountMenu(context({ account: { login: 'octocat', admin: false } })),
+      accountMenu(context({ account: { label: 'octocat', admin: false } })),
     );
     expect(member).toContain('account.preferences');
     expect(member).toContain('account.deleteData');
