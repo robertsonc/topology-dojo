@@ -149,6 +149,7 @@ function actions(o: LandingOptions): string {
     <div class="actions">
       <a class="button primary" href="${o.providers[0]!.href}" aria-label="Sign in with GitHub to enter Topology Dojo">${github} Sign in with GitHub</a>
     </div>
+    <p class="hint">We use your account ID and available display name to identify you. <a href="/privacy/">Privacy Policy</a></p>
     <p class="hint"><a href="${o.tryHref}">Or continue without an account.</a></p>`;
   return `
     <div data-view="human">
