@@ -113,6 +113,13 @@ cannot see it and that returning to GitHub still opens the original GitHub
 account. Confirm guest entry and logout. Automated tests use simulated
 provider responses and cannot verify live registrations.
 
+For deletion QA, use only disposable staging accounts. Create a diagram,
+archive another, publish a share and connect a test client. Cancel once,
+then confirm **Delete all my data**. Verify the old session and client
+lose access, the link stops working after cache expiry, and signing back
+in shows an empty workspace. Confirm the second account is unchanged.
+Test browser clearing in a separate disposable browser profile.
+
 ## Live-data fabric tools (blast radius)
 
 The seven live-data MCP tools (`describe_data_source`, `list_appliances`,
@@ -619,7 +626,7 @@ environment at any time. The full check list (locked by
 | `assistant-unauth`  | `GET /api/agent/history`                      | `401` where the assistant is on, `503 assistant_disabled` where it is off; with `--expect-assistant <on\|off>`, only that one. A deploy and the nightly staging smoke demand the state that the flags give |
 | `share-404`         | `GET /api/topology/nonexistent`               | `404`, controlled JSON error                                                                                                                                                                               |
 | `viewer-shell`      | `GET /v/<nonexistent>` as navigation          | `200` app shell **without** sign-in (public share view stays ungated)                                                                                                                                      |
-| `showcase`          | `GET /showcase/01-multicloud.webp`            | `200` image, ungated (login-page filmstrip asset)                                                                                                                                                          |
+| `showcase`          | `GET /landing/atlas/01-multicloud.svg`        | `200 image/svg+xml` without sign-in. A missing preview fails unless the login page still uses the older WebP gallery.                                                                                      |
 | `fault-inert`       | `GET /__staging/fault` (no token)             | Anything **except** a synthetic fault — proves the staging-only fault gate never fires uncredentialed                                                                                                      |
 
 `GET /readyz` with a signed-in session is the deeper readiness check (a

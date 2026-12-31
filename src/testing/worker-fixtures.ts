@@ -28,7 +28,12 @@ function unimplemented(name) {
 
 export default {
   async fetch(request, env, ctx) {
+    // Session-only fixtures omit storage. Readiness must exercise the
+    // actual bindings, including the missing-registry failure case.
     const stubbedEnv = Object.assign({}, env, {
+      TOPOLOGY_REGISTRY: env.TOPOLOGY_REGISTRY ?? (new URL(request.url).pathname === '/readyz'
+        ? undefined
+        : {getByName:()=>({accountVersion:async()=>''})}),
       OAUTH_PROVIDER: {
         parseAuthRequest: unimplemented('parseAuthRequest'),
         completeAuthorization: unimplemented('completeAuthorization'),
@@ -66,9 +71,9 @@ const APP_SHELL =
 const assetsStub = {
   async fetch(request) {
     const { pathname } = new URL(request.url);
-    if (pathname.startsWith('/showcase/') && pathname.endsWith('.webp')) {
-      return new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
-        headers: { 'content-type': 'image/webp' },
+    if (pathname === '/landing/atlas/01-multicloud.svg') {
+      return new Response('<svg xmlns="http://www.w3.org/2000/svg"/>', {
+        headers: { 'content-type': 'image/svg+xml' },
       });
     }
     // single-page-application not_found_handling: unknown paths serve the
@@ -538,6 +543,7 @@ export default new OAuthProvider({
  * and `/mcp` run end to end. Provider responses come from the Miniflare outbound service.
  */
 export const MCP_OAUTH_FIXTURE = String.raw`
+export { TopologyRegistry } from './worker/registry.ts';
 import OAuthProvider from '@cloudflare/workers-oauth-provider';
 import { defaultHandler } from './worker/default-handler.ts';
 import { OAUTH_PROVIDER_OPTIONS } from './worker/oauth-options.ts';

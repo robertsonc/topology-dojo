@@ -263,6 +263,7 @@ describe('the menus', () => {
       THEME_SHAPE,
       '—',
       'account.signOut',
+      'account.deleteData',
     ]);
   });
 
@@ -484,6 +485,7 @@ describe('what the context decides', () => {
       accountMenu(context({ account: { login: 'octocat', admin: false } })),
     );
     expect(member).toContain('account.preferences');
+    expect(member).toContain('account.deleteData');
     expect(member).not.toContain('account.admin');
     expect(shape(accountMenu(context({ account: null })))).toEqual([
       THEME_SHAPE,

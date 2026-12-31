@@ -8,6 +8,11 @@
  * It exposes exactly the `DocStorage` slice `persist-store` needs, so the same
  * rehydrate/persist logic runs unchanged against a registry stub over RPC.
  */
+import {
+  ACCOUNT_VERSION,
+  currentRegistryName,
+} from '../src/mcp/registry-address.js';
+import { purgeOwnedData } from './purge.js';
 import { DurableObject } from 'cloudflare:workers';
 import type { WorkerEnv } from './env.js';
 import {
@@ -28,6 +33,7 @@ import type {
   WorkspaceListItem,
 } from '../src/workspace/model.js';
 
+const MCP_SESSION_PREFIX = 'mcp-session:';
 const WORKSPACE_PREFIX = 'workspace:';
 const LEGACY_PREFIX = 'tdoc:';
 /** Owner index of user-tied API keys (proposal 0005): `apikey:<keyId>` → entry. */
@@ -75,11 +81,82 @@ export class TopologyRegistry
   extends DurableObject<WorkerEnv>
   implements DocStorage
 {
+  private deleting = false;
+
+  async accountVersion(): Promise<string | null> {
+    if (this.deleting) return null;
+    return (await this.ctx.storage.get<string>(ACCOUNT_VERSION)) ?? '';
+  }
+
+  // The global recent-activity index can evict older sessions. Keep the
+  // session ids here as well so a purge can reach their per-session stores.
+  async registerMcpSession(id: string, version: string): Promise<void> {
+    if ((await this.accountVersion()) !== version || this.deleting)
+      throw new Error('Session revoked. Connect again.');
+    await this.ctx.storage.put(MCP_SESSION_PREFIX + id, true);
+  }
+
+  // Only this owner's registry coordinates deletion. Recheck the signed
+  // session generation here to fence simultaneous submissions and retries.
+  async purgeAccount(
+    uid: string,
+    version: string,
+  ): Promise<'busy' | 'stale' | 'deleted'> {
+    if (
+      !this.ctx.id.equals(
+        this.env.TOPOLOGY_REGISTRY.idFromName(currentRegistryName(uid)),
+      )
+    )
+      throw new Error('Wrong registry');
+    if (this.deleting) return 'busy';
+    this.deleting = true;
+    try {
+      const storage = this.ctx.storage;
+      if (((await storage.get<string>(ACCOUNT_VERSION)) ?? '') !== version)
+        return 'stale';
+      const lock = await storage.get<AssistantTurnLock>(ASSISTANT_TURN_KEY);
+      if (lock && lock.until > Date.now()) return 'busy';
+      // Invalidate pre-delete cookies and grants first. Keep the directory
+      // until dependent stores finish so a failed cleanup can be retried.
+      await storage.put(ACCOUNT_VERSION, crypto.randomUUID());
+      const keys = await storage.list({ prefix: API_KEY_PREFIX });
+      const sessions = await storage.list({ prefix: MCP_SESSION_PREFIX });
+      await purgeOwnedData(
+        this.env,
+        uid,
+        await this.workspaceIds(),
+        new Set([...keys.keys()].map((k) => k.slice(API_KEY_PREFIX.length))),
+        new Set(
+          [...sessions.keys()].map((k) => k.slice(MCP_SESSION_PREFIX.length)),
+        ),
+      );
+      // Retain only the session generation and abuse limits.
+      for (const prefix of [
+        MCP_SESSION_PREFIX,
+        WORKSPACE_PREFIX,
+        LEGACY_PREFIX,
+        API_KEY_PREFIX,
+        API_KEY_TOMBSTONE_PREFIX,
+        ASSISTANT_TURN_KEY,
+      ]) {
+        for (;;) {
+          const batch = await storage.list({ prefix, limit: 32 });
+          if (!batch.size) break;
+          await storage.delete([...batch.keys()]);
+        }
+      }
+      return 'deleted';
+    } finally {
+      this.deleting = false;
+    }
+  }
+
   async list<T = string>(options: { prefix: string }): Promise<Map<string, T>> {
     return this.ctx.storage.list<T>(options);
   }
 
   async put(key: string, value: string): Promise<void> {
+    if (this.deleting) throw new Error('Account deletion in progress');
     await this.ctx.storage.put(key, value);
   }
 
@@ -104,6 +181,7 @@ export class TopologyRegistry
   }
 
   async markWorkspace(record: WorkspaceDirectoryRecord): Promise<void> {
+    if (this.deleting) throw new Error('Account deletion in progress');
     const key = WORKSPACE_PREFIX + record.id;
     await this.ctx.storage.transaction(async (tx) => {
       const current = await tx.get<WorkspaceDirectoryRecord>(key);
@@ -160,6 +238,7 @@ export class TopologyRegistry
     max: number,
     expiresAt?: string,
   ): Promise<boolean> {
+    if (this.deleting) return false;
     if (await this.apiKeyTombstoned(keyId)) return false;
     const live = await this.liveApiKeyEntries();
     if (live.has(keyId)) return true;
@@ -186,6 +265,7 @@ export class TopologyRegistry
     max: number,
     expiresAt?: string,
   ): Promise<boolean> {
+    if (this.deleting) return false;
     if (await this.apiKeyTombstoned(keyId)) return false;
     const live = await this.liveApiKeyEntries();
     const prior = live.get(keyId);
@@ -309,6 +389,7 @@ export class TopologyRegistry
     ttlMs: number,
     now = Date.now(),
   ): Promise<AssistantTurnAdmission> {
+    if (this.deleting) return { ok: false, reason: 'busy' };
     return this.ctx.storage.transaction(async (tx) => {
       const lock = await tx.get<AssistantTurnLock>(ASSISTANT_TURN_KEY);
       if (lock && lock.until > now) return { ok: false, reason: 'busy' };

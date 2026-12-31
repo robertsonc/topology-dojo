@@ -7058,8 +7058,8 @@ attachMenuButton(
 /* Account menu. Sign-in is optional for the editor; the Worker reports the
  * current user at /api/me (`login: null` for a guest); when that succeeds we reveal the account chip, whose
  * menu says who is signed in and holds API keys, Authoring preferences, Admin
- * (the owner only), Theme and Sign out. In Vite dev there's no Worker (auth is
- * bypassed) so the fetch 404s and the chip stays hidden — no login UI in dev. All
+ * (the owner only), Theme, Sign out and account deletion. In Vite dev auth is
+ * bypassed so the fetch 404s and the chip stays hidden — no login UI in dev. All
  * failures here are non-fatal. The doc autosaves to localStorage, so signing out
  * (a full navigation to /logout) never loses work. */
 function wireAccountMenu(login: string): void {
@@ -7512,6 +7512,10 @@ bind('account.preferences', {
 bind('account.admin', {
   run: () => adminDashboardHandle.toggle(),
   enabled: () => signedIn() && signedInAdmin,
+});
+bind('account.deleteData', {
+  run: () => window.location.assign('/account/delete'),
+  enabled: signedIn,
 });
 bind('account.apiKeys', {
   run: () => window.location.assign('/keys'),

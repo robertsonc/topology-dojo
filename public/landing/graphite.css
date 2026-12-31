@@ -335,55 +335,12 @@ figcaption > span .icon {
 .download .icon {
   width: 16px;
 }
-.paper {
-  background-color: var(--paper);
-  background-image: radial-gradient(#799bad32 0.85px, transparent 0.95px);
-  background-position: center;
-  background-size: 19px 19px;
-  padding: 1.3% 1%;
-}
 .fabric {
+  display: block;
   width: 100%;
-  color: #a4bac4;
-  overflow: visible;
-}
-.fabric text {
-  fill: #cfdee4;
-  letter-spacing: -0.45px;
-  font:
-    17px Inter,
-    Arial,
-    sans-serif;
-  paint-order: stroke;
-  stroke: var(--paper);
-  stroke-width: 4px;
-}
-.cables,
-.route .underlay,
-.highlight {
-  fill: none;
-  stroke: #58717f;
-  stroke-width: 2.05;
-}
-.route .underlay {
-  stroke: var(--paper);
-  stroke-width: 8;
-}
-.route {
-  display: none;
-  color: var(--active);
-}
-.sheet[data-route='path1'] .path1,
-.sheet[data-route='path2'] .path2 {
-  display: inline;
-}
-.route text {
-  fill: currentColor;
-  font-weight: 700;
-}
-.highlight {
-  stroke: currentColor;
-  stroke-width: 3.6;
+  height: auto;
+  aspect-ratio: 12 / 7;
+  background: #0e1613;
 }
 .trace {
   min-height: 60px;
@@ -602,7 +559,7 @@ footer .icon:first-child {
   margin-right: 3px;
 }
 dialog {
-  width: min(94vw, 780px, 105vh);
+  width: min(96vw, 1440px, max(660px, 141dvh - 354px));
   padding: 0;
   color: var(--ink);
   background: var(--slate);
@@ -620,6 +577,7 @@ body:has(dialog[open]) {
 .dialog-top {
   padding: 15px 22px;
   position: sticky;
+  z-index: 1;
   top: 0;
   background: var(--slate);
   border-bottom: 1px solid var(--line);
@@ -630,12 +588,24 @@ body:has(dialog[open]) {
 .close {
   margin-left: 8px;
 }
+.viewer {
+  overflow: auto;
+  background: #0e1613;
+  aspect-ratio: 3 / 2;
+}
 .detail {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 1.5;
-  background: var(--paper);
+  aspect-ratio: 3 / 2;
+}
+.viewer.zoomed .detail {
+  width: max(1680px, 160%);
+  max-width: none;
+}
+.viewer.zoomed {
+  height: min(60dvh, max(360px, 64vw));
+  aspect-ratio: auto;
 }
 .dialog-info {
   border-top: 1px solid var(--line);
@@ -649,6 +619,10 @@ body:has(dialog[open]) {
   padding-inline: 16px;
   font-size: 14px;
   min-height: 42px;
+}
+.zoom[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: currentColor;
 }
 .play span {
   gap: 6px;
@@ -835,16 +809,6 @@ body:has(dialog[open]) {
     padding: 8px 7px;
     letter-spacing: -0.2px;
   }
-  .paper {
-    padding-block: 2.7%;
-  }
-  .fabric text {
-    font-size: 22px;
-    letter-spacing: -0.75px;
-  }
-  .fabric .leaf-label {
-    font-size: 20px;
-  }
   .section-head {
     margin-bottom: 16px;
     gap: 6px;
@@ -931,8 +895,20 @@ body:has(dialog[open]) {
     margin-left: 2px;
   }
   .dialog-info .button {
-    padding-inline: 10px;
+    padding-inline: 8px;
     font-size: 13px;
+  }
+  .dialog-info .actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 355px) {
+  .dialog-info .actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .dialog-info #download {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 385px) {
@@ -943,7 +919,7 @@ body:has(dialog[open]) {
     padding-inline: 10px;
     font-size: 13px;
   }
-  .secondary .icon {
+  .secondary:not(.zoom) .icon {
     display: none;
   }
   .trace > span {
@@ -1032,25 +1008,6 @@ body:has(dialog[open]) {
   content: '';
   width: 22px;
   border-top: 2px dashed currentColor;
-}
-.proposal-lines {
-  display: none;
-  fill: none;
-  stroke: #e5b579;
-  stroke-width: 3.6;
-  stroke-linecap: round;
-  stroke-dasharray: 6 7;
-}
-.proposal-lines path:not(.selected),
-.hero[data-mode='collab'] .route {
-  display: none;
-}
-.hero[data-mode='collab'] .proposal-lines {
-  display: inline;
-}
-.applied .proposal-lines {
-  stroke: var(--accent);
-  stroke-dasharray: none;
 }
 .review,
 .request {

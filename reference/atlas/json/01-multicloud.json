@@ -4,7 +4,7 @@
     {
       "id": "atlas-01-multicloud",
       "name": "Multicloud backbone",
-      "viewBox": "0 0 1680 1120",
+      "viewBox": "0 0 1344 896",
       "linkAttach": {
         "pad": 2,
         "distribute": true
@@ -13,33 +13,33 @@
         {
           "id": "backbone",
           "type": "cloud",
-          "x": 840,
-          "y": 560,
+          "x": 672,
+          "y": 448,
           "label": "SD-WAN",
-          "color": "#4cebd0",
+          "color": "#70d2bf",
           "meta": {
             "role": "backbone",
             "site": "Intercloud"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Intercloud · Intercloud SD-WAN · SD-WAN",
-          "shapeWidth": 310,
-          "shapeHeight": 144,
+          "shapeWidth": 248,
+          "shapeHeight": 115,
           "sub1": "Intercloud backbone",
-          "innerClouds": "none"
+          "innerClouds": "both"
         },
         {
           "id": "s1",
           "type": "tgw",
-          "x": 240,
-          "y": 220,
+          "x": 192,
+          "y": 176,
           "label": "Transit GW",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "meta": {
             "role": "gateway",
             "site": "AWS"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "AWS · Cloud gateway · Transit GW",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -47,15 +47,15 @@
         {
           "id": "s1e0",
           "type": "ec",
-          "x": 140,
-          "y": 340,
+          "x": 112,
+          "y": 272,
           "label": "vEdge A",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "meta": {
             "role": "edge",
             "site": "AWS"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "AWS · SD-WAN edge · vEdge A",
           "labelPlacement": "n",
           "variant": "aws",
@@ -64,15 +64,15 @@
         {
           "id": "s1e1",
           "type": "ec",
-          "x": 340,
-          "y": 340,
+          "x": 272,
+          "y": 272,
           "label": "vEdge B",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "meta": {
             "role": "edge",
             "site": "AWS"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "AWS · SD-WAN edge · vEdge B",
           "labelPlacement": "n",
           "variant": "aws",
@@ -81,15 +81,15 @@
         {
           "id": "s2",
           "type": "vwanhub",
-          "x": 640,
-          "y": 220,
+          "x": 512,
+          "y": 176,
           "label": "vWAN hub",
-          "color": "#55baff",
+          "color": "#86bde0",
           "meta": {
             "role": "gateway",
             "site": "Azure"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Azure · Cloud gateway · vWAN hub",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -97,15 +97,15 @@
         {
           "id": "s2e0",
           "type": "ec",
-          "x": 540,
-          "y": 340,
+          "x": 432,
+          "y": 272,
           "label": "vEdge A",
-          "color": "#55baff",
+          "color": "#86bde0",
           "meta": {
             "role": "edge",
             "site": "Azure"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Azure · SD-WAN edge · vEdge A",
           "labelPlacement": "n",
           "variant": "azure",
@@ -114,15 +114,15 @@
         {
           "id": "s2e1",
           "type": "ec",
-          "x": 740,
-          "y": 340,
+          "x": 592,
+          "y": 272,
           "label": "vEdge B",
-          "color": "#55baff",
+          "color": "#86bde0",
           "meta": {
             "role": "edge",
             "site": "Azure"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Azure · SD-WAN edge · vEdge B",
           "labelPlacement": "n",
           "variant": "azure",
@@ -131,15 +131,15 @@
         {
           "id": "s3",
           "type": "router",
-          "x": 1040,
-          "y": 220,
+          "x": 832,
+          "y": 176,
           "label": "Transit VPC",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "meta": {
             "role": "gateway",
             "site": "GCP"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "GCP · Cloud gateway · Transit VPC",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -147,15 +147,15 @@
         {
           "id": "s3e0",
           "type": "ec",
-          "x": 940,
-          "y": 340,
+          "x": 752,
+          "y": 272,
           "label": "vEdge A",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "meta": {
             "role": "edge",
             "site": "GCP"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "GCP · SD-WAN edge · vEdge A",
           "labelPlacement": "n",
           "variant": "gcp",
@@ -164,15 +164,15 @@
         {
           "id": "s3e1",
           "type": "ec",
-          "x": 1140,
-          "y": 340,
+          "x": 912,
+          "y": 272,
           "label": "vEdge B",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "meta": {
             "role": "edge",
             "site": "GCP"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "GCP · SD-WAN edge · vEdge B",
           "labelPlacement": "n",
           "variant": "gcp",
@@ -181,15 +181,15 @@
         {
           "id": "s4",
           "type": "router",
-          "x": 1440,
-          "y": 220,
+          "x": 1152,
+          "y": 176,
           "label": "DRG",
-          "color": "#ff7979",
+          "color": "#d29389",
           "meta": {
             "role": "gateway",
             "site": "OCI"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "OCI · Cloud gateway · DRG",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -197,15 +197,15 @@
         {
           "id": "s4e0",
           "type": "ec",
-          "x": 1340,
-          "y": 340,
+          "x": 1072,
+          "y": 272,
           "label": "vEdge A",
-          "color": "#ff7979",
+          "color": "#d29389",
           "meta": {
             "role": "edge",
             "site": "OCI"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "OCI · SD-WAN edge · vEdge A",
           "labelPlacement": "n",
           "variant": "oracle",
@@ -214,15 +214,15 @@
         {
           "id": "s4e1",
           "type": "ec",
-          "x": 1540,
-          "y": 340,
+          "x": 1232,
+          "y": 272,
           "label": "vEdge B",
-          "color": "#ff7979",
+          "color": "#d29389",
           "meta": {
             "role": "edge",
             "site": "OCI"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "OCI · SD-WAN edge · vEdge B",
           "labelPlacement": "n",
           "variant": "oracle",
@@ -231,15 +231,15 @@
         {
           "id": "s5",
           "type": "campus",
-          "x": 240,
-          "y": 900,
+          "x": 192,
+          "y": 720,
           "label": "Campus core",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "meta": {
             "role": "campus",
             "site": "San Jose Campus"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "San Jose Campus · Campus core · Campus core",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -247,15 +247,15 @@
         {
           "id": "s5e0",
           "type": "ec",
-          "x": 140,
-          "y": 780,
+          "x": 112,
+          "y": 624,
           "label": "Edge A",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "meta": {
             "role": "edge",
             "site": "San Jose Campus"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "San Jose Campus · SD-WAN edge · Edge A",
           "labelPlacement": "s",
           "variant": "physical",
@@ -264,15 +264,15 @@
         {
           "id": "s5e1",
           "type": "ec",
-          "x": 340,
-          "y": 780,
+          "x": 272,
+          "y": 624,
           "label": "Edge B",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "meta": {
             "role": "edge",
             "site": "San Jose Campus"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "San Jose Campus · SD-WAN edge · Edge B",
           "labelPlacement": "s",
           "variant": "physical",
@@ -281,15 +281,15 @@
         {
           "id": "s6",
           "type": "datacenter",
-          "x": 640,
-          "y": 900,
+          "x": 512,
+          "y": 720,
           "label": "DC-A core",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "meta": {
             "role": "dc",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Data center core · DC-A core",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -297,15 +297,15 @@
         {
           "id": "s6e0",
           "type": "ec",
-          "x": 540,
-          "y": 780,
+          "x": 432,
+          "y": 624,
           "label": "Edge A",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "meta": {
             "role": "edge",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · SD-WAN edge · Edge A",
           "labelPlacement": "s",
           "variant": "physical",
@@ -314,15 +314,15 @@
         {
           "id": "s6e1",
           "type": "ec",
-          "x": 740,
-          "y": 780,
+          "x": 592,
+          "y": 624,
           "label": "Edge B",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "meta": {
             "role": "edge",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · SD-WAN edge · Edge B",
           "labelPlacement": "s",
           "variant": "physical",
@@ -331,15 +331,15 @@
         {
           "id": "s7",
           "type": "datacenter",
-          "x": 1040,
-          "y": 900,
+          "x": 832,
+          "y": 720,
           "label": "DC-B core",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "meta": {
             "role": "dc",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Data center core · DC-B core",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -347,15 +347,15 @@
         {
           "id": "s7e0",
           "type": "ec",
-          "x": 940,
-          "y": 780,
+          "x": 752,
+          "y": 624,
           "label": "Edge A",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "meta": {
             "role": "edge",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · SD-WAN edge · Edge A",
           "labelPlacement": "s",
           "variant": "physical",
@@ -364,15 +364,15 @@
         {
           "id": "s7e1",
           "type": "ec",
-          "x": 1140,
-          "y": 780,
+          "x": 912,
+          "y": 624,
           "label": "Edge B",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "meta": {
             "role": "edge",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · SD-WAN edge · Edge B",
           "labelPlacement": "s",
           "variant": "physical",
@@ -381,15 +381,15 @@
         {
           "id": "s8",
           "type": "campus",
-          "x": 1440,
-          "y": 900,
+          "x": 1152,
+          "y": 720,
           "label": "Campus core",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "meta": {
             "role": "campus",
             "site": "Austin Campus"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Austin Campus · Campus core · Campus core",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -397,15 +397,15 @@
         {
           "id": "s8e0",
           "type": "ec",
-          "x": 1340,
-          "y": 780,
+          "x": 1072,
+          "y": 624,
           "label": "Edge A",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "meta": {
             "role": "edge",
             "site": "Austin Campus"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Austin Campus · SD-WAN edge · Edge A",
           "labelPlacement": "s",
           "variant": "physical",
@@ -414,15 +414,15 @@
         {
           "id": "s8e1",
           "type": "ec",
-          "x": 1540,
-          "y": 780,
+          "x": 1232,
+          "y": 624,
           "label": "Edge B",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "meta": {
             "role": "edge",
             "site": "Austin Campus"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Austin Campus · SD-WAN edge · Edge B",
           "labelPlacement": "s",
           "variant": "physical",
@@ -435,12 +435,12 @@
           "type": "line",
           "from": "s1",
           "to": "s1e0",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "AWS · Transit GW ↔ vEdge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -449,50 +449,48 @@
           "type": "tunnel",
           "from": "s1e0",
           "to": "backbone",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "AWS · vEdge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.763,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 140,
-              "y": 388
+              "x": 120,
+              "y": 313
             },
             {
-              "x": 221,
-              "y": 418
+              "x": 182,
+              "y": 336
             },
             {
-              "x": 628,
-              "y": 435
+              "x": 503,
+              "y": 356
             },
             {
-              "x": 721,
-              "y": 464
+              "x": 566,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s1-s1e1",
           "type": "line",
           "from": "s1",
           "to": "s1e1",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "AWS · Transit GW ↔ vEdge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -501,50 +499,48 @@
           "type": "tunnel",
           "from": "s1e1",
           "to": "backbone",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "AWS · vEdge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.545,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 340,
-              "y": 388
+              "x": 278,
+              "y": 313
             },
             {
-              "x": 398,
-              "y": 418
+              "x": 322,
+              "y": 336
             },
             {
-              "x": 689,
-              "y": 435
+              "x": 551,
+              "y": 356
             },
             {
-              "x": 755,
-              "y": 464
+              "x": 596,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s2-s2e0",
           "type": "line",
           "from": "s2",
           "to": "s2e0",
-          "color": "#55baff",
+          "color": "#86bde0",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Azure · vWAN hub ↔ vEdge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -553,50 +549,48 @@
           "type": "tunnel",
           "from": "s2e0",
           "to": "backbone",
-          "color": "#55baff",
+          "color": "#86bde0",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "Azure · vEdge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.327,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 540,
-              "y": 388
+              "x": 436,
+              "y": 313
             },
             {
-              "x": 575,
-              "y": 418
+              "x": 462,
+              "y": 336
             },
             {
-              "x": 749,
-              "y": 435
+              "x": 600,
+              "y": 356
             },
             {
-              "x": 789,
-              "y": 464
+              "x": 626,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s2-s2e1",
           "type": "line",
           "from": "s2",
           "to": "s2e1",
-          "color": "#55baff",
+          "color": "#86bde0",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Azure · vWAN hub ↔ vEdge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -605,50 +599,48 @@
           "type": "tunnel",
           "from": "s2e1",
           "to": "backbone",
-          "color": "#55baff",
+          "color": "#86bde0",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "Azure · vEdge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.109,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 740,
-              "y": 388
+              "x": 593,
+              "y": 313
             },
             {
-              "x": 752,
-              "y": 418
+              "x": 602,
+              "y": 336
             },
             {
-              "x": 810,
-              "y": 435
+              "x": 648,
+              "y": 356
             },
             {
-              "x": 823,
-              "y": 464
+              "x": 657,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s3-s3e0",
           "type": "line",
           "from": "s3",
           "to": "s3e0",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "GCP · Transit VPC ↔ vEdge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -657,50 +649,48 @@
           "type": "tunnel",
           "from": "s3e0",
           "to": "backbone",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "GCP · vEdge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.109,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 940,
-              "y": 388
+              "x": 751,
+              "y": 313
             },
             {
-              "x": 928,
-              "y": 418
+              "x": 742,
+              "y": 336
             },
             {
-              "x": 870,
-              "y": 435
+              "x": 696,
+              "y": 356
             },
             {
-              "x": 857,
-              "y": 464
+              "x": 687,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s3-s3e1",
           "type": "line",
           "from": "s3",
           "to": "s3e1",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "GCP · Transit VPC ↔ vEdge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -709,50 +699,48 @@
           "type": "tunnel",
           "from": "s3e1",
           "to": "backbone",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "GCP · vEdge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.327,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 1140,
-              "y": 388
+              "x": 908,
+              "y": 313
             },
             {
-              "x": 1105,
-              "y": 418
+              "x": 882,
+              "y": 336
             },
             {
-              "x": 931,
-              "y": 435
+              "x": 744,
+              "y": 356
             },
             {
-              "x": 891,
-              "y": 464
+              "x": 718,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s4-s4e0",
           "type": "line",
           "from": "s4",
           "to": "s4e0",
-          "color": "#ff7979",
+          "color": "#d29389",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "OCI · DRG ↔ vEdge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -761,50 +749,48 @@
           "type": "tunnel",
           "from": "s4e0",
           "to": "backbone",
-          "color": "#ff7979",
+          "color": "#d29389",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "OCI · vEdge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.545,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 1340,
-              "y": 388
+              "x": 1066,
+              "y": 313
             },
             {
-              "x": 1282,
-              "y": 418
+              "x": 1022,
+              "y": 336
             },
             {
-              "x": 991,
-              "y": 435
+              "x": 793,
+              "y": 356
             },
             {
-              "x": 925,
-              "y": 464
+              "x": 748,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s4-s4e1",
           "type": "line",
           "from": "s4",
           "to": "s4e1",
-          "color": "#ff7979",
+          "color": "#d29389",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "OCI · DRG ↔ vEdge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -813,50 +799,48 @@
           "type": "tunnel",
           "from": "s4e1",
           "to": "backbone",
-          "color": "#ff7979",
+          "color": "#d29389",
           "layer": "cloudwan",
           "transport": "SD-WAN",
           "tooltip": "OCI · vEdge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.763,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 1540,
-              "y": 388
+              "x": 1224,
+              "y": 313
             },
             {
-              "x": 1459,
-              "y": 418
+              "x": 1162,
+              "y": 336
             },
             {
-              "x": 1052,
-              "y": 435
+              "x": 841,
+              "y": 356
             },
             {
-              "x": 959,
-              "y": 464
+              "x": 778,
+              "y": 371
             }
           ],
           "fromPort": "s",
           "toPort": "n",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s5-s5e0",
           "type": "line",
           "from": "s5",
           "to": "s5e0",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "San Jose Campus · Campus core ↔ Edge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -865,50 +849,48 @@
           "type": "tunnel",
           "from": "s5e0",
           "to": "backbone",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "San Jose Campus · Edge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.763,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 140,
-              "y": 732
+              "x": 120,
+              "y": 583
             },
             {
-              "x": 221,
-              "y": 702
+              "x": 182,
+              "y": 560
             },
             {
-              "x": 628,
-              "y": 685
+              "x": 503,
+              "y": 540
             },
             {
-              "x": 721,
-              "y": 656
+              "x": 566,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s5-s5e1",
           "type": "line",
           "from": "s5",
           "to": "s5e1",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "San Jose Campus · Campus core ↔ Edge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -917,50 +899,48 @@
           "type": "tunnel",
           "from": "s5e1",
           "to": "backbone",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "San Jose Campus · Edge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.545,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 340,
-              "y": 732
+              "x": 278,
+              "y": 583
             },
             {
-              "x": 398,
-              "y": 702
+              "x": 322,
+              "y": 560
             },
             {
-              "x": 689,
-              "y": 685
+              "x": 551,
+              "y": 540
             },
             {
-              "x": 755,
-              "y": 656
+              "x": 596,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s6-s6e0",
           "type": "line",
           "from": "s6",
           "to": "s6e0",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Kansas City · DC-A core ↔ Edge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -969,50 +949,48 @@
           "type": "tunnel",
           "from": "s6e0",
           "to": "backbone",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "Kansas City · Edge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.327,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 540,
-              "y": 732
+              "x": 436,
+              "y": 583
             },
             {
-              "x": 575,
-              "y": 702
+              "x": 462,
+              "y": 560
             },
             {
-              "x": 749,
-              "y": 685
+              "x": 600,
+              "y": 540
             },
             {
-              "x": 789,
-              "y": 656
+              "x": 626,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s6-s6e1",
           "type": "line",
           "from": "s6",
           "to": "s6e1",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Kansas City · DC-A core ↔ Edge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -1021,50 +999,48 @@
           "type": "tunnel",
           "from": "s6e1",
           "to": "backbone",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "Kansas City · Edge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": -0.109,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 740,
-              "y": 732
+              "x": 593,
+              "y": 583
             },
             {
-              "x": 752,
-              "y": 702
+              "x": 602,
+              "y": 560
             },
             {
-              "x": 810,
-              "y": 685
+              "x": 648,
+              "y": 540
             },
             {
-              "x": 823,
-              "y": 656
+              "x": 657,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s7-s7e0",
           "type": "line",
           "from": "s7",
           "to": "s7e0",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Ashburn · DC-B core ↔ Edge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -1073,50 +1049,48 @@
           "type": "tunnel",
           "from": "s7e0",
           "to": "backbone",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "Ashburn · Edge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.109,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 940,
-              "y": 732
+              "x": 751,
+              "y": 583
             },
             {
-              "x": 928,
-              "y": 702
+              "x": 742,
+              "y": 560
             },
             {
-              "x": 870,
-              "y": 685
+              "x": 696,
+              "y": 540
             },
             {
-              "x": 857,
-              "y": 656
+              "x": 687,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s7-s7e1",
           "type": "line",
           "from": "s7",
           "to": "s7e1",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Ashburn · DC-B core ↔ Edge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -1125,50 +1099,48 @@
           "type": "tunnel",
           "from": "s7e1",
           "to": "backbone",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "Ashburn · Edge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.327,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 1140,
-              "y": 732
+              "x": 908,
+              "y": 583
             },
             {
-              "x": 1105,
-              "y": 702
+              "x": 882,
+              "y": 560
             },
             {
-              "x": 931,
-              "y": 685
+              "x": 744,
+              "y": 540
             },
             {
-              "x": 891,
-              "y": 656
+              "x": 718,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s8-s8e0",
           "type": "line",
           "from": "s8",
           "to": "s8e0",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Austin Campus · Campus core ↔ Edge A · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -1177,50 +1149,48 @@
           "type": "tunnel",
           "from": "s8e0",
           "to": "backbone",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "Austin Campus · Edge A ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.545,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 1340,
-              "y": 732
+              "x": 1066,
+              "y": 583
             },
             {
-              "x": 1282,
-              "y": 702
+              "x": 1022,
+              "y": 560
             },
             {
-              "x": 991,
-              "y": 685
+              "x": 793,
+              "y": 540
             },
             {
-              "x": 925,
-              "y": 656
+              "x": 748,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "s8-s8e1",
           "type": "line",
           "from": "s8",
           "to": "s8e1",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "layer": "local",
           "transport": "Ethernet",
           "tooltip": "Austin Campus · Campus core ↔ Edge B · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -1229,38 +1199,36 @@
           "type": "tunnel",
           "from": "s8e1",
           "to": "backbone",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "layer": "sitewan",
           "transport": "SD-WAN",
           "tooltip": "Austin Campus · Edge B ↔ SD-WAN · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.38,
           "strokeWidth": 2.2,
-          "fromPortOffset": 0,
-          "toPortOffset": 0.763,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 1540,
-              "y": 732
+              "x": 1224,
+              "y": 583
             },
             {
-              "x": 1459,
-              "y": 702
+              "x": 1162,
+              "y": 560
             },
             {
-              "x": 1052,
-              "y": 685
+              "x": 841,
+              "y": 540
             },
             {
-              "x": 959,
-              "y": 656
+              "x": 778,
+              "y": 525
             }
           ],
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         }
       ],
       "anchors": [],
@@ -1273,11 +1241,11 @@
             "s1e1"
           ],
           "label": "AWS",
-          "color": "#ffb141",
+          "color": "#e7b178",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "AWS"
         },
         {
@@ -1288,11 +1256,11 @@
             "s2e1"
           ],
           "label": "Azure",
-          "color": "#55baff",
+          "color": "#86bde0",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "Azure"
         },
         {
@@ -1303,11 +1271,11 @@
             "s3e1"
           ],
           "label": "GCP",
-          "color": "#6af4a7",
+          "color": "#8dc6bc",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "GCP"
         },
         {
@@ -1318,11 +1286,11 @@
             "s4e1"
           ],
           "label": "OCI",
-          "color": "#ff7979",
+          "color": "#d29389",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "OCI"
         },
         {
@@ -1333,11 +1301,11 @@
             "s5e1"
           ],
           "label": "San Jose Campus",
-          "color": "#74d4ff",
+          "color": "#86b3c7",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "San Jose Campus"
         },
         {
@@ -1348,11 +1316,11 @@
             "s6e1"
           ],
           "label": "Kansas City / DC-A",
-          "color": "#49f2ce",
+          "color": "#71c7b8",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "Kansas City / DC-A"
         },
         {
@@ -1363,11 +1331,11 @@
             "s7e1"
           ],
           "label": "Ashburn / DC-B",
-          "color": "#bd96ff",
+          "color": "#84c7ba",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "Ashburn / DC-B"
         },
         {
@@ -1378,11 +1346,11 @@
             "s8e1"
           ],
           "label": "Austin Campus",
-          "color": "#ff8bb8",
+          "color": "#90abc8",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "center",
-          "paddingTop": 40,
+          "paddingTop": 25,
           "tooltip": "Austin Campus"
         }
       ],
@@ -1397,11 +1365,11 @@
             "s4"
           ],
           "followLinks": true,
-          "color": "#ffe9be",
+          "color": "#f3cf9c",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         },
         {
@@ -1414,11 +1382,11 @@
             "s3"
           ],
           "followLinks": true,
-          "color": "#b4ffff",
+          "color": "#95ead7",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         }
       ],
@@ -1439,30 +1407,30 @@
   },
   "palette": {
     "id": "custom",
-    "accent": "#4cebd0",
-    "secondary": "#83bfff",
-    "name": "Atlas 01"
+    "accent": "#70d2bf",
+    "secondary": "#96bcd7",
+    "name": "Graphite"
   },
   "layers": [
     {
       "id": "local",
       "name": "Cloud and site handoffs",
       "kind": "underlay",
-      "color": "#4cebd0",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {
       "id": "cloudwan",
       "name": "Cloud overlays",
       "kind": "overlay",
-      "color": "#83bfff",
+      "color": "#96bcd7",
       "defaultVisible": true
     },
     {
       "id": "sitewan",
       "name": "Campus and DC overlays",
       "kind": "overlay",
-      "color": "#d9a0ff",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {

@@ -62,6 +62,7 @@ export const API_KEY_EXPIRY_DAYS = [30, 90, 365] as const;
 
 /** The stored record. `secretHash` is hex SHA-256 of the secret half only. */
 export interface ApiKeyRecord {
+  accountVersion?: string;
   keyId: string;
   /** Stable account ID — the same tenancy key as OAuth sessions. */
   uid: string;

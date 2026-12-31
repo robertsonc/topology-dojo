@@ -8,6 +8,8 @@
  * browser app.
  */
 export interface SessionUser {
+  /** Absent for sessions from before the first account deletion. */
+  accountVersion?: string;
   /** Stable account ID. Existing GitHub IDs remain numeric strings. */
   uid: string;
   /** GitHub login or an opaque, provider-prefixed handle. */
@@ -19,6 +21,7 @@ export interface SessionUser {
 interface SessionPayload extends SessionUser {
   /** Expiry, unix seconds. */
   exp: number;
+  iat?: number;
 }
 
 const enc = new TextEncoder();
@@ -82,6 +85,8 @@ export async function signSession(
     uid: user.uid,
     login: user.login,
     ...(user.name ? { name: user.name } : {}),
+    ...(user.accountVersion ? { accountVersion: user.accountVersion } : {}),
+    iat: nowSec,
     exp: nowSec + ttlSec,
   };
   const body = b64urlEncode(enc.encode(JSON.stringify(payload)));
@@ -97,6 +102,7 @@ export async function verifySession(
   token: string | undefined | null,
   secret: string,
   nowSec: number = Math.floor(Date.now() / 1000),
+  maxAgeSec?: number,
 ): Promise<SessionUser | null> {
   if (!token) return null;
   const dot = token.lastIndexOf('.');
@@ -126,7 +132,19 @@ export async function verifySession(
   }
   if (typeof payload.exp !== 'number' || payload.exp < nowSec) return null;
   if (!payload.uid || !payload.login) return null;
-  return { uid: payload.uid, login: payload.login, name: payload.name };
+  if (
+    maxAgeSec !== undefined &&
+    (!payload.iat || nowSec - payload.iat > maxAgeSec)
+  )
+    return null;
+  return {
+    uid: payload.uid,
+    login: payload.login,
+    name: payload.name,
+    ...(payload.accountVersion
+      ? { accountVersion: payload.accountVersion }
+      : {}),
+  };
 }
 
 /** Parse a Cookie header into a name→value map (values URI-decoded). */

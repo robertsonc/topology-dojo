@@ -838,47 +838,37 @@ async function checkAssistantOnce(base) {
   };
 }
 
-/**
- * GET /showcase/01-multicloud.webp → 200 image. The login page's pre-login
- * showcase filmstrip depends on these static assets serving UNGATED (image
- * requests are not document navigations, so the sign-in gate must not
- * apply). A redirect to /login here is a gating regression that would blank
- * the login page's showcase. Missing entirely (older deployment) → skip.
- */
+/** Check a public gallery still. A missing image can return the SPA shell. */
 async function checkShowcase(base) {
   const name = 'showcase';
-  let res;
+  const path = '/landing/atlas/01-multicloud.svg';
   try {
-    res = await request(new URL('/showcase/01-multicloud.webp', base));
+    const res = await request(new URL(path, base));
+    const contentType = res.headers.get('content-type') ?? '';
+    if (res.status === 200 && contentType.includes('image/svg+xml')) {
+      return pass(name, `200 ${contentType} (public gallery preview)`);
+    }
+    // A prior release can still be running during a staging rehearsal.
+    // Only skip when that version of the page uses the former gallery.
+    if (
+      res.status === 404 ||
+      (res.status === 200 && contentType.includes('text/html'))
+    ) {
+      const login = await request(new URL('/login', base));
+      const html = await login.text();
+      if (
+        html.includes('/landing/stills/01-multicloud.webp') &&
+        !html.includes(path)
+      )
+        return skip(name, 'This deployment still uses the WebP gallery');
+    }
+    return fail(
+      name,
+      `expected public SVG at ${path}, got ${res.status} content-type "${contentType}"`,
+    );
   } catch (err) {
     return fail(name, `request failed: ${describeError(err)}`);
   }
-  if (res.status === 302 || res.status === 303) {
-    return fail(
-      name,
-      `showcase asset redirected (${res.status} → "${res.headers.get('location') ?? ''}") — static assets must serve ungated`,
-    );
-  }
-  const contentType = res.headers.get('content-type') ?? '';
-  if (
-    res.status === 404 ||
-    (res.status === 200 && contentType.includes('text/html'))
-  ) {
-    return skip(
-      name,
-      `showcase assets not present on this deployment (status ${res.status}, content-type "${contentType}")`,
-    );
-  }
-  if (res.status !== 200 || !contentType.includes('image/')) {
-    return fail(
-      name,
-      `expected 200 image, got ${res.status} content-type "${contentType}"`,
-    );
-  }
-  return pass(
-    name,
-    `200 ${contentType} (login-page showcase asset serves ungated)`,
-  );
 }
 
 /**

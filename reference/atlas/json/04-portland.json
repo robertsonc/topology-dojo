@@ -4,7 +4,7 @@
     {
       "id": "atlas-04-portland",
       "name": "Portland / Distribution center",
-      "viewBox": "0 0 1680 1120",
+      "viewBox": "0 0 1512 1008",
       "linkAttach": {
         "pad": 2,
         "distribute": true
@@ -13,55 +13,55 @@
         {
           "id": "sdwan",
           "type": "cloud",
-          "x": 160,
-          "y": 340,
+          "x": 144,
+          "y": 306,
           "label": "SD-WAN",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "meta": {
             "role": "sdwan",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · SD-WAN overlay · SD-WAN",
-          "shapeWidth": 182,
-          "shapeHeight": 88,
-          "innerClouds": "none"
+          "shapeWidth": 164,
+          "shapeHeight": 79,
+          "innerClouds": "both"
         },
         {
           "id": "internet",
           "type": "cloud",
-          "x": 160,
-          "y": 780,
+          "x": 144,
+          "y": 702,
           "label": "Internet",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "meta": {
             "role": "internet",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Internet underlay · Internet",
-          "shapeWidth": 182,
-          "shapeHeight": 88,
-          "innerClouds": "none"
+          "shapeWidth": 164,
+          "shapeHeight": 79,
+          "innerClouds": "both"
         },
         {
           "id": "edge1",
           "type": "ec",
-          "x": 400,
-          "y": 420,
+          "x": 360,
+          "y": 378,
           "label": "Edge 01",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "meta": {
             "role": "edge",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · SD-WAN edge · Edge 01",
           "labelPlacement": "n",
           "variant": "physical",
@@ -70,17 +70,17 @@
         {
           "id": "edge2",
           "type": "ec",
-          "x": 400,
-          "y": 700,
+          "x": 360,
+          "y": 630,
           "label": "Edge 02",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "meta": {
             "role": "edge",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · SD-WAN edge · Edge 02",
           "labelPlacement": "s",
           "variant": "physical",
@@ -89,17 +89,17 @@
         {
           "id": "border1",
           "type": "switchEnterprise",
-          "x": 560,
-          "y": 340,
+          "x": 504,
+          "y": 306,
           "label": "Border 01",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "meta": {
             "role": "border",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Border leaf · Border 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -107,17 +107,17 @@
         {
           "id": "border2",
           "type": "switchEnterprise",
-          "x": 560,
-          "y": 780,
+          "x": 504,
+          "y": 702,
           "label": "Border 02",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "meta": {
             "role": "border",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Border leaf · Border 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -125,17 +125,17 @@
         {
           "id": "spine1",
           "type": "switchEnterprise",
-          "x": 780,
-          "y": 460,
+          "x": 702,
+          "y": 414,
           "label": "Spine 01",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "meta": {
             "role": "spine",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Spine · Spine 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -143,17 +143,17 @@
         {
           "id": "spine2",
           "type": "switchEnterprise",
-          "x": 780,
-          "y": 660,
+          "x": 702,
+          "y": 594,
           "label": "Spine 02",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "meta": {
             "role": "spine",
             "site": "Portland",
             "code": "BR-02",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Spine · Spine 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -161,10 +161,10 @@
         {
           "id": "leaf1",
           "type": "switch",
-          "x": 1020,
-          "y": 230,
+          "x": 918,
+          "y": 207,
           "label": "Leaf 01",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Portland",
@@ -172,7 +172,7 @@
             "area": "Receiving",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Access leaf · Leaf 01",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -180,10 +180,10 @@
         {
           "id": "wired1",
           "type": "camera",
-          "x": 1240,
-          "y": 190,
+          "x": 1086,
+          "y": 171,
           "label": "Dock camera",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Portland",
@@ -191,7 +191,7 @@
             "area": "Receiving",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wired endpoint · Dock camera",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -199,10 +199,10 @@
         {
           "id": "ap1",
           "type": "ap",
-          "x": 1320,
-          "y": 270,
+          "x": 1188,
+          "y": 243,
           "label": "AP 01",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Portland",
@@ -210,7 +210,7 @@
             "area": "Receiving",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless access point · AP 01",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -218,10 +218,10 @@
         {
           "id": "wifi1",
           "type": "mobile",
-          "x": 1540,
-          "y": 270,
+          "x": 1386,
+          "y": 243,
           "label": "Scanner",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Portland",
@@ -229,7 +229,7 @@
             "area": "Receiving",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless client · Scanner",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -237,10 +237,10 @@
         {
           "id": "leaf2",
           "type": "switch",
-          "x": 1020,
-          "y": 450,
+          "x": 918,
+          "y": 405,
           "label": "Leaf 02",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Portland",
@@ -248,7 +248,7 @@
             "area": "Sortation",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Access leaf · Leaf 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -256,10 +256,10 @@
         {
           "id": "wired2",
           "type": "iot",
-          "x": 1240,
-          "y": 410,
+          "x": 1086,
+          "y": 369,
           "label": "Conveyor PLC",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Portland",
@@ -267,7 +267,7 @@
             "area": "Sortation",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wired endpoint · Conveyor PLC",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -275,10 +275,10 @@
         {
           "id": "ap2",
           "type": "ap",
-          "x": 1320,
-          "y": 490,
+          "x": 1188,
+          "y": 441,
           "label": "AP 02",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Portland",
@@ -286,7 +286,7 @@
             "area": "Sortation",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless access point · AP 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -294,10 +294,10 @@
         {
           "id": "wifi2",
           "type": "mobile",
-          "x": 1540,
-          "y": 490,
+          "x": 1386,
+          "y": 441,
           "label": "Handheld",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Portland",
@@ -305,7 +305,7 @@
             "area": "Sortation",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless client · Handheld",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -313,10 +313,10 @@
         {
           "id": "leaf3",
           "type": "switch",
-          "x": 1020,
-          "y": 670,
+          "x": 918,
+          "y": 603,
           "label": "Leaf 03",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Portland",
@@ -324,7 +324,7 @@
             "area": "Picking",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Access leaf · Leaf 03",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -332,10 +332,10 @@
         {
           "id": "wired3",
           "type": "printer",
-          "x": 1240,
-          "y": 630,
+          "x": 1086,
+          "y": 567,
           "label": "Label printer",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Portland",
@@ -343,7 +343,7 @@
             "area": "Picking",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wired endpoint · Label printer",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -351,10 +351,10 @@
         {
           "id": "ap3",
           "type": "ap",
-          "x": 1320,
-          "y": 710,
+          "x": 1188,
+          "y": 639,
           "label": "AP 03",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Portland",
@@ -362,7 +362,7 @@
             "area": "Picking",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless access point · AP 03",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -370,10 +370,10 @@
         {
           "id": "wifi3",
           "type": "iot",
-          "x": 1540,
-          "y": 710,
+          "x": 1386,
+          "y": 639,
           "label": "Forklift",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Portland",
@@ -381,7 +381,7 @@
             "area": "Picking",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless client · Forklift",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -389,10 +389,10 @@
         {
           "id": "leaf4",
           "type": "switch",
-          "x": 1020,
-          "y": 890,
+          "x": 918,
+          "y": 801,
           "label": "Leaf 04",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Portland",
@@ -400,7 +400,7 @@
             "area": "Dispatch",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Access leaf · Leaf 04",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -408,10 +408,10 @@
         {
           "id": "wired4",
           "type": "host",
-          "x": 1240,
-          "y": 850,
+          "x": 1086,
+          "y": 765,
           "label": "Packing PC",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Portland",
@@ -419,7 +419,7 @@
             "area": "Dispatch",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wired endpoint · Packing PC",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -427,10 +427,10 @@
         {
           "id": "ap4",
           "type": "ap",
-          "x": 1320,
-          "y": 930,
+          "x": 1188,
+          "y": 837,
           "label": "AP 04",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Portland",
@@ -438,7 +438,7 @@
             "area": "Dispatch",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless access point · AP 04",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -446,10 +446,10 @@
         {
           "id": "wifi4",
           "type": "iot",
-          "x": 1540,
-          "y": 930,
+          "x": 1386,
+          "y": 837,
           "label": "Staging cart",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Portland",
@@ -457,7 +457,7 @@
             "area": "Dispatch",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Portland · Wireless client · Staging cart",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -469,46 +469,46 @@
           "type": "tunnel",
           "from": "sdwan",
           "to": "edge1",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "layer": "sdwan",
           "transport": "SD-WAN",
           "tooltip": "Portland · SD-WAN ↔ Edge 01 · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.43,
           "strokeWidth": 2.2,
           "fromPort": "e",
           "toPort": "w",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "sdwan-edge2",
           "type": "tunnel",
           "from": "sdwan",
           "to": "edge2",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "layer": "sdwan",
           "transport": "SD-WAN",
           "tooltip": "Portland · SD-WAN ↔ Edge 02 · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.43,
           "strokeWidth": 2.2,
           "fromPort": "e",
           "toPort": "w",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1
         },
         {
           "id": "internet-edge1",
           "type": "line",
           "from": "internet",
           "to": "edge1",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "layer": "internet",
           "transport": "Ethernet",
           "tooltip": "Portland · Internet ↔ Edge 01 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -517,12 +517,12 @@
           "type": "line",
           "from": "internet",
           "to": "edge2",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "layer": "internet",
           "transport": "Ethernet",
           "tooltip": "Portland · Internet ↔ Edge 02 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -531,12 +531,12 @@
           "type": "line",
           "from": "edge1",
           "to": "border1",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Edge 01 ↔ Border 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -545,12 +545,12 @@
           "type": "line",
           "from": "edge1",
           "to": "border2",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Edge 01 ↔ Border 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -559,12 +559,12 @@
           "type": "line",
           "from": "edge2",
           "to": "border1",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Edge 02 ↔ Border 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -573,12 +573,12 @@
           "type": "line",
           "from": "edge2",
           "to": "border2",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Edge 02 ↔ Border 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -587,12 +587,12 @@
           "type": "line",
           "from": "border1",
           "to": "spine1",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Border 01 ↔ Spine 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -601,12 +601,12 @@
           "type": "line",
           "from": "border1",
           "to": "spine2",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Border 01 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -615,12 +615,12 @@
           "type": "line",
           "from": "border2",
           "to": "spine1",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Border 02 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -629,12 +629,12 @@
           "type": "line",
           "from": "border2",
           "to": "spine2",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Border 02 ↔ Spine 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -643,12 +643,12 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf1",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 01 ↔ Leaf 01 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -657,12 +657,12 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf1",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 02 ↔ Leaf 01 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -671,12 +671,12 @@
           "type": "line",
           "from": "leaf1",
           "to": "wired1",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Portland · Leaf 01 ↔ Dock camera · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -685,7 +685,7 @@
           "type": "poe",
           "from": "leaf1",
           "to": "ap1",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Portland · Leaf 01 ↔ AP 01 · PoE",
@@ -699,7 +699,7 @@
           "type": "wifi",
           "from": "ap1",
           "to": "wifi1",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Portland · AP 01 ↔ Scanner · Wi-Fi",
@@ -713,12 +713,12 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf2",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 01 ↔ Leaf 02 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -727,12 +727,12 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf2",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 02 ↔ Leaf 02 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -741,12 +741,12 @@
           "type": "line",
           "from": "leaf2",
           "to": "wired2",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Portland · Leaf 02 ↔ Conveyor PLC · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -755,7 +755,7 @@
           "type": "poe",
           "from": "leaf2",
           "to": "ap2",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Portland · Leaf 02 ↔ AP 02 · PoE",
@@ -769,7 +769,7 @@
           "type": "wifi",
           "from": "ap2",
           "to": "wifi2",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Portland · AP 02 ↔ Handheld · Wi-Fi",
@@ -783,12 +783,12 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf3",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 01 ↔ Leaf 03 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -797,12 +797,12 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf3",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 02 ↔ Leaf 03 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -811,12 +811,12 @@
           "type": "line",
           "from": "leaf3",
           "to": "wired3",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Portland · Leaf 03 ↔ Label printer · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -825,7 +825,7 @@
           "type": "poe",
           "from": "leaf3",
           "to": "ap3",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Portland · Leaf 03 ↔ AP 03 · PoE",
@@ -839,7 +839,7 @@
           "type": "wifi",
           "from": "ap3",
           "to": "wifi3",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Portland · AP 03 ↔ Forklift · Wi-Fi",
@@ -853,12 +853,12 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf4",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 01 ↔ Leaf 04 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -867,12 +867,12 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf4",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Portland · Spine 02 ↔ Leaf 04 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -881,12 +881,12 @@
           "type": "line",
           "from": "leaf4",
           "to": "wired4",
-          "color": "#70e2fb",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Portland · Leaf 04 ↔ Packing PC · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -895,7 +895,7 @@
           "type": "poe",
           "from": "leaf4",
           "to": "ap4",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Portland · Leaf 04 ↔ AP 04 · PoE",
@@ -909,7 +909,7 @@
           "type": "wifi",
           "from": "ap4",
           "to": "wifi4",
-          "color": "#ffde87",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Portland · AP 04 ↔ Staging cart · Wi-Fi",
@@ -930,11 +930,11 @@
             "wifi1"
           ],
           "label": "Receiving",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 9,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 21,
           "tooltip": "Receiving"
         },
         {
@@ -946,11 +946,11 @@
             "wifi2"
           ],
           "label": "Sortation",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 9,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 21,
           "tooltip": "Sortation"
         },
         {
@@ -962,11 +962,11 @@
             "wifi3"
           ],
           "label": "Picking",
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 9,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 21,
           "tooltip": "Picking"
         },
         {
@@ -978,11 +978,11 @@
             "wifi4"
           ],
           "label": "Dispatch",
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 9,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 21,
           "tooltip": "Dispatch"
         }
       ],
@@ -999,11 +999,11 @@
             "sdwan"
           ],
           "followLinks": true,
-          "color": "#ffad52",
+          "color": "#70d2bf",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         },
         {
@@ -1018,11 +1018,11 @@
             "internet"
           ],
           "followLinks": true,
-          "color": "#ff7577",
+          "color": "#96bcd7",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         }
       ],
@@ -1043,51 +1043,51 @@
   },
   "palette": {
     "id": "custom",
-    "accent": "#ffad52",
-    "secondary": "#ff7577",
-    "name": "Atlas 04"
+    "accent": "#70d2bf",
+    "secondary": "#96bcd7",
+    "name": "Graphite"
   },
   "layers": [
     {
       "id": "internet",
       "name": "Internet underlay",
       "kind": "underlay",
-      "color": "#ff7577",
+      "color": "#96bcd7",
       "defaultVisible": true
     },
     {
       "id": "fabric",
       "name": "IP Clos",
       "kind": "underlay",
-      "color": "#ffad52",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {
       "id": "lan",
       "name": "Wired access",
       "kind": "underlay",
-      "color": "#70e2fb",
+      "color": "#b4cbd0",
       "defaultVisible": true
     },
     {
       "id": "power",
       "name": "PoE access points",
       "kind": "underlay",
-      "color": "#ffde87",
+      "color": "#d4b284",
       "defaultVisible": true
     },
     {
       "id": "wifi",
       "name": "Wi-Fi clients",
       "kind": "service",
-      "color": "#ffde87",
+      "color": "#d4b284",
       "defaultVisible": true
     },
     {
       "id": "sdwan",
       "name": "SD-WAN overlay",
       "kind": "overlay",
-      "color": "#ffad52",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {

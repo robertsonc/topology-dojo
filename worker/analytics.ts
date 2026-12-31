@@ -76,6 +76,30 @@ export class AnalyticsLog extends DurableObject<WorkerEnv> {
     });
   }
 
+  async mcpSessionsFor(uid: string): Promise<string[]> {
+    const sessions =
+      (await this.ctx.storage.get<SessionSummary[]>(SESSIONS_KEY)) ?? [];
+    return sessions
+      .filter((s) => s.ownerId === uid && s.surface !== 'assistant')
+      .map((s) => s.sessionId);
+  }
+
+  async forgetAccount(uid: string): Promise<void> {
+    await this.ctx.storage.transaction(async (tx) => {
+      await tx.delete(ROSTER_PREFIX + uid);
+      const recent = (await tx.get<LoginEvent[]>(RECENT_KEY)) ?? [];
+      const sessions = (await tx.get<SessionSummary[]>(SESSIONS_KEY)) ?? [];
+      await tx.put(
+        RECENT_KEY,
+        recent.filter((event) => event.uid !== uid),
+      );
+      await tx.put(
+        SESSIONS_KEY,
+        sessions.filter((s) => s.ownerId !== uid),
+      );
+    });
+  }
+
   /** The full roster, most-recently-active first. */
   async listRoster(): Promise<RosterEntry[]> {
     const map = await this.ctx.storage.list<RosterEntry>({
@@ -126,12 +150,10 @@ export class AnalyticsLog extends DurableObject<WorkerEnv> {
       ...(lastToolAt ? { lastToolAt } : {}),
       ...(input?.surface === 'assistant' ? { surface: 'assistant' } : {}),
     };
-    const existing =
-      (await this.ctx.storage.get<SessionSummary[]>(SESSIONS_KEY)) ?? [];
-    await this.ctx.storage.put(
-      SESSIONS_KEY,
-      upsertSessionIndex(existing, next),
-    );
+    await this.ctx.storage.transaction(async (tx) => {
+      const existing = (await tx.get<SessionSummary[]>(SESSIONS_KEY)) ?? [];
+      await tx.put(SESSIONS_KEY, upsertSessionIndex(existing, next));
+    });
   }
 
   /** Recent MCP sessions, most-recently-active first (bounded by `limit`). */

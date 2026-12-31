@@ -1,5 +1,16 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { landingPage } from '../worker/landing.js';
+
+// A missing asset can return the SPA shell with a 200. Ask the browser to
+// decode the actual image after every source change, including on mobile.
+async function expectImage(image: Locator, path: string) {
+  await expect(image).toBeVisible();
+  await expect(image).toHaveJSProperty(
+    'src',
+    new URL(path, image.page().url()).href,
+  );
+  await image.evaluate((img: HTMLImageElement) => img.decode());
+}
 
 test.beforeEach(async ({ page }) => {
   // Supply the Worker entry point under Vite. Assets use their real public paths.
@@ -22,15 +33,25 @@ test('a guest can explore a path and opt into Atlas playback', async ({
   const loops: string[] = [];
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
-    if (path.startsWith('/showcase/')) loops.push(path);
+    if (path.endsWith('-play.svg')) loops.push(path);
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/landing-test');
+  const fabric = page.locator('img.fabric');
+  const original = page.locator('.original');
+  await expectImage(fabric, '/landing/fabric/path1.svg');
+  await expect(original).toHaveAttribute(
+    'href',
+    /\/landing\/kansas-city\.json$/,
+  );
   const second = page.getByRole('button', { name: 'Via Spine 02' });
   await second.click();
   await expect(second).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.route.path2')).toHaveCSS('display', 'inline');
-  await expect(page.locator('.route.path1')).toHaveCSS('display', 'none');
+  await expectImage(fabric, '/landing/fabric/path2.svg');
+  await expect(original).toHaveAttribute(
+    'href',
+    /\/landing\/fabric\/path2\.json$/,
+  );
   await page.getByRole('button', { name: 'Next examples' }).click();
   await expect(
     page.getByRole('button', { name: 'Previous examples' }),
@@ -38,17 +59,34 @@ test('a guest can explore a path and opt into Atlas playback', async ({
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole('button', { name: 'View all 10' }).click();
   const card = page.getByRole('link', { name: 'Preview 1.6 Tb/s dark fiber' });
+  await card.scrollIntoViewIfNeeded();
+  await expectImage(card.locator('img'), '/landing/atlas/02-dark-fiber.svg');
   await card.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  const detail = dialog.locator('.detail');
+  await expectImage(detail, '/landing/atlas/02-dark-fiber.svg');
   expect(loops).toEqual([]);
   await expect(
     dialog.getByRole('link', { name: 'Download JSON' }),
   ).toHaveAttribute('href', /\/landing\/atlas\/02-dark-fiber\.json$/);
+  const zoom = dialog.locator('.zoom');
+  await expect(zoom).toHaveAccessibleName('Zoom in');
+  await expect(zoom.locator('svg')).toBeVisible();
+  await zoom.click();
+  await expect(zoom).toHaveAttribute('aria-pressed', 'true');
+  await expect(dialog.locator('.viewer.zoomed .detail')).toBeVisible();
   await dialog.getByRole('button', { name: 'Play paths' }).click();
-  await expect.poll(() => loops).toEqual(['/showcase/02-dark-fiber.webp']);
+  await expectImage(detail, '/landing/atlas/02-dark-fiber-play.svg');
+  expect(loops).toEqual(['/landing/atlas/02-dark-fiber-play.svg']);
   await page.keyboard.press('ArrowRight');
   await expect(dialog.getByRole('heading')).toHaveText('Seattle design studio');
+  await expectImage(detail, '/landing/atlas/03-seattle.svg');
+  await expect(zoom).toHaveAttribute('aria-pressed', 'false');
+  await expect(dialog.locator('.viewer.zoomed')).toHaveCount(0);
+  await expect(
+    dialog.getByRole('link', { name: 'Download JSON' }),
+  ).toHaveAttribute('href', /\/landing\/atlas\/03-seattle\.json$/);
   await expect(
     dialog.getByRole('button', { name: 'Play paths' }),
   ).toHaveAttribute('aria-pressed', 'false');
@@ -71,29 +109,32 @@ test('review is local and only the chosen uplinks are shown', async ({
     page.getByRole('button', { name, exact: true });
   await expect(mode('Human')).toHaveAttribute('aria-pressed', 'true');
   await mode('Human + Agent Collab').click();
+  const fabric = page.locator('img.fabric');
+  await expectImage(fabric, '/landing/fabric/propose-3.svg');
   const change = page.getByRole('checkbox');
   await expect(change).toHaveCount(2);
   await change.first().uncheck();
+  await expectImage(fabric, '/landing/fabric/propose-2.svg');
   await change.last().uncheck();
+  await expectImage(fabric, '/landing/fabric/base.svg');
   await expect(mode('Accept selected')).toBeDisabled();
   await change.first().check();
-  await expect(page.locator('[data-add="leaf2-app1"]')).toBeVisible();
-  await expect(page.locator('[data-add="leaf3-db2"]')).toHaveCSS(
-    'display',
-    'none',
-  );
+  await expectImage(fabric, '/landing/fabric/propose-1.svg');
   await mode('Accept selected').click();
+  await expectImage(fabric, '/landing/fabric/accept-1.svg');
   await expect(
     page.getByRole('link', { name: 'Download revised Kansas City JSON' }),
   ).toHaveAttribute('href', '/landing/review/kansas-city-1.json');
   await mode('Reset sample').click();
   await expect(change.last()).toBeChecked();
+  await expectImage(fabric, '/landing/fabric/propose-3.svg');
   await mode('Agent via MCP').click();
   await expect(mode('Copy MCP URL')).toBeVisible();
   await expect(mode('Copy example prompt')).toBeVisible();
   await expect(page.locator('#prompt')).toContainText('App 01 to DB 02');
   await mode('Human').click();
   await expect(mode('Via Spine 01')).toBeVisible();
+  await expectImage(fabric, '/landing/fabric/path1.svg');
   expect(calls).toEqual([]);
 });
 

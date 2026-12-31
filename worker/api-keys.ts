@@ -54,13 +54,9 @@ import {
 } from '../src/server/api-key.js';
 import type { RateLimitSpec } from '../src/mcp/rate-limit.js';
 import { snapshotClientIp } from '../src/mcp/rate-limit.js';
-import {
-  SESSION_COOKIE_NAME,
-  parseCookies,
-  sessionHmacSecret,
-  verifySession,
-  type SessionUser,
-} from '../src/server/session.js';
+import { sessionUser, type VersionEnv } from './account-version.js';
+import type { SessionUser } from '../src/server/session.js';
+export { sessionUser };
 
 /** The slice of `KVNamespace` this module needs (structural, test-friendly). */
 export interface ApiKeyKv {
@@ -210,6 +206,7 @@ const KV_MIN_TTL_SEC = 60;
 
 /** What `/mcp` sees as `this.props` for an API-key session. */
 export interface ApiKeyPrincipal {
+  accountVersion?: string;
   id: number | string;
   login: string;
   name?: string;
@@ -527,6 +524,7 @@ export async function createApiKey(
   if (!reserved) throw new ApiKeyRequestError('too_many_keys', 409);
   const record: ApiKeyRecord = {
     keyId: minted.keyId,
+    ...(user.accountVersion ? { accountVersion: user.accountVersion } : {}),
     uid: user.uid,
     login: user.login,
     ...(user.name ? { name: user.name } : {}),
@@ -638,6 +636,7 @@ export async function resolveApiKey(
   return {
     id,
     login: record.login,
+    ...(record.accountVersion ? { accountVersion: record.accountVersion } : {}),
     ...(record.name ? { name: record.name } : {}),
     auth: 'api_key',
     keyId: record.keyId,
@@ -758,17 +757,6 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 }
 
-/** The signed-in browser user, verified from the session cookie. */
-export async function sessionUser(
-  request: Request,
-  env: Pick<ApiKeyEnv, 'GITHUB_CLIENT_SECRET' | 'SESSION_HMAC_SECRET'>,
-): Promise<SessionUser | null> {
-  const token = parseCookies(request.headers.get('cookie'))[
-    SESSION_COOKIE_NAME
-  ];
-  return verifySession(token, sessionHmacSecret(env));
-}
-
 export const API_KEYS_DISABLED_BODY = JSON.stringify({
   error: 'api_keys_disabled',
 });
@@ -791,7 +779,7 @@ export function apiKeysDisabledResponse(): Response {
  */
 export async function handleApiKeysApi(
   request: Request,
-  env: ApiKeyEnv,
+  env: ApiKeyEnv & VersionEnv,
   indexFor: ApiKeyIndexFactory,
 ): Promise<Response> {
   if (!apiKeysEnabled(env)) return apiKeysDisabledResponse();

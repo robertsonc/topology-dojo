@@ -4,7 +4,7 @@
     {
       "id": "atlas-08-boston",
       "name": "Boston / Media studio",
-      "viewBox": "0 0 1680 1120",
+      "viewBox": "0 0 1344 896",
       "linkAttach": {
         "pad": 2,
         "distribute": true
@@ -13,55 +13,55 @@
         {
           "id": "sdwan",
           "type": "cloud",
-          "x": 520,
-          "y": 940,
+          "x": 416,
+          "y": 774,
           "label": "SD-WAN",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "meta": {
             "role": "sdwan",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · SD-WAN overlay · SD-WAN",
-          "shapeWidth": 182,
-          "shapeHeight": 88,
-          "innerClouds": "none"
+          "shapeWidth": 146,
+          "shapeHeight": 70,
+          "innerClouds": "both"
         },
         {
           "id": "internet",
           "type": "cloud",
-          "x": 1160,
-          "y": 940,
+          "x": 928,
+          "y": 774,
           "label": "Internet",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "meta": {
             "role": "internet",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Internet underlay · Internet",
-          "shapeWidth": 182,
-          "shapeHeight": 88,
-          "innerClouds": "none"
+          "shapeWidth": 146,
+          "shapeHeight": 70,
+          "innerClouds": "both"
         },
         {
           "id": "edge1",
           "type": "ec",
-          "x": 320,
-          "y": 800,
+          "x": 256,
+          "y": 640,
           "label": "Edge 01",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "meta": {
             "role": "edge",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · SD-WAN edge · Edge 01",
           "labelPlacement": "w",
           "variant": "physical",
@@ -70,17 +70,17 @@
         {
           "id": "edge2",
           "type": "ec",
-          "x": 1360,
-          "y": 800,
+          "x": 1088,
+          "y": 640,
           "label": "Edge 02",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "meta": {
             "role": "edge",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · SD-WAN edge · Edge 02",
           "labelPlacement": "e",
           "variant": "physical",
@@ -89,17 +89,17 @@
         {
           "id": "border1",
           "type": "switchEnterprise",
-          "x": 560,
-          "y": 680,
+          "x": 448,
+          "y": 544,
           "label": "Border 01",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "meta": {
             "role": "border",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Border leaf · Border 01",
           "labelPlacement": "w",
           "labelOffsetX": -56
@@ -107,17 +107,17 @@
         {
           "id": "border2",
           "type": "switchEnterprise",
-          "x": 1120,
-          "y": 680,
+          "x": 896,
+          "y": 544,
           "label": "Border 02",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "meta": {
             "role": "border",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Border leaf · Border 02",
           "labelPlacement": "e",
           "labelOffsetX": 56
@@ -125,17 +125,17 @@
         {
           "id": "spine1",
           "type": "switchEnterprise",
-          "x": 700,
-          "y": 560,
+          "x": 560,
+          "y": 448,
           "label": "Spine 01",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "meta": {
             "role": "spine",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Spine · Spine 01",
           "labelPlacement": "w",
           "labelOffsetX": -56
@@ -143,17 +143,17 @@
         {
           "id": "spine2",
           "type": "switchEnterprise",
-          "x": 980,
-          "y": 560,
+          "x": 784,
+          "y": 448,
           "label": "Spine 02",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "meta": {
             "role": "spine",
             "site": "Boston",
             "code": "BR-09",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Spine · Spine 02",
           "labelPlacement": "e",
           "labelOffsetX": 56
@@ -161,10 +161,10 @@
         {
           "id": "leaf1",
           "type": "switch",
-          "x": 240,
-          "y": 400,
+          "x": 192,
+          "y": 320,
           "label": "Leaf 01",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Boston",
@@ -172,7 +172,7 @@
             "area": "Stage A",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Access leaf · Leaf 01",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -180,10 +180,10 @@
         {
           "id": "wired1",
           "type": "camera",
-          "x": 160,
-          "y": 280,
+          "x": 128,
+          "y": 224,
           "label": "Studio camera",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Boston",
@@ -191,7 +191,7 @@
             "area": "Stage A",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wired endpoint · Studio camera",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -199,10 +199,10 @@
         {
           "id": "ap1",
           "type": "ap",
-          "x": 320,
-          "y": 300,
+          "x": 256,
+          "y": 240,
           "label": "AP 01",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Boston",
@@ -210,7 +210,7 @@
             "area": "Stage A",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless access point · AP 01",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -218,10 +218,10 @@
         {
           "id": "wifi1",
           "type": "mobile",
-          "x": 320,
-          "y": 200,
+          "x": 256,
+          "y": 160,
           "label": "Field monitor",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Boston",
@@ -229,7 +229,7 @@
             "area": "Stage A",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless client · Field monitor",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -237,10 +237,10 @@
         {
           "id": "leaf2",
           "type": "switch",
-          "x": 640,
-          "y": 400,
+          "x": 512,
+          "y": 320,
           "label": "Leaf 02",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Boston",
@@ -248,7 +248,7 @@
             "area": "Edit bays",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Access leaf · Leaf 02",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -256,10 +256,10 @@
         {
           "id": "wired2",
           "type": "host",
-          "x": 560,
-          "y": 280,
+          "x": 448,
+          "y": 224,
           "label": "Edit station",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Boston",
@@ -267,7 +267,7 @@
             "area": "Edit bays",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wired endpoint · Edit station",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -275,10 +275,10 @@
         {
           "id": "ap2",
           "type": "ap",
-          "x": 720,
-          "y": 300,
+          "x": 576,
+          "y": 240,
           "label": "AP 02",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Boston",
@@ -286,7 +286,7 @@
             "area": "Edit bays",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless access point · AP 02",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -294,10 +294,10 @@
         {
           "id": "wifi2",
           "type": "host",
-          "x": 720,
-          "y": 200,
+          "x": 576,
+          "y": 160,
           "label": "Producer",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Boston",
@@ -305,7 +305,7 @@
             "area": "Edit bays",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless client · Producer",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -313,10 +313,10 @@
         {
           "id": "leaf3",
           "type": "switch",
-          "x": 1040,
-          "y": 400,
+          "x": 832,
+          "y": 320,
           "label": "Leaf 03",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Boston",
@@ -324,7 +324,7 @@
             "area": "Archive",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Access leaf · Leaf 03",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -332,10 +332,10 @@
         {
           "id": "wired3",
           "type": "nas",
-          "x": 960,
-          "y": 280,
+          "x": 768,
+          "y": 224,
           "label": "Media vault",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Boston",
@@ -343,7 +343,7 @@
             "area": "Archive",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wired endpoint · Media vault",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -351,10 +351,10 @@
         {
           "id": "ap3",
           "type": "ap",
-          "x": 1120,
-          "y": 300,
+          "x": 896,
+          "y": 240,
           "label": "AP 03",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Boston",
@@ -362,7 +362,7 @@
             "area": "Archive",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless access point · AP 03",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -370,10 +370,10 @@
         {
           "id": "wifi3",
           "type": "mobile",
-          "x": 1120,
-          "y": 200,
+          "x": 896,
+          "y": 160,
           "label": "Librarian",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Boston",
@@ -381,7 +381,7 @@
             "area": "Archive",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless client · Librarian",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -389,10 +389,10 @@
         {
           "id": "leaf4",
           "type": "switch",
-          "x": 1440,
-          "y": 400,
+          "x": 1152,
+          "y": 320,
           "label": "Leaf 04",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Boston",
@@ -400,7 +400,7 @@
             "area": "Stage B",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Access leaf · Leaf 04",
           "labelPlacement": "e",
           "labelOffsetX": 44
@@ -408,10 +408,10 @@
         {
           "id": "wired4",
           "type": "camera",
-          "x": 1360,
-          "y": 280,
+          "x": 1088,
+          "y": 224,
           "label": "Studio camera",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "meta": {
             "role": "wired",
             "site": "Boston",
@@ -419,7 +419,7 @@
             "area": "Stage B",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wired endpoint · Studio camera",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -427,10 +427,10 @@
         {
           "id": "ap4",
           "type": "ap",
-          "x": 1520,
-          "y": 300,
+          "x": 1216,
+          "y": 240,
           "label": "AP 04",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "ap",
             "site": "Boston",
@@ -438,7 +438,7 @@
             "area": "Stage B",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless access point · AP 04",
           "labelPlacement": "e",
           "labelOffsetX": 28
@@ -446,10 +446,10 @@
         {
           "id": "wifi4",
           "type": "mobile",
-          "x": 1520,
-          "y": 200,
+          "x": 1216,
+          "y": 160,
           "label": "Director",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "meta": {
             "role": "wireless",
             "site": "Boston",
@@ -457,7 +457,7 @@
             "area": "Stage B",
             "architecture": "IP Clos"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Boston · Wireless client · Director",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -469,74 +469,152 @@
           "type": "tunnel",
           "from": "sdwan",
           "to": "edge1",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "layer": "sdwan",
           "transport": "SD-WAN",
           "tooltip": "Boston · SD-WAN ↔ Edge 01 · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.43,
           "strokeWidth": 2.2,
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1,
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 389,
+              "y": 720
+            },
+            {
+              "x": 368,
+              "y": 706
+            },
+            {
+              "x": 268,
+              "y": 691
+            },
+            {
+              "x": 248,
+              "y": 677
+            }
+          ]
         },
         {
           "id": "sdwan-edge2",
           "type": "tunnel",
           "from": "sdwan",
           "to": "edge2",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "layer": "sdwan",
           "transport": "SD-WAN",
           "tooltip": "Boston · SD-WAN ↔ Edge 02 · SD-WAN",
-          "opacity": 0.9,
+          "opacity": 0.43,
           "strokeWidth": 2.2,
           "fromPort": "n",
           "toPort": "s",
-          "dots": true,
+          "dots": false,
           "flowSpeed": 4.8,
-          "flowParticles": 2
+          "flowParticles": 1,
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 452,
+              "y": 720
+            },
+            {
+              "x": 542,
+              "y": 706
+            },
+            {
+              "x": 975,
+              "y": 691
+            },
+            {
+              "x": 1066,
+              "y": 677
+            }
+          ]
         },
         {
           "id": "internet-edge1",
           "type": "line",
           "from": "internet",
           "to": "edge1",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "layer": "internet",
           "transport": "Ethernet",
           "tooltip": "Boston · Internet ↔ Edge 01 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
-          "toPort": "s"
+          "toPort": "s",
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 892,
+              "y": 720
+            },
+            {
+              "x": 802,
+              "y": 706
+            },
+            {
+              "x": 369,
+              "y": 691
+            },
+            {
+              "x": 278,
+              "y": 677
+            }
+          ],
+          "dots": false
         },
         {
           "id": "internet-edge2",
           "type": "line",
           "from": "internet",
           "to": "edge2",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "layer": "internet",
           "transport": "Ethernet",
           "tooltip": "Boston · Internet ↔ Edge 02 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
-          "toPort": "s"
+          "toPort": "s",
+          "lineStyle": "curved",
+          "waypoints": [
+            {
+              "x": 955,
+              "y": 720
+            },
+            {
+              "x": 976,
+              "y": 706
+            },
+            {
+              "x": 1076,
+              "y": 691
+            },
+            {
+              "x": 1096,
+              "y": 677
+            }
+          ],
+          "dots": false
         },
         {
           "id": "edge1-border1",
           "type": "line",
           "from": "edge1",
           "to": "border1",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Edge 01 ↔ Border 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -545,12 +623,12 @@
           "type": "line",
           "from": "edge1",
           "to": "border2",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Edge 01 ↔ Border 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -559,12 +637,12 @@
           "type": "line",
           "from": "edge2",
           "to": "border1",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Edge 02 ↔ Border 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -573,12 +651,12 @@
           "type": "line",
           "from": "edge2",
           "to": "border2",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Edge 02 ↔ Border 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -587,12 +665,12 @@
           "type": "line",
           "from": "border1",
           "to": "spine1",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Border 01 ↔ Spine 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -601,12 +679,12 @@
           "type": "line",
           "from": "border1",
           "to": "spine2",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Border 01 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -615,12 +693,12 @@
           "type": "line",
           "from": "border2",
           "to": "spine1",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Border 02 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -629,12 +707,12 @@
           "type": "line",
           "from": "border2",
           "to": "spine2",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Border 02 ↔ Spine 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -643,21 +721,29 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf1",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 01 ↔ Leaf 01 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 528
+              "x": 526,
+              "y": 419
             },
             {
-              "x": 240,
-              "y": 462
+              "x": 466,
+              "y": 403
+            },
+            {
+              "x": 254,
+              "y": 386
+            },
+            {
+              "x": 193,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -668,21 +754,29 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf1",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 02 ↔ Leaf 01 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 528
+              "x": 744,
+              "y": 419
             },
             {
-              "x": 240,
-              "y": 462
+              "x": 649,
+              "y": 403
+            },
+            {
+              "x": 314,
+              "y": 386
+            },
+            {
+              "x": 218,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -693,12 +787,12 @@
           "type": "line",
           "from": "leaf1",
           "to": "wired1",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Boston · Leaf 01 ↔ Studio camera · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -707,7 +801,7 @@
           "type": "poe",
           "from": "leaf1",
           "to": "ap1",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Boston · Leaf 01 ↔ AP 01 · PoE",
@@ -721,7 +815,7 @@
           "type": "wifi",
           "from": "ap1",
           "to": "wifi1",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Boston · AP 01 ↔ Field monitor · Wi-Fi",
@@ -735,21 +829,29 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf2",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 01 ↔ Leaf 02 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 528
+              "x": 551,
+              "y": 419
             },
             {
-              "x": 640,
-              "y": 462
+              "x": 542,
+              "y": 403
+            },
+            {
+              "x": 512,
+              "y": 386
+            },
+            {
+              "x": 504,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -760,21 +862,29 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf2",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 02 ↔ Leaf 02 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 528
+              "x": 769,
+              "y": 419
             },
             {
-              "x": 640,
-              "y": 462
+              "x": 726,
+              "y": 403
+            },
+            {
+              "x": 573,
+              "y": 386
+            },
+            {
+              "x": 530,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -785,12 +895,12 @@
           "type": "line",
           "from": "leaf2",
           "to": "wired2",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Boston · Leaf 02 ↔ Edit station · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -799,7 +909,7 @@
           "type": "poe",
           "from": "leaf2",
           "to": "ap2",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Boston · Leaf 02 ↔ AP 02 · PoE",
@@ -813,7 +923,7 @@
           "type": "wifi",
           "from": "ap2",
           "to": "wifi2",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Boston · AP 02 ↔ Producer · Wi-Fi",
@@ -827,21 +937,29 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf3",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 01 ↔ Leaf 03 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 528
+              "x": 575,
+              "y": 419
             },
             {
-              "x": 1040,
-              "y": 462
+              "x": 618,
+              "y": 403
+            },
+            {
+              "x": 771,
+              "y": 386
+            },
+            {
+              "x": 814,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -852,21 +970,29 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf3",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 02 ↔ Leaf 03 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 528
+              "x": 793,
+              "y": 419
             },
             {
-              "x": 1040,
-              "y": 462
+              "x": 802,
+              "y": 403
+            },
+            {
+              "x": 832,
+              "y": 386
+            },
+            {
+              "x": 840,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -877,12 +1003,12 @@
           "type": "line",
           "from": "leaf3",
           "to": "wired3",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Boston · Leaf 03 ↔ Media vault · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -891,7 +1017,7 @@
           "type": "poe",
           "from": "leaf3",
           "to": "ap3",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Boston · Leaf 03 ↔ AP 03 · PoE",
@@ -905,7 +1031,7 @@
           "type": "wifi",
           "from": "ap3",
           "to": "wifi3",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Boston · AP 03 ↔ Librarian · Wi-Fi",
@@ -919,21 +1045,29 @@
           "type": "line",
           "from": "spine1",
           "to": "leaf4",
-          "color": "#a1c1e0",
+          "color": "#6daea6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 01 ↔ Leaf 04 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 700,
-              "y": 528
+              "x": 600,
+              "y": 419
             },
             {
-              "x": 1440,
-              "y": 462
+              "x": 695,
+              "y": 403
+            },
+            {
+              "x": 1030,
+              "y": 386
+            },
+            {
+              "x": 1126,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -944,21 +1078,29 @@
           "type": "line",
           "from": "spine2",
           "to": "leaf4",
-          "color": "#a1c1e0",
+          "color": "#90afc6",
           "layer": "fabric",
           "transport": "Ethernet",
           "tooltip": "Boston · Spine 02 ↔ Leaf 04 · Ethernet",
           "opacity": 0.83,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "lineStyle": "curved",
           "waypoints": [
             {
-              "x": 980,
-              "y": 528
+              "x": 818,
+              "y": 419
             },
             {
-              "x": 1440,
-              "y": 462
+              "x": 878,
+              "y": 403
+            },
+            {
+              "x": 1090,
+              "y": 386
+            },
+            {
+              "x": 1151,
+              "y": 369
             }
           ],
           "fromPort": "n",
@@ -969,12 +1111,12 @@
           "type": "line",
           "from": "leaf4",
           "to": "wired4",
-          "color": "#8f98ff",
+          "color": "#b4cbd0",
           "layer": "lan",
           "transport": "Ethernet",
           "tooltip": "Boston · Leaf 04 ↔ Studio camera · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -983,7 +1125,7 @@
           "type": "poe",
           "from": "leaf4",
           "to": "ap4",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "power",
           "transport": "PoE",
           "tooltip": "Boston · Leaf 04 ↔ AP 04 · PoE",
@@ -997,7 +1139,7 @@
           "type": "wifi",
           "from": "ap4",
           "to": "wifi4",
-          "color": "#f9c364",
+          "color": "#d4b284",
           "layer": "wifi",
           "transport": "Wi-Fi",
           "tooltip": "Boston · AP 04 ↔ Director · Wi-Fi",
@@ -1018,11 +1160,11 @@
             "wifi1"
           ],
           "label": "Stage A",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Stage A"
         },
         {
@@ -1034,11 +1176,11 @@
             "wifi2"
           ],
           "label": "Edit bays",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Edit bays"
         },
         {
@@ -1050,11 +1192,11 @@
             "wifi3"
           ],
           "label": "Archive",
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Archive"
         },
         {
@@ -1066,11 +1208,11 @@
             "wifi4"
           ],
           "label": "Stage B",
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 14,
+          "padding": 11,
           "labelAlign": "left",
-          "paddingTop": 32,
+          "paddingTop": 26,
           "tooltip": "Stage B"
         }
       ],
@@ -1087,11 +1229,11 @@
             "sdwan"
           ],
           "followLinks": true,
-          "color": "#5ed7ff",
+          "color": "#70d2bf",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         },
         {
@@ -1106,11 +1248,11 @@
             "internet"
           ],
           "followLinks": true,
-          "color": "#f294ee",
+          "color": "#96bcd7",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         }
       ],
@@ -1131,51 +1273,51 @@
   },
   "palette": {
     "id": "custom",
-    "accent": "#5ed7ff",
-    "secondary": "#f294ee",
-    "name": "Atlas 08"
+    "accent": "#70d2bf",
+    "secondary": "#96bcd7",
+    "name": "Graphite"
   },
   "layers": [
     {
       "id": "internet",
       "name": "Internet underlay",
       "kind": "underlay",
-      "color": "#f294ee",
+      "color": "#96bcd7",
       "defaultVisible": true
     },
     {
       "id": "fabric",
       "name": "IP Clos",
       "kind": "underlay",
-      "color": "#5ed7ff",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {
       "id": "lan",
       "name": "Wired access",
       "kind": "underlay",
-      "color": "#8f98ff",
+      "color": "#b4cbd0",
       "defaultVisible": true
     },
     {
       "id": "power",
       "name": "PoE access points",
       "kind": "underlay",
-      "color": "#f9c364",
+      "color": "#d4b284",
       "defaultVisible": true
     },
     {
       "id": "wifi",
       "name": "Wi-Fi clients",
       "kind": "service",
-      "color": "#f9c364",
+      "color": "#d4b284",
       "defaultVisible": true
     },
     {
       "id": "sdwan",
       "name": "SD-WAN overlay",
       "kind": "overlay",
-      "color": "#5ed7ff",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {

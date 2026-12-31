@@ -1180,6 +1180,9 @@ describe('/api/keys on a deployment with the flag off', () => {
     handle = await startMiniflare({
       bundle,
       kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
+      durableObjects: {
+        TOPOLOGY_REGISTRY: { className: 'TopologyRegistry', useSQLite: true },
+      },
       vars: { GITHUB_CLIENT_ID: 'test-client-id', GITHUB_CLIENT_SECRET },
     });
   }, 30_000);

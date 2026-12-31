@@ -207,7 +207,7 @@ export class WorkspaceService {
     await this.pullLegacyDrafts();
     const [current, legacy] = await Promise.all([
       this.directory().listWorkspaceSources(browser),
-      this.legacyRegistry()?.listWorkspaceSources() ?? [],
+      (await this.legacyRegistry())?.listWorkspaceSources() ?? [],
     ]);
     const byId = new Map(current.map((item) => [item.id, item]));
     for (const item of legacy) if (!byId.has(item.id)) byId.set(item.id, item);
@@ -542,7 +542,7 @@ export class WorkspaceService {
     // remain on the login-keyed name until pullLegacyDrafts copies them.
     const legacy =
       (await registry.legacyDocument(id)) ??
-      (await this.legacyRegistry()?.legacyDocument(id));
+      (await (await this.legacyRegistry())?.legacyDocument(id));
     if (!legacy) throw new Error(`unknown workspace "${id}"`);
     if (!this.migrateLegacyOnAccess)
       throw new Error(
@@ -574,9 +574,15 @@ export class WorkspaceService {
   }
 
   /** Existing v2 registry, addressed by the mutable login, used read-only here. */
-  private legacyRegistry(): DurableObjectStub<TopologyRegistry> | undefined {
+  private async legacyRegistry(): Promise<
+    DurableObjectStub<TopologyRegistry> | undefined
+  > {
     // Only GitHub accounts predate uid-keyed storage.
-    if (!/^\d+$/.test(this.user.uid)) return undefined;
+    if (
+      !/^\d+$/.test(this.user.uid) ||
+      (await this.directory().accountVersion()) !== ''
+    )
+      return undefined;
     const ns = this.env.TOPOLOGY_REGISTRY;
     return ns.get(ns.idFromName(legacyRegistryName(this.user.login)));
   }
@@ -587,7 +593,7 @@ export class WorkspaceService {
    */
   private async pullLegacyDrafts(): Promise<void> {
     if (this.legacyDraftsPulled) return;
-    const legacy = this.legacyRegistry();
+    const legacy = await this.legacyRegistry();
     if (legacy) await migrateLegacyDrafts(this.directory(), legacy);
     this.legacyDraftsPulled = true;
   }

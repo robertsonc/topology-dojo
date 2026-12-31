@@ -421,6 +421,13 @@ export class TopologyDocument extends DurableObject<WorkerEnv> {
     return presence;
   }
 
+  async purge(ownerId: string): Promise<void> {
+    if (!(await this.isInitialized(ownerId))) return;
+    for (const socket of this.ctx.getWebSockets())
+      socket.close(1000, 'Account deleted');
+    await this.ctx.storage.deleteAll();
+  }
+
   /** True only when this coordinator has been initialized for this owner. */
   async isInitialized(ownerId: string): Promise<boolean> {
     const meta = await this.ctx.storage.get<StoredMeta>(META_KEY);

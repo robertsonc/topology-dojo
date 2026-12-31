@@ -125,6 +125,28 @@ can remain in the browser profile.
 
 Your deployment may also have an external access policy.
 
+### Delete all my data
+
+Download any diagrams you want to keep and close other Dojo tabs. Open
+the account menu and choose **Delete all my data…**. Check the provider
+and handle on the confirmation page. If prompted, sign in again and
+confirm within ten minutes. **Cancel** leaves everything intact.
+
+Type **DELETE** and select **Delete all my data** to permanently remove
+this account’s cloud diagrams (including archives, revisions and checkpoints),
+private drafts, chats, preferences and recent activity. This revokes share
+links, API keys and connected apps and signs you out on all devices.
+You can sign in again to start fresh. Other provider accounts remain separate.
+
+**Also clear this browser’s Dojo data** is optional. It removes local drafts,
+recovery copies and settings for everyone using this browser profile,
+including guests. Clear site data separately on other devices. Downloads
+and copies already saved by others remain.
+
+If deletion is interrupted, sign in with the same provider and account
+and retry. See the [privacy policy](../privacy/index.html#contact) for retention
+details or contact dojo@harnessed.cloud for help with older records.
+
 ### Local browser editor
 
 From the repository root:
