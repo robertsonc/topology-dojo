@@ -5,6 +5,7 @@
   for (const choice of paths) {
     choice.addEventListener('click', () => {
       sheet.dataset.route = choice.dataset.path;
+      showReview();
       sheet.querySelector('.path-status').textContent = choice.dataset.steps;
       paths.forEach((b) =>
         b.setAttribute('aria-pressed', String(b === choice)),
@@ -12,7 +13,7 @@
     });
   }
 
-  // The three views and sample proposals only affect this public illustration.
+  // The three views and sample proposals only affect this public example.
   // Editing a cloud workspace requires a separate authenticated editor session.
   const hero = document.querySelector('.hero');
   const modes = hero.querySelectorAll('[data-author]');
@@ -23,18 +24,43 @@
   const accept = review.querySelector('.apply');
   const pending = review.querySelector('.pending');
   const accepted = review.querySelector('.accepted');
+  const fabric = sheet.querySelector('.fabric');
+  const original = sheet.querySelector('.original');
+  const defaultDownload = original.href;
   function showReview() {
     const reviewing = hero.dataset.mode === 'collab';
     let selection = 0;
     for (const option of options) {
       if (option.checked) selection += Number(option.value);
-      const wire = sheet.querySelector(`[data-add="${option.dataset.link}"]`);
-      wire.classList.toggle('selected', option.checked);
     }
     accept.disabled = !selection;
-    sheet.classList.toggle('applied', pending.hidden);
-    sheet.querySelector('.original').hidden = reviewing;
-    sheet.querySelector('.proposal-note').hidden = !reviewing || pending.hidden;
+    original.hidden = reviewing;
+    sheet.querySelector('.proposal-note').hidden =
+      !reviewing || pending.hidden || !selection;
+
+    const route = hero.dataset.mode === 'human' ? sheet.dataset.route : 'path1';
+    const choice = sheet.querySelector(`[data-path="${route}"]`);
+    let src = choice.dataset.src;
+    let description = choice.dataset.steps;
+    original.href =
+      route === 'path2' ? '/landing/fabric/path2.json' : defaultDownload;
+    if (reviewing) {
+      const state = pending.hidden ? 'accept' : 'propose';
+      src = selection
+        ? `/landing/fabric/${state}-${selection}.svg`
+        : '/landing/fabric/base.svg';
+      const changes = options
+        .filter((o) => o.checked)
+        .map((o) => o.parentElement.textContent.trim());
+      description = 'Kansas City spine–leaf fabric';
+      if (selection)
+        description +=
+          (pending.hidden ? ' with added links ' : ' with proposed links ') +
+          changes.join(', ');
+    }
+    if (fabric.getAttribute('src') !== src) fabric.src = src;
+    fabric.alt = description;
+
     for (const variant of sheet.querySelectorAll('.revised')) {
       variant.hidden =
         !reviewing ||
@@ -141,6 +167,19 @@
   const detail = dialog.querySelector('.detail');
   const download = dialog.querySelector('#download');
   const play = dialog.querySelector('.play');
+  const viewer = dialog.querySelector('.viewer');
+  const zoom = dialog.querySelector('.zoom');
+  function setZoom(active) {
+    viewer.classList.toggle('zoomed', active);
+    zoom.setAttribute('aria-pressed', String(active));
+    zoom.title = active ? 'Fit diagram' : 'Zoom in';
+    zoom.setAttribute('aria-label', zoom.title);
+    viewer.scrollLeft = (viewer.scrollWidth - viewer.clientWidth) / 2;
+    viewer.scrollTop = (viewer.scrollHeight - viewer.clientHeight) / 2;
+  }
+  zoom.addEventListener('click', () =>
+    setZoom(!viewer.classList.contains('zoomed')),
+  );
   let current = 0;
   function playback(playing) {
     const item = previews[current];
@@ -157,6 +196,7 @@
       item.querySelector('img').alt;
     download.href = source.href;
     download.download = source.download;
+    setZoom(false);
     playback(false);
   }
   previews.forEach((preview, index) => {
@@ -178,6 +218,7 @@
     .querySelector('.close')
     .addEventListener('click', () => dialog.close());
   dialog.addEventListener('keydown', (e) => {
+    if (e.target === viewer && viewer.classList.contains('zoomed')) return;
     if (e.key === 'ArrowLeft') show(current - 1);
     if (e.key === 'ArrowRight') show(current + 1);
   });

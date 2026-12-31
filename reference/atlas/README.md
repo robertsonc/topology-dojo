@@ -1,64 +1,49 @@
 # Atlas gallery sources
 
-The front door and sign-in page show ten [still diagrams](../../public/landing/stills).
-Open a card to see a larger preview. Choose **Play paths** to run its
-[animated WebP](../../public/showcase), or download the editable JSON.
-
-At build time, [Vite](../../vite.config.ts) copies each diagram listed in
-`SHOWCASE` from `json/<slug>.json` to `dist/landing/atlas/<slug>.json`.
-Edit the source here. The application build skips the offline renderer.
+The ten files in [json](json) are the editable gallery. The public front door
+and the sign-in page use the same examples. Choose a diagram, zoom in to
+inspect it, or choose **Play paths** to see its authored flow paths. The
+sites are fictional. The paths illustrate routes through the diagram and
+do not represent measured traffic.
 
 ## Edit a diagram
 
-Open a file from [json](json) with **File → Open** in Topology Dojo. Save the
-edited page back to the same filename. Keep the IDs of existing nodes and zones.
-The matching file in [build](build) controls the presentation layout, title,
-palette and legend. Check the zone frames and device labels if you moved equipment.
-The gallery uses its own drawing style. The editor shows the native Dojo symbols.
+1. Save your work, then choose **File → Open** in Topology Dojo and select
+   the JSON file. Each example is a single page.
+2. Edit the diagram, including any paths, labels and zones. Check that
+   each path follows connected links. Save the JSON under the same filename.
+3. Run `npm run build` from the repository root. Check both the still and
+   animated SVG in `dist/landing/atlas/` and open the corresponding JSON
+   in the editor. Commit the edited source. The build generates the images.
 
-The diagrams use fictional sites and simulated traffic. In the multicloud view
-the SD-WAN cloud abstracts the overlay. The two links per site represent
-attachments. The dark fiber view shows a single span with 1.6 Tb/s of lit capacity.
+[The landing page](../../worker/landing.ts) lists the public examples in order
+with their descriptions and accessible alternative text. When adding an
+example, update this list and its sequence test. The build publishes only
+the listed documents. Use fictional data in every field, including metadata.
 
-## Regenerate the stills and animations
+## How the preview stays in sync
 
-From this directory, use Node.js 22 or later, npm and FFmpeg with the
-`libwebp` and `libwebp_anim` encoders. The bundled fonts include their SIL Open Font Licenses.
+[The build](../../scripts/landing-assets.ts) reads each JSON file once. It
+publishes the original bytes for download and parses them with the editor’s
+document reader. Dojo’s standalone SVG renderer draws the same devices, port
+attachments, links, layers and labels as the canvas. The still requests
+reduced motion. The player loads the animated export only on request.
+Editor controls, selection handles and the interactive snap grid stay in
+the editor.
 
-```sh
-npm ci
-npm run build
-```
+The [Kansas City example](../../public/landing/kansas-city.json) has two
+path layers. Changing spines changes which layer is visible in the preview
+and the download. The [proposal example](../../worker/landing-proposal.ts)
+adds only the selected uplinks. Pending links use a temporary dashed stroke.
+The accepted preview renders the resulting downloadable document.
 
-To rebuild only the Denver card after installation, run the following commands.
-
-```sh
-node render.cjs 5
-node animate.cjs 5
-```
-
-Check the labeled poster in `posters/`, the 900 × 600 still in `thumb/`
-and the 600 × 400 loop in `showcase/` at desktop and phone sizes.
-Copy approved stills into `../../public/landing/stills/` and approved loops
-into `../../public/showcase/` under the same filenames. Commit the edited
-inputs with the new assets. The working folders for intermediate artwork
-are ignored.
-
-The cards use graphite hardware and slate links. Each card highlights the two
-example flows in the native file. A short dash follows each route in waypoint
-order. Copper marks the DCI paths. The full-size labeled diagrams retain
-their original layer colors.
-
-Edit the gallery palette in [glow.cjs](glow.cjs) under `gallery`. To rebuild
-the cards without rendering the large posters, run `node render.cjs --cards`
-and then `node animate.cjs`. Use `node animate.cjs --stills-only` after
-rendering to leave the loops untouched. The separate lighting multipliers
-only affect full-size artwork.
-
-[worker/landing.ts](../../worker/landing.ts) holds the order, captions and
-alternative text. Update the sequence test when adding, removing or renaming a
-card. From the repository root, run the following checks.
+Run the parity tests from the repository root.
 
 ```sh
-npx vitest run src/testing/default-handler.test.ts src/testing/smoke-checks.test.ts
+npx vitest run src/testing/landing-assets.test.ts src/testing/landing-proposal.test.ts src/testing/default-handler.test.ts src/testing/smoke-checks.test.ts
+npx playwright test e2e/landing.spec.ts
 ```
+
+The older poster scripts and fonts here are retained for archived artwork.
+They do not generate website assets. No separate poster build or video
+encoder is needed for the gallery.

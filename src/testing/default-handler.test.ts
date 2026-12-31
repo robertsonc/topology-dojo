@@ -68,8 +68,8 @@ describe('GET /login', () => {
   it('loads the diagram controls and stylesheet under the self-only script policy', async () => {
     const res = await handle.fetch('/login');
     const body = await res.text();
-    expect(body).toContain('href="/landing/graphite.css"');
-    expect(body).toContain('src="/landing/graphite.js"');
+    expect(body).toMatch(/href="\/landing\/graphite\.css\?v=\d+"/);
+    expect(body).toMatch(/src="\/landing\/graphite\.js\?v=\d+"/);
     expect(body.split('href="/auth/github?go=%2F"').length - 1).toBe(2);
     expect(res.headers.get('content-security-policy')).toContain(
       "script-src 'self'",
@@ -91,7 +91,9 @@ describe('GET /login', () => {
       '/landing/graphite.js',
       '/landing/kansas-city.json',
       '/landing/review/kansas-city-3.json',
-      '/landing/stills/02-dark-fiber.webp',
+      '/landing/fabric/path1.svg',
+      '/landing/fabric/path2.json',
+      '/landing/atlas/02-dark-fiber.svg',
       '/landing/atlas/02-dark-fiber.json',
     ]) {
       const res = await handle.fetch(path, {
@@ -103,7 +105,7 @@ describe('GET /login', () => {
     }
   });
 
-  it('highlights the exact hops in each downloadable Kansas City flow', async () => {
+  it('pairs each Kansas City route control with the corresponding preview and hops', async () => {
     const body = await (await handle.fetch('/login')).text();
     const file = new URL(
       '../../public/landing/kansas-city.json',
@@ -121,7 +123,9 @@ describe('GET /login', () => {
       page.flowPaths.map((f) => f.id),
     );
     const labels = new Map(page.nodes.map((node) => [node.id, node.label]));
-    const links = new Map(page.links.map((link) => [link.id, link]));
+    expect(body).toContain(
+      `src="/landing/fabric/${page.flowPaths[0]!.id}.svg"`,
+    );
     for (const [index, flow] of page.flowPaths.entries()) {
       const steps = flow.waypoints.map((id) => labels.get(id)).join(' → ');
       const button = buttons[index]![0];
@@ -130,24 +134,8 @@ describe('GET /login', () => {
       if (index === 0)
         expect(body).toContain(`aria-live="polite">${steps}</span>`);
 
-      // Read the highlighted cables back from the SVG. A hop may traverse
-      // a link in either direction, but the sequence must follow the file.
-      const route = body
-        .split(`<g class="route ${flow.id}">`)[1]
-        ?.split('</g>')[0];
-      assert(route, `Missing SVG route for ${flow.id}`);
-      const hops = [
-        ...route.matchAll(/<use href="#([^"]+)" class="highlight"/g),
-      ];
-      expect(hops, flow.id).toHaveLength(flow.waypoints.length - 1);
-      for (const [i, [, id]] of hops.entries()) {
-        const link = links.get(id!);
-        assert(link, `Unknown link ${id} on ${flow.id}`);
-        expect(body).toContain(`<path id="${id}"`);
-        expect([link.from, link.to].sort(), flow.id).toEqual(
-          flow.waypoints.slice(i, i + 2).sort(),
-        );
-      }
+      // landing-assets.test.ts checks the rendered hops against the editor.
+      expect(button).toContain(`data-src="/landing/fabric/${flow.id}.svg"`);
     }
   });
 
@@ -167,18 +155,18 @@ describe('GET /login', () => {
     ];
     const cards = body.match(/<article\b[^>]*>[\s\S]*?<\/article>/g) ?? [];
     expect(cards).toHaveLength(expected.length);
-    expect(body).not.toContain('src="/showcase/');
+    expect(body).not.toMatch(/src="[^"]*-play\.svg"/);
     expect(body).toContain('aria-controls="cards"');
     const preview = body.match(/<dialog\b[\s\S]*?<\/dialog>/)?.[0];
     expect(preview).toMatch(/<button [^>]*aria-pressed="false"/);
     expect(preview).toMatch(/<a [^>]*\sdownload[\s=>]/);
     for (const [i, slug] of expected.entries()) {
       const card = cards[i]!;
-      const still = `/landing/stills/${slug}.webp`;
+      const still = `/landing/atlas/${slug}.svg`;
       expect(card).toContain(`href="${still}"`);
       expect(card).toContain(`src="${still}"`);
       expect(card).toMatch(/<img [^>]*alt="[^"]+"/);
-      expect(card).toContain(`data-loop="/showcase/${slug}.webp"`);
+      expect(card).toContain(`data-loop="/landing/atlas/${slug}-play.svg"`);
       expect(card).toContain(
         `href="/landing/atlas/${slug}.json" download="${slug}.json"`,
       );
@@ -190,17 +178,6 @@ describe('GET /login', () => {
         import.meta.url,
       );
       expect(parseDoc(readFileSync(source, 'utf8')), slug).not.toBeNull();
-      const poster = readFileSync(
-        new URL(`../../public${still}`, import.meta.url),
-      );
-      expect(poster.toString('ascii', 8, 12), slug).toBe('WEBP');
-      expect(poster.includes('ANMF'), slug).toBe(false);
-      const file = readFileSync(
-        new URL(`../../public/showcase/${slug}.webp`, import.meta.url),
-      );
-      expect(file.toString('ascii', 8, 16), slug).toBe('WEBPVP8X');
-      expect(file[20]! & 0x02, slug).toBe(0x02); // VP8X animation flag
-      expect(file.includes('ANMF'), slug).toBe(true);
     }
   });
 
@@ -208,8 +185,8 @@ describe('GET /login', () => {
     // Image sub-resources are not document navigations, so the editor gate must
     // fall through to ASSETS rather than 302-redirecting to /login. (The test
     // harness stubs ASSETS, so a non-redirect status is the signal.)
-    const res = await handle.fetch('/showcase/02-dark-fiber.webp', {
-      headers: { accept: 'image/webp' },
+    const res = await handle.fetch('/landing/atlas/02-dark-fiber-play.svg', {
+      headers: { accept: 'image/svg+xml' },
       redirect: 'manual',
     });
     expect(res.status).not.toBe(302);

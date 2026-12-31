@@ -4,7 +4,7 @@
     {
       "id": "kansas-city",
       "name": "Spine–leaf fabric",
-      "viewBox": "0 0 1440 840",
+      "viewBox": "0 0 720 420",
       "linkAttach": {
         "pad": 2,
         "distribute": true
@@ -13,13 +13,13 @@
         {
           "id": "spine1",
           "type": "switchEnterprise",
-          "x": 480,
-          "y": 132,
+          "x": 240,
+          "y": 102,
           "label": "Spine 01",
           "color": "#9cb8c3",
           "labelColor": "#e0eaeb",
           "labelPlacement": "n",
-          "labelOffset": -30,
+          "labelOffset": -26,
           "meta": {
             "role": "spine",
             "site": "Kansas City DC"
@@ -28,13 +28,13 @@
         {
           "id": "spine2",
           "type": "switchEnterprise",
-          "x": 960,
-          "y": 132,
+          "x": 480,
+          "y": 102,
           "label": "Spine 02",
           "color": "#9cb8c3",
           "labelColor": "#e0eaeb",
           "labelPlacement": "n",
-          "labelOffset": -30,
+          "labelOffset": -26,
           "meta": {
             "role": "spine",
             "site": "Kansas City DC"
@@ -43,13 +43,13 @@
         {
           "id": "leaf1",
           "type": "switch",
-          "x": 180,
-          "y": 420,
+          "x": 90,
+          "y": 210,
           "label": "Leaf 01",
           "color": "#86a4b2",
           "labelColor": "#e0eaeb",
           "labelPlacement": "e",
-          "labelOffsetX": 44,
+          "labelOffsetX": 42,
           "meta": {
             "role": "leaf",
             "site": "Kansas City DC"
@@ -58,13 +58,13 @@
         {
           "id": "leaf2",
           "type": "switch",
-          "x": 540,
-          "y": 420,
+          "x": 252,
+          "y": 210,
           "label": "Leaf 02",
           "color": "#86a4b2",
           "labelColor": "#e0eaeb",
           "labelPlacement": "e",
-          "labelOffsetX": 44,
+          "labelOffsetX": 42,
           "meta": {
             "role": "leaf",
             "site": "Kansas City DC"
@@ -73,13 +73,13 @@
         {
           "id": "leaf3",
           "type": "switch",
-          "x": 900,
-          "y": 420,
+          "x": 468,
+          "y": 210,
           "label": "Leaf 03",
           "color": "#86a4b2",
           "labelColor": "#e0eaeb",
-          "labelPlacement": "e",
-          "labelOffsetX": 44,
+          "labelPlacement": "w",
+          "labelOffsetX": -42,
           "meta": {
             "role": "leaf",
             "site": "Kansas City DC"
@@ -88,13 +88,13 @@
         {
           "id": "leaf4",
           "type": "switch",
-          "x": 1260,
-          "y": 420,
+          "x": 630,
+          "y": 210,
           "label": "Leaf 04",
           "color": "#86a4b2",
           "labelColor": "#e0eaeb",
-          "labelPlacement": "e",
-          "labelOffsetX": 44,
+          "labelPlacement": "w",
+          "labelOffsetX": -42,
           "meta": {
             "role": "leaf",
             "site": "Kansas City DC"
@@ -103,13 +103,13 @@
         {
           "id": "app1",
           "type": "server",
-          "x": 180,
-          "y": 692,
+          "x": 90,
+          "y": 316,
           "label": "App 01",
           "color": "#9bafb9",
           "labelColor": "#e0eaeb",
           "labelPlacement": "s",
-          "labelOffset": 41,
+          "labelOffset": 35,
           "meta": {
             "role": "app",
             "site": "Kansas City DC"
@@ -118,13 +118,13 @@
         {
           "id": "app2",
           "type": "server",
-          "x": 540,
-          "y": 692,
+          "x": 252,
+          "y": 316,
           "label": "App 02",
           "color": "#9bafb9",
           "labelColor": "#e0eaeb",
           "labelPlacement": "s",
-          "labelOffset": 41,
+          "labelOffset": 35,
           "meta": {
             "role": "app",
             "site": "Kansas City DC"
@@ -133,13 +133,13 @@
         {
           "id": "db1",
           "type": "database",
-          "x": 900,
-          "y": 692,
+          "x": 468,
+          "y": 316,
           "label": "DB 01",
           "color": "#9bafb9",
           "labelColor": "#e0eaeb",
           "labelPlacement": "s",
-          "labelOffset": 41,
+          "labelOffset": 35,
           "meta": {
             "role": "db",
             "site": "Kansas City DC"
@@ -148,13 +148,13 @@
         {
           "id": "db2",
           "type": "database",
-          "x": 1260,
-          "y": 692,
+          "x": 630,
+          "y": 316,
           "label": "DB 02",
           "color": "#9bafb9",
           "labelColor": "#e0eaeb",
           "labelPlacement": "s",
-          "labelOffset": 41,
+          "labelOffset": 35,
           "meta": {
             "role": "db",
             "site": "Kansas City DC"
@@ -292,10 +292,10 @@
           "waypoints": ["app1", "leaf1", "spine1", "leaf4", "db2"],
           "followLinks": true,
           "color": "#5ec2ae",
-          "animation": "particles",
+          "animation": "dashed",
           "speed": "medium",
-          "width": 3,
-          "opacity": 0.95,
+          "width": 3.8,
+          "opacity": 1,
           "layer": "via-spine1"
         },
         {
@@ -303,11 +303,11 @@
           "name": "Via Spine 02",
           "waypoints": ["app1", "leaf1", "spine2", "leaf4", "db2"],
           "followLinks": true,
-          "color": "#92b4ca",
-          "animation": "particles",
+          "color": "#a2d5f7",
+          "animation": "dashed",
           "speed": "medium",
-          "width": 3,
-          "opacity": 0.95,
+          "width": 3.8,
+          "opacity": 1,
           "layer": "via-spine2"
         }
       ],
@@ -315,7 +315,7 @@
       "duration": 9000,
       "transition": "fade",
       "lineJumps": "gap",
-      "caption": "Use the two path layers to compare routes from App 01 to DB 02 through either spine."
+      "caption": "Compare App 01 → DB 02 using the two path layers."
     }
   ],
   "customNodes": [],

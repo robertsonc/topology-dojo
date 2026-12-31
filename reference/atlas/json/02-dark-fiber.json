@@ -4,7 +4,7 @@
     {
       "id": "atlas-02-dark-fiber",
       "name": "Dark fiber interconnect",
-      "viewBox": "0 0 1680 1120",
+      "viewBox": "0 0 1344 896",
       "linkAttach": {
         "pad": 2,
         "distribute": true
@@ -13,15 +13,15 @@
         {
           "id": "arack1",
           "type": "server",
-          "x": 100,
-          "y": 260,
+          "x": 80,
+          "y": 208,
           "label": "Compute 01",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Workload · Compute 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -29,15 +29,15 @@
         {
           "id": "al1",
           "type": "switch",
-          "x": 240,
-          "y": 260,
+          "x": 192,
+          "y": 208,
           "label": "Leaf 01",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Access leaf · Leaf 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -45,15 +45,15 @@
         {
           "id": "arack2",
           "type": "server",
-          "x": 100,
-          "y": 460,
+          "x": 80,
+          "y": 368,
           "label": "Storage 02",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Workload · Storage 02",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -61,15 +61,15 @@
         {
           "id": "al2",
           "type": "switch",
-          "x": 240,
-          "y": 460,
+          "x": 192,
+          "y": 368,
           "label": "Leaf 02",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Access leaf · Leaf 02",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -77,15 +77,15 @@
         {
           "id": "arack3",
           "type": "server",
-          "x": 100,
-          "y": 660,
+          "x": 80,
+          "y": 528,
           "label": "Compute 03",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Workload · Compute 03",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -93,15 +93,15 @@
         {
           "id": "al3",
           "type": "switch",
-          "x": 240,
-          "y": 660,
+          "x": 192,
+          "y": 528,
           "label": "Leaf 03",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Access leaf · Leaf 03",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -109,15 +109,15 @@
         {
           "id": "arack4",
           "type": "database",
-          "x": 100,
-          "y": 860,
+          "x": 80,
+          "y": 688,
           "label": "Database 04",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Workload · Database 04",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -125,15 +125,15 @@
         {
           "id": "al4",
           "type": "switch",
-          "x": 240,
-          "y": 860,
+          "x": 192,
+          "y": 688,
           "label": "Leaf 04",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "leaf",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Access leaf · Leaf 04",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -141,15 +141,15 @@
         {
           "id": "as1",
           "type": "switchEnterprise",
-          "x": 400,
-          "y": 380,
+          "x": 320,
+          "y": 304,
           "label": "Spine 01",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "spine",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Spine · Spine 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -157,15 +157,15 @@
         {
           "id": "ab1",
           "type": "switchEnterprise",
-          "x": 560,
-          "y": 280,
+          "x": 448,
+          "y": 224,
           "label": "Border 01",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "border",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Border leaf · Border 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -173,15 +173,15 @@
         {
           "id": "as2",
           "type": "switchEnterprise",
-          "x": 400,
-          "y": 740,
+          "x": 320,
+          "y": 592,
           "label": "Spine 02",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "spine",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Spine · Spine 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -189,15 +189,15 @@
         {
           "id": "ab2",
           "type": "switchEnterprise",
-          "x": 560,
-          "y": 840,
+          "x": 448,
+          "y": 672,
           "label": "Border 02",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "meta": {
             "role": "border",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Border leaf · Border 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -205,15 +205,15 @@
         {
           "id": "aot",
           "type": "ec",
-          "x": 620,
-          "y": 560,
+          "x": 496,
+          "y": 448,
           "label": "Optical terminal",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "meta": {
             "role": "dci",
             "site": "Kansas City"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Kansas City · Optical terminal · Optical terminal",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -221,15 +221,15 @@
         {
           "id": "brack1",
           "type": "server",
-          "x": 1580,
-          "y": 260,
+          "x": 1264,
+          "y": 208,
           "label": "Compute 01",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Workload · Compute 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -237,15 +237,15 @@
         {
           "id": "bl1",
           "type": "switch",
-          "x": 1440,
-          "y": 260,
+          "x": 1152,
+          "y": 208,
           "label": "Leaf 01",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Access leaf · Leaf 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -253,15 +253,15 @@
         {
           "id": "brack2",
           "type": "server",
-          "x": 1580,
-          "y": 460,
+          "x": 1264,
+          "y": 368,
           "label": "Storage 02",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Workload · Storage 02",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -269,15 +269,15 @@
         {
           "id": "bl2",
           "type": "switch",
-          "x": 1440,
-          "y": 460,
+          "x": 1152,
+          "y": 368,
           "label": "Leaf 02",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Access leaf · Leaf 02",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -285,15 +285,15 @@
         {
           "id": "brack3",
           "type": "server",
-          "x": 1580,
-          "y": 660,
+          "x": 1264,
+          "y": 528,
           "label": "Compute 03",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Workload · Compute 03",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -301,15 +301,15 @@
         {
           "id": "bl3",
           "type": "switch",
-          "x": 1440,
-          "y": 660,
+          "x": 1152,
+          "y": 528,
           "label": "Leaf 03",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Access leaf · Leaf 03",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -317,15 +317,15 @@
         {
           "id": "brack4",
           "type": "database",
-          "x": 1580,
-          "y": 860,
+          "x": 1264,
+          "y": 688,
           "label": "Database 04",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "meta": {
             "role": "server",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Workload · Database 04",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -333,15 +333,15 @@
         {
           "id": "bl4",
           "type": "switch",
-          "x": 1440,
-          "y": 860,
+          "x": 1152,
+          "y": 688,
           "label": "Leaf 04",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "leaf",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Access leaf · Leaf 04",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -349,15 +349,15 @@
         {
           "id": "bs1",
           "type": "switchEnterprise",
-          "x": 1280,
-          "y": 380,
+          "x": 1024,
+          "y": 304,
           "label": "Spine 01",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "spine",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Spine · Spine 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -365,15 +365,15 @@
         {
           "id": "bb1",
           "type": "switchEnterprise",
-          "x": 1120,
-          "y": 280,
+          "x": 896,
+          "y": 224,
           "label": "Border 01",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "border",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Border leaf · Border 01",
           "labelPlacement": "n",
           "labelOffset": -33
@@ -381,15 +381,15 @@
         {
           "id": "bs2",
           "type": "switchEnterprise",
-          "x": 1280,
-          "y": 740,
+          "x": 1024,
+          "y": 592,
           "label": "Spine 02",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "spine",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Spine · Spine 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -397,15 +397,15 @@
         {
           "id": "bb2",
           "type": "switchEnterprise",
-          "x": 1120,
-          "y": 840,
+          "x": 896,
+          "y": 672,
           "label": "Border 02",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "meta": {
             "role": "border",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Border leaf · Border 02",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -413,15 +413,15 @@
         {
           "id": "bot",
           "type": "ec",
-          "x": 1060,
-          "y": 560,
+          "x": 848,
+          "y": 448,
           "label": "Optical terminal",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "meta": {
             "role": "dci",
             "site": "Ashburn"
           },
-          "labelColor": "#edf5fc",
+          "labelColor": "#e1eff1",
           "tooltip": "Ashburn · Optical terminal · Optical terminal",
           "labelPlacement": "s",
           "labelOffset": 41
@@ -433,12 +433,12 @@
           "type": "line",
           "from": "arack1",
           "to": "al1",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Compute 01 ↔ Leaf 01 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -447,12 +447,12 @@
           "type": "line",
           "from": "arack2",
           "to": "al2",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Storage 02 ↔ Leaf 02 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -461,12 +461,12 @@
           "type": "line",
           "from": "arack3",
           "to": "al3",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Compute 03 ↔ Leaf 03 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -475,12 +475,12 @@
           "type": "line",
           "from": "arack4",
           "to": "al4",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Database 04 ↔ Leaf 04 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -489,12 +489,12 @@
           "type": "line",
           "from": "al1",
           "to": "as1",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 01 ↔ Spine 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -503,12 +503,12 @@
           "type": "line",
           "from": "al1",
           "to": "as2",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 01 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -517,12 +517,12 @@
           "type": "line",
           "from": "al2",
           "to": "as1",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 02 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -531,12 +531,12 @@
           "type": "line",
           "from": "al2",
           "to": "as2",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 02 ↔ Spine 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -545,12 +545,12 @@
           "type": "line",
           "from": "al3",
           "to": "as1",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 03 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -559,12 +559,12 @@
           "type": "line",
           "from": "al3",
           "to": "as2",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 03 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -573,12 +573,12 @@
           "type": "line",
           "from": "al4",
           "to": "as1",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 04 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -587,12 +587,12 @@
           "type": "line",
           "from": "al4",
           "to": "as2",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Leaf 04 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -601,12 +601,12 @@
           "type": "line",
           "from": "as1",
           "to": "ab1",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Spine 01 ↔ Border 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -615,12 +615,12 @@
           "type": "line",
           "from": "as1",
           "to": "ab2",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Spine 01 ↔ Border 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -629,12 +629,12 @@
           "type": "line",
           "from": "as2",
           "to": "ab1",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Spine 02 ↔ Border 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -643,12 +643,12 @@
           "type": "line",
           "from": "as2",
           "to": "ab2",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "layer": "fabric-a",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Spine 02 ↔ Border 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "e",
           "toPort": "w"
         },
@@ -657,12 +657,12 @@
           "type": "line",
           "from": "ab1",
           "to": "aot",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "layer": "optics",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Border 01 ↔ Optical terminal · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -671,12 +671,12 @@
           "type": "line",
           "from": "ab2",
           "to": "aot",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "layer": "optics",
           "transport": "Ethernet",
           "tooltip": "Kansas City · Border 02 ↔ Optical terminal · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -685,12 +685,12 @@
           "type": "line",
           "from": "brack1",
           "to": "bl1",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Compute 01 ↔ Leaf 01 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -699,12 +699,12 @@
           "type": "line",
           "from": "brack2",
           "to": "bl2",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Storage 02 ↔ Leaf 02 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -713,12 +713,12 @@
           "type": "line",
           "from": "brack3",
           "to": "bl3",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Compute 03 ↔ Leaf 03 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -727,12 +727,12 @@
           "type": "line",
           "from": "brack4",
           "to": "bl4",
-          "color": "#a6c7e5",
+          "color": "#98acb8",
           "layer": "access",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Database 04 ↔ Leaf 04 · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -741,12 +741,12 @@
           "type": "line",
           "from": "bl1",
           "to": "bs1",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 01 ↔ Spine 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -755,12 +755,12 @@
           "type": "line",
           "from": "bl1",
           "to": "bs2",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 01 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -769,12 +769,12 @@
           "type": "line",
           "from": "bl2",
           "to": "bs1",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 02 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -783,12 +783,12 @@
           "type": "line",
           "from": "bl2",
           "to": "bs2",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 02 ↔ Spine 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -797,12 +797,12 @@
           "type": "line",
           "from": "bl3",
           "to": "bs1",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 03 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -811,12 +811,12 @@
           "type": "line",
           "from": "bl3",
           "to": "bs2",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 03 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -825,12 +825,12 @@
           "type": "line",
           "from": "bl4",
           "to": "bs1",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 04 ↔ Spine 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -839,12 +839,12 @@
           "type": "line",
           "from": "bl4",
           "to": "bs2",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Leaf 04 ↔ Spine 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -853,12 +853,12 @@
           "type": "line",
           "from": "bs1",
           "to": "bb1",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Spine 01 ↔ Border 01 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -867,12 +867,12 @@
           "type": "line",
           "from": "bs1",
           "to": "bb2",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Spine 01 ↔ Border 02 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -881,12 +881,12 @@
           "type": "line",
           "from": "bs2",
           "to": "bb1",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Spine 02 ↔ Border 01 · Ethernet",
           "opacity": 0.76,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -895,12 +895,12 @@
           "type": "line",
           "from": "bs2",
           "to": "bb2",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "layer": "fabric-b",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Spine 02 ↔ Border 02 · Ethernet",
           "opacity": 0.96,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "w",
           "toPort": "e"
         },
@@ -909,12 +909,12 @@
           "type": "line",
           "from": "bb1",
           "to": "bot",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "layer": "optics",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Border 01 ↔ Optical terminal · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "s",
           "toPort": "n"
         },
@@ -923,12 +923,12 @@
           "type": "line",
           "from": "bb2",
           "to": "bot",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "layer": "optics",
           "transport": "Ethernet",
           "tooltip": "Ashburn · Border 02 ↔ Optical terminal · Ethernet",
           "opacity": 0.9,
-          "strokeWidth": 2.2,
+          "strokeWidth": 2.6,
           "fromPort": "n",
           "toPort": "s"
         },
@@ -937,17 +937,18 @@
           "type": "optical",
           "from": "aot",
           "to": "bot",
-          "color": "#ffcd77",
+          "color": "#e7bb80",
           "layer": "optics",
           "transport": "Dark fiber",
           "tooltip": "Kansas City ↔ Ashburn · 1.6 Tb/s dark fiber DCI",
           "opacity": 0.9,
           "strokeWidth": 4,
-          "label": "1.6 Tb/s",
+          "label": "1.6 Tb/s dark fiber",
           "dots": true,
           "flowParticles": 3,
           "fromPort": "e",
-          "toPort": "w"
+          "toPort": "w",
+          "labelScale": 1.35
         }
       ],
       "anchors": [],
@@ -970,11 +971,11 @@
             "aot"
           ],
           "label": "DC-A / Kansas City",
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "left",
-          "paddingTop": 62,
+          "paddingTop": 50,
           "tooltip": "DC-A / Kansas City"
         },
         {
@@ -995,11 +996,11 @@
             "bot"
           ],
           "label": "DC-B / Ashburn",
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "borderStyle": "solid",
-          "padding": 24,
+          "padding": 19,
           "labelAlign": "right",
-          "paddingTop": 62,
+          "paddingTop": 50,
           "tooltip": "DC-B / Ashburn"
         }
       ],
@@ -1019,11 +1020,11 @@
             "brack1"
           ],
           "followLinks": true,
-          "color": "#37f3d8",
+          "color": "#70d2bf",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         },
         {
@@ -1041,11 +1042,11 @@
             "arack4"
           ],
           "followLinks": true,
-          "color": "#b391ff",
+          "color": "#96bcd7",
           "animation": "particles",
           "speed": "medium",
-          "width": 2,
-          "opacity": 0.96,
+          "width": 3.6,
+          "opacity": 0.98,
           "layer": "traces"
         }
       ],
@@ -1066,37 +1067,37 @@
   },
   "palette": {
     "id": "custom",
-    "accent": "#37f3d8",
-    "secondary": "#b391ff",
-    "name": "Atlas 02"
+    "accent": "#70d2bf",
+    "secondary": "#96bcd7",
+    "name": "Graphite"
   },
   "layers": [
     {
       "id": "fabric-a",
       "name": "Kansas City fabric",
       "kind": "underlay",
-      "color": "#37f3d8",
+      "color": "#70d2bf",
       "defaultVisible": true
     },
     {
       "id": "fabric-b",
       "name": "Ashburn fabric",
       "kind": "underlay",
-      "color": "#b391ff",
+      "color": "#96bcd7",
       "defaultVisible": true
     },
     {
       "id": "access",
       "name": "Server access",
       "kind": "underlay",
-      "color": "#a6c7e5",
+      "color": "#98acb8",
       "defaultVisible": true
     },
     {
       "id": "optics",
       "name": "Optical handoffs and DCI",
       "kind": "underlay",
-      "color": "#ffcd77",
+      "color": "#e7bb80",
       "defaultVisible": true
     },
     {
