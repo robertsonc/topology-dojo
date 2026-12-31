@@ -48,6 +48,7 @@ describe('session HMAC secret — fallback to GITHUB_CLIENT_SECRET', () => {
     await expect(res.json()).resolves.toEqual({
       login: 'octocat',
       name: 'The Octocat',
+      provider: 'github',
       admin: false,
       assistant: false,
     });
@@ -91,6 +92,7 @@ describe('session HMAC secret — prefers SESSION_HMAC_SECRET', () => {
     await expect(res.json()).resolves.toEqual({
       login: 'octocat',
       name: 'The Octocat',
+      provider: 'github',
       admin: false,
       assistant: false,
     });

@@ -6,6 +6,7 @@ import {
 } from './account-version.js';
 import { SignJWT, jwtVerify } from 'jose';
 import {
+  accountProvider,
   beginLogin,
   enabledProviders,
   finishLogin,
@@ -219,6 +220,7 @@ export async function handleMe(
     JSON.stringify({
       login: user.login,
       name: user.name,
+      provider: accountProvider(user.uid),
       admin: isAdmin(env, user.uid),
       assistant,
     }),

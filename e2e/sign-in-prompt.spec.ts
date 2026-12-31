@@ -75,3 +75,46 @@ test('no sign-in chip without the hosted backend', async ({ page }) => {
   await menuCommand(page, 'file.new');
   await expect(page.locator('#signInPrompt')).toHaveCount(0);
 });
+
+test('the account button and menu show the Google name or fallback and keep GitHub usernames', async ({
+  page,
+}) => {
+  const google = { provider: 'google', login: 'google_a1B2c3D4e5F6g7H8' };
+  const cases = [
+    {
+      user: { ...google, name: '  Sam Rivera  ' },
+      chip: 'Sam Rivera',
+      label: 'Sam Rivera (Google)',
+    },
+    { user: google, chip: 'Google account', label: 'Google account' },
+    {
+      user: { provider: 'github', login: 'octocat', name: 'The Octocat' },
+      chip: 'octocat',
+      label: 'octocat',
+    },
+  ];
+  let current = cases[0]!.user;
+  await page.route(
+    (url) => url.pathname === '/api/me',
+    (route) => route.fulfill({ json: current }),
+  );
+  const button = page.locator('#userChip');
+  for (const { user, chip, label } of cases) {
+    current = user;
+    await page.goto('/');
+    await expect(button.locator('#userName')).toHaveText(chip);
+    await expect(button).toHaveAccessibleName(chip + ', account menu');
+    await expect(button).toHaveAttribute(
+      'title',
+      'Signed in as ' + (user.provider === 'google' ? label : '@' + label),
+    );
+    await button.click();
+    await expect(page.locator('.menu-layer .menu-heading')).toHaveText(
+      'Signed in as ' + label,
+    );
+    await expect(
+      page.getByRole('group', { name: 'Signed in as ' + label, exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});

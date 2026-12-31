@@ -545,6 +545,7 @@ describe('GET /api/me', () => {
     await expect(res.json()).resolves.toEqual({
       login: 'octocat',
       name: 'The Octocat',
+      provider: 'github',
       admin: false,
       assistant: false,
     });

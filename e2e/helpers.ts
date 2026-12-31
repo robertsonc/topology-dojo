@@ -314,7 +314,7 @@ const MENU_PATHS: MenuContext = (() => {
     commands,
     templates,
     shareAvailable: true,
-    account: { login: 'e2e', admin: true },
+    account: { label: 'e2e', admin: true },
   };
 })();
 
