@@ -672,6 +672,10 @@ describe('a request that adds to a network', () => {
     expect(addsToNetwork(request)).toBe(true);
   });
 
+  it('is about the network that is there, though that is called new', () => {
+    expect(addsToNetwork('Add a spoke to our new network')).toBe(true);
+  });
+
   it.each([
     REQUEST,
     'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, connect 18 spokes to all hubs',

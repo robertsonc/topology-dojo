@@ -2,7 +2,7 @@
  * How the devices of a page are linked: what a new link takes over from those
  * that are there, and what is no link though a model writes it as one.
  */
-import type { Page } from '../pages/model.js';
+import type { Page, TopologyDocument } from '../pages/model.js';
 import type { LinkConfig, NodeConfig } from '../vendor/topology-ds.js';
 
 /** What models call a link when they write it into a device. No device has a
@@ -37,10 +37,49 @@ const kindOf = (node: { id: string; label?: string }): string =>
  */
 export const onlyConnects = (request: string): boolean =>
   /\b(connect|add|attach|hook)\b/i.test(request) &&
-  !/\bswitch(es|ing)?\b[^.;]*\bfrom\b[^.;]*\bto\b/i.test(request) &&
+  // To switch a link over, and not a switch that a link is added to.
+  !/(^|[.;,]|\b(and|then|please|also|now|(want|need|like|have) to))\s*switch(ing)? (?!(and|or|with|to|at|on|in|\d+)\b)[^.;]*\bfrom\b[^.;]*\bto\b/i.test(
+    request,
+  ) &&
   !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|rather|not|no longer|swap|change|away)\b/i.test(
     request,
   );
+
+/** Whether a request says of something that it is to go, or to have another
+ * device put in its way: a link that is there may then be removed. */
+export const takesAway = (request: string): boolean =>
+  /\b(remov\w*|delet\w*|drop\w*|rid|without|replac\w*|clear\w*|clean\w*|eliminat\w*|cut\w*|break\w*|unplug\w*|unlink\w*|detach\w*|retir\w*|decommission\w*|merg\w*|consolidat\w*|simplif\w*|tak(e|es|en|ing)|only|between|inline|in line|in front|behind|through|insert\w*|split\w*)\b/i.test(
+    request,
+  );
+
+/**
+ * New devices that no link goes to though a request connects what it adds: a
+ * model that adds two and links one says that it linked both.
+ */
+export function leftUnlinked(
+  request: string,
+  before: TopologyDocument,
+  after: TopologyDocument,
+): string[] {
+  if (
+    !/\b(add|more|another|additional|extra|new)\b/i.test(request) ||
+    !/\b(connect(s|ed|ing)?|link(s|ed|ing)?|cabl(e|es|ed|ing)|attach(ed)?|hook(ed)?|wired?|tunnels?|uplinks?|homed)\b/i.test(
+      request,
+    ) ||
+    /\b(un(connected|linked|attached)|disconnected|standalone|without|not|no|don't)\b/i.test(
+      request,
+    )
+  )
+    return [];
+  return after.pages.flatMap((page) => {
+    const old = before.pages.find((p) => p.id === page.id);
+    const known = new Set(old?.nodes.map((n) => n.id));
+    const linked = new Set(page.links.flatMap((l) => [l.from, l.to]));
+    return page.nodes
+      .filter((n) => !known.has(n.id) && !linked.has(n.id))
+      .map((n) => `${n.id} (${n.label ?? n.type}) is new and has no links`);
+  });
+}
 
 /**
  * Whether a request asks for more than one link between the same two devices:

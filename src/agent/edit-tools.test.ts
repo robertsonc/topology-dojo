@@ -20,7 +20,12 @@ import {
   WRITE_TOOL,
   type ChatToolboxOptions,
 } from './chat-tools.js';
-import { asksForSeveral, onlyConnects, saysPlainLink } from './linking.js';
+import {
+  asksForSeveral,
+  leftUnlinked,
+  onlyConnects,
+  saysPlainLink,
+} from './linking.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { TurnWorkspace } from './turn-workspace.js';
 
@@ -845,7 +850,81 @@ describe('a link that is there', () => {
   });
 
   it('is not moved by saying which ends a new one has', () => {
-    expect(onlyConnects('Add a link from S2 to S1')).toBe(true);
+    for (const request of [
+      'Add a link from S2 to S1',
+      'Add a switch and add a link from S2 to S1',
+      'Add a router and switch 3, with a link from S2 to S1',
+    ])
+      expect(onlyConnects(request), request).toBe(true);
+    expect(onlyConnects('Add R2, then switch S2 over from R1 to R2')).toBe(
+      false,
+    );
+  });
+
+  it('is not removed to connect two others', async () => {
+    const { call, turn } = open(three, {
+      request: 'Rename S2 to Access and connect it to S1.',
+    });
+    const { ok, said } = await call('remove_elements', { ids: ['l1'] });
+    expect(ok).toBe(false);
+    expect(said.error).toContain('nobody asked to remove it');
+    expect(turn.changesDocument()).toBe(false);
+    // One that was added in this turn can go again.
+    await call('add_elements', { links: [{ from: 's1', to: 's2' }] });
+    expect((await call('remove_elements', { ids: ['s1-s2'] })).ok).toBe(true);
+    expect(turn.changesDocument()).toBe(false);
+  });
+
+  it.each([
+    'Add a link from S1 to S2 and remove the one from R1 to S1',
+    'Add a firewall between R1 and S1',
+    'Take out the uplink of S1 and connect S1 to S2',
+  ])('is removed when that was asked for: %s', async (request) => {
+    const { call } = open(three, { request });
+    expect((await call('remove_elements', { ids: ['l1'] })).ok).toBe(true);
+  });
+
+  it('is removed when a new device takes its place', async () => {
+    const { call, page } = open(three, {
+      request: 'Add a firewall to protect S1',
+    });
+    await call('add_elements', {
+      nodes: [{ id: 'fw', type: 'firewall', label: 'Firewall' }],
+      links: [
+        { from: 'r1', to: 'fw' },
+        { from: 'fw', to: 's1' },
+      ],
+    });
+    expect((await call('remove_elements', { ids: ['l1'] })).ok).toBe(true);
+    expect((await call('remove_elements', { ids: ['l2'] })).ok).toBe(false);
+    expect(page().links).toHaveLength(3);
+  });
+
+  it('is pointed out when a new device has none', async () => {
+    const request = 'Add two more switches connected to R1';
+    const { call, turn } = open(three, { request });
+    await call('add_elements', {
+      nodes: ['s3', 's4'].map((id) => ({ id, type: 'switch', label: id })),
+      links: [{ from: 'r1', to: 's3' }],
+    });
+    const left = (words: string) =>
+      leftUnlinked(words, turn.base, turn.document);
+    expect(left(request)).toEqual(['s4 (s4) is new and has no links']);
+    expect(left('Add two switches')).toEqual([]);
+    expect(left('Add two switches, not connected to anything')).toEqual([]);
+    await call('add_elements', { links: [{ from: 'r1', to: 's4' }] });
+    expect(left(request)).toEqual([]);
+  });
+
+  it('is not doubled by a count that is about devices', async () => {
+    const { call, page } = open(three, {
+      request: 'Add 2 spines and connect them to the 2 leaves',
+    });
+    await call('add_elements', {
+      nodes: [{ id: 'x1', type: 'switch', label: 'Spine 1' }],
+      mesh: [{ from: ['x1'], to: ['s1', 's2'], count: 2 }],
+    });
+    expect(page().links).toHaveLength(4);
   });
 
   it.each([

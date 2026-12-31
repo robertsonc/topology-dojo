@@ -32,6 +32,7 @@ import {
   asksForSeveral,
   likeOthers,
   onlyConnects,
+  takesAway,
   refuseLinkFields,
   saysPlainLink,
   type LikeLink,
@@ -542,7 +543,9 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         options.request === undefined ||
         asksForSeveral(options.request) ||
         // "Make that four" is about what was said before.
-        !addsToNetwork(options.request);
+        !/\b(add|connect|attach|link|hook|more|another|additional|extra)\b/i.test(
+          options.request,
+        );
       const timesOf = (count = 1): number => (several ? count : 1);
       const isNew = (id: string): boolean =>
         !before?.nodes.some((n) => n.id === id);
@@ -624,6 +627,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         const link = linkOf(item);
         const entry = said({
           ...fieldsOf(item, 'count'),
+          type: item.type ?? 'line',
           from: endOf(page, item.from),
           to: endOf(page, item.to),
         } as LinkConfig);
@@ -784,6 +788,20 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       let links = 0;
       const targets = new Set(args.ids as string[]);
       const gone = new Set<string>();
+      const older = turn.base.pages.find((p) => p.id === page.id);
+      const request = options.request ?? '';
+      const keepsLinks = onlyConnects(request) && !takesAway(request);
+      const isNew = (id: string): boolean =>
+        !older?.nodes.some((n) => n.id === id);
+      /** Both ends of `old` are linked to new devices, which may stand in for
+       * it. */
+      const hasDetour = (old: LinkConfig): boolean =>
+        [old.from, old.to].every((end) =>
+          page.links.some(
+            ({ from, to }) =>
+              (from === end && isNew(to)) || (to === end && isNew(from)),
+          ),
+        );
       mistakes.each([...targets], 'ids', (name) => {
         const id = elementOf(page, name.trim())
           ? name.trim()
@@ -792,6 +810,11 @@ export function editTools(options: EditToolOptions): ToolDef[] {
             ? null
             : endOf(page, name);
         if (id === null) return;
+        const old = older?.links.find((l) => l.id === id);
+        if (old && keepsLinks && !hasDetour(old))
+          throw new Error(
+            `the link "${id}" between ${old.from} and ${old.to} was there, and nobody asked to remove it: leave it. If a new device goes between them, add that with its links first`,
+          );
         const had = page.links.map((link) => link.id);
         links += removeElement(page, id).cascaded.links;
         const left = new Set(page.links.map((link) => link.id));

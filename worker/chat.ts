@@ -29,6 +29,7 @@ import {
   type TurnRecord,
   type TurnSelection,
 } from '../src/agent/model.js';
+import { leftUnlinked } from '../src/agent/linking.js';
 import { cleanReply, turnMessages } from '../src/agent/prompt.js';
 import {
   runTurn,
@@ -501,7 +502,12 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
       },
       onStaged: (operations) => turn.emit({ type: 'staged', operations }),
       problems: () => work.problems(),
-      unmet,
+      // Pointed out once. A device may be meant to stand alone, so the
+      // change is not held back for it.
+      unmet: () => [
+        ...unmet(),
+        ...leftUnlinked(input.request, work.base, work.document),
+      ],
       usage: record.usage,
     });
     record.reply = cleanReply(result.reply);
