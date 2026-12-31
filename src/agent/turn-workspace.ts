@@ -19,6 +19,7 @@ import type { ElementKind, WorkspaceOperation } from '../workspace/model.js';
 import { applyOperations, diffDocuments } from '../workspace/operations.js';
 import { prepareOperations } from '../workspace/prepare.js';
 import type { WorkspaceOperationInput } from '../workspace/upsert.js';
+import { refuseLinkFields } from './linking.js';
 import { misplaced, placeNodes, type Placing } from './placement.js';
 
 /** Most new problems reported back to the model for one staged write. */
@@ -65,6 +66,10 @@ function checkShapes(
       throw new Error(
         `${at} (${op.type}) needs "patch": { "set": { … }, "unset": [ … ] }`,
       );
+    if (op.type === 'element.patch' && op.kind === 'nodes') {
+      const { set } = op.patch as { set?: unknown };
+      if (isRecord(set)) refuseLinkFields(set, String(op.elementId));
+    }
     if (op.type === 'element.add') {
       const required = REQUIRED[op.kind as ElementKind];
       if (!required)
@@ -81,6 +86,7 @@ function checkShapes(
         throw new Error(
           `${at} (element.add ${String(op.kind)}) is missing ${missing.join(', ')}`,
         );
+      if (op.kind === 'nodes') refuseLinkFields(element, String(element.id));
     }
     if (op.type === 'page.add') {
       const page = op.page;

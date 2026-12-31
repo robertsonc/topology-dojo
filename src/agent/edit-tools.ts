@@ -27,6 +27,16 @@ import type { ToolDef } from '../mcp/tools.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import { pageFramedForExport } from '../render/content-bounds.js';
 import type { LinkConfig } from '../vendor/topology-ds.js';
+import { addsToNetwork } from './intent.js';
+import {
+  asksForSeveral,
+  likeOthers,
+  onlyConnects,
+  takesAway,
+  refuseLinkFields,
+  saysPlainLink,
+  type LikeLink,
+} from './linking.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
 /** Elements one call may name, of each sort. */
@@ -60,6 +70,13 @@ const count = z
     'How many alike the two are to have, e.g. 2 in parallel. Default 1.',
   );
 
+const linkType = z
+  .string()
+  .optional()
+  .describe(
+    'Only if it was said. Default: as like devices are linked, or line.',
+  );
+
 const ADD = {
   nodes: z
     .array(
@@ -88,7 +105,7 @@ const ADD = {
       z.looseObject({
         from: z.string().describe('Node id.'),
         to: z.string().describe('Node id.'),
-        type: z.string().optional().describe('Default: line.'),
+        type: linkType,
         label: z.string().optional(),
         fromLabel: z.string().optional().describe('Port at the from end.'),
         toLabel: z.string().optional().describe('Port at the to end.'),
@@ -102,7 +119,7 @@ const ADD = {
       z.object({
         from: ids,
         to: ids,
-        type: z.string().optional().describe('Default: line.'),
+        type: linkType,
         count,
       }),
     )
@@ -154,7 +171,7 @@ export const EDIT_TOOLS: Readonly<Record<string, string>> = {
   add_elements:
     'Add devices, links and zones to a page. Links can name devices added in the same call.',
   change_elements:
-    'Change fields of elements that are there: label, color, type, ports, position.',
+    'Change fields of elements that are there: label, color, type, ports, position. To link two devices, use add_elements.',
   remove_elements:
     'Remove elements by id. Links of a removed device go with it.',
   build_fabric:
@@ -437,6 +454,8 @@ export interface EditToolOptions {
   onStaged: (staged: StagedWrite) => void;
   /** The counts for `build_fabric` as the request has them, where it does. */
   asRequested?: (intent: FabricIntent) => FabricIntent;
+  /** The person's own words. */
+  request?: string;
   /** `build_fabric` put its network on this page. */
   onBuilt?: (pageId: string) => void;
 }
@@ -484,6 +503,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       mistakes.each(given.nodes, 'nodes', (item) => {
         const id = item.id.trim();
         if (!id) throw new Error('needs an id');
+        refuseLinkFields(fieldsOf(item, 'between'), id);
         const type = item.type.trim();
         if (!getNodeType(type, document.customNodes))
           throw new Error(
@@ -518,23 +538,70 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         turn.place(page.id, id, how);
       });
 
+      // A model takes "2 hubs" for two links to each of them.
+      const several =
+        options.request === undefined ||
+        asksForSeveral(options.request) ||
+        // "Make that four" is about what was said before.
+        !/\b(add|connect|attach|link|hook|more|another|additional|extra)\b/i.test(
+          options.request,
+        );
+      const timesOf = (count = 1): number => (several ? count : 1);
+      const isNew = (id: string): boolean =>
+        !before?.nodes.some((n) => n.id === id);
+      /** Links that are as those of like devices are. */
+      const asOthers = new Map<LinkConfig, LikeLink>();
       const linkOf = (item: Fields): LinkConfig => {
-        const type = String(item.type ?? 'line').trim();
-        if (!getLinkType(type))
+        const given = String(item.type ?? 'line').trim();
+        if (!getLinkType(given))
           throw new Error(
-            `unknown type "${type}"; use one of the link types you were given`,
+            `unknown type "${given}"; use one of the link types you were given`,
           );
         const from = endOf(page, String(item.from));
         const to = endOf(page, String(item.to));
         if (from === to) throw new Error(`links "${from}" to itself`);
         const wanted = typeof item.id === 'string' ? item.id.trim() : '';
-        return {
+        const like = likeOthers(page, linksBefore, { from, to }, isNew);
+        const isEnd = ({ id }: { id: string }) => id === from || id === to;
+        // "line" is also what a model writes when nothing was said.
+        const typeSaid =
+          given !== 'line' ||
+          saysPlainLink(
+            options.request ?? '',
+            page.nodes.filter(isEnd),
+            page.nodes.filter((node) => !isEnd(node)),
+          );
+        const follows = like && (!typeSaid || like.type === given);
+        let link = {
           ...fieldsOf(item, 'id', 'count'),
-          id: wanted || `${from}-${to}`,
-          type,
+          type: follows ? like.type : given,
           from,
           to,
-        };
+        } as LinkConfig;
+        if (follows) {
+          // Drawn the way theirs are, but a flow goes where it was said to.
+          const reversed = !like.starts && given !== 'flow';
+          if (reversed) link = turned(link);
+          const look = { ...like.fields, from: '', to: '' } as LinkConfig;
+          const {
+            from: _f,
+            to: _t,
+            ...fields
+          } = like.starts || reversed ? look : turned(look);
+          link = { ...fields, ...link };
+        }
+        link.id = wanted || `${link.from}-${link.to}`;
+        if (follows) asOthers.set(link, like);
+        return link;
+      };
+      /** Whether one of two links of a pair says nothing against the other:
+       * the same one, listed again with more or less about it. */
+      const agrees = (a: LinkConfig, b: LinkConfig): boolean => {
+        const other = a.from === b.from ? b : turned(b);
+        return Object.entries(a).every(([key, value]) => {
+          const there = (other as unknown as Fields)[key];
+          return key === 'id' || there === undefined || there === value;
+        });
       };
       /** Draw `link` until there are `wanted` like it. */
       const draw = (
@@ -554,28 +621,59 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       // A small model names a pair more than once: from both of its ends, or
       // in links and in mesh. That is one link. The very same entry twice can
       // be either, so it is asked for.
+      const older = new Set(before?.links.map((l) => l.id));
       const listed = new Set<string>();
       mistakes.each(given.links, 'links', (item) => {
         const link = linkOf(item);
-        if (listed.has(said(link)))
+        const entry = said({
+          ...fieldsOf(item, 'count'),
+          type: item.type ?? 'line',
+          from: endOf(page, item.from),
+          to: endOf(page, item.to),
+        } as LinkConfig);
+        if (listed.has(entry))
           throw new Error(
             `${link.from} – ${link.to} is listed twice; list it once, and only if several alike are meant give it a "count"`,
           );
-        listed.add(said(link));
-        draw(link, item.count ?? 1, (there) => sameLink(there, link));
+        listed.add(entry);
+        const again = (there: LinkConfig): boolean =>
+          asOthers.has(link) &&
+          !older.has(there.id) &&
+          there.type === link.type &&
+          pair(there) === pair(link) &&
+          agrees(there, link);
+        // Listed again with more about it, such as a label.
+        for (const drawn of page.links
+          .filter(again)
+          .slice(0, timesOf(item.count)))
+          Object.assign(drawn, {
+            ...(drawn.from === link.from ? link : turned(link)),
+            id: drawn.id,
+          });
+        draw(
+          link,
+          timesOf(item.count),
+          (there) => again(there) || sameLink(there, link),
+        );
       });
-      const older = new Set(before?.links.map((l) => l.id));
-      mistakes.each(given.mesh, 'mesh', ({ from, to, type, count = 1 }) => {
+      mistakes.each(given.mesh, 'mesh', ({ from, to, type, count }) => {
         for (const a of from)
           for (const b of to) {
             const link = linkOf({ from: a, to: b, type });
-            draw(link, count, (there) =>
+            draw(link, timesOf(count), (there) =>
               older.has(there.id)
                 ? sameLink(there, link)
                 : there.type === link.type && pair(there) === pair(link),
             );
           }
       });
+
+      // A name in the way of such links goes where like devices have theirs.
+      for (const { device, labelPlacement } of asOthers.values()) {
+        const node = page.nodes.find((n) => n.id === device);
+        if (node && isNew(device) && labelPlacement)
+          node.labelPlacement ??= labelPlacement;
+      }
 
       // After the links: one that was listed as well is not drawn twice.
       mistakes.each(given.nodes, 'nodes', ({ id, between }) => {
@@ -621,6 +719,13 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           nodes: page.nodes.length - counted[0],
           links: page.links.length - counted[1],
         },
+        ...(asOthers.size
+          ? {
+              linkedAsLikeDevicesAre: [
+                ...new Set([...asOthers.values()].map(({ type }) => type)),
+              ].join(', '),
+            }
+          : {}),
         ...(check.length ? { check } : {}),
         ...(thereAlready.length ? { thereAlready } : {}),
         ...(doubled.size ? { nowSeveralLinksBetween: [...doubled] } : {}),
@@ -631,8 +736,18 @@ export function editTools(options: EditToolOptions): ToolDef[] {
   const change = (args: Fields): Fields =>
     edit(args, (page) => {
       const mistakes = new Mistakes();
+      const asItWas = JSON.stringify(page);
+      const older = new Map(
+        turn.base.pages
+          .find((p) => p.id === page.id)
+          ?.links.map((l) => [l.id, l]),
+      );
+      const { changes } = args as z.infer<z.ZodObject<typeof CHANGE>>;
+      /** Moves of a link that were not asked for. The rest of the call is
+       * used: a model that is refused it sends only the other half again. */
+      const notMoved: string[] = [];
       mistakes.each(
-        (args as z.infer<z.ZodObject<typeof CHANGE>>).changes,
+        changes,
         'changes',
         ({ id: name, set = {}, unset = [] }) => {
           const id = elementOf(page, name.trim())
@@ -641,9 +756,22 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           const fields = fieldsOf(set, 'id', 'row');
           if (!Object.keys(fields).length && !unset.length)
             throw new Error('needs "set" with fields, or "unset"');
+          if (page.nodes.some((n) => n.id === id)) refuseLinkFields(fields, id);
           for (const end of ['from', 'to'])
             if (fields[end] !== undefined)
               fields[end] = endOf(page, String(fields[end]));
+          const old = older.get(id);
+          if (
+            old &&
+            onlyConnects(options.request ?? '') &&
+            pair({ from: old.from, to: old.to, ...fields }) !== pair(old)
+          ) {
+            const { from = old.from, to = old.to } = fields;
+            notMoved.push(
+              `"${id}" stays between ${old.from} and ${old.to}: moving it was not asked for. For a new link call add_elements with ${JSON.stringify({ links: [{ from, to }] })}`,
+            );
+            return;
+          }
           updateElement(page, id, {
             ...Object.fromEntries(unset.map((field) => [field, null])),
             ...fields,
@@ -653,7 +781,15 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         },
       );
       mistakes.throwIfAny();
-      return {};
+      if (notMoved.length === changes.length)
+        throw new Error(notMoved.join('; '));
+      if (notMoved.length) return { notDone: notMoved };
+      return JSON.stringify(page) === asItWas
+        ? {
+            nothingChanged:
+              'all of it was so already. A new link is not a change: call add_elements for one',
+          }
+        : {};
     });
 
   const remove = (args: Fields): Fields =>
@@ -662,6 +798,20 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       let links = 0;
       const targets = new Set(args.ids as string[]);
       const gone = new Set<string>();
+      const older = turn.base.pages.find((p) => p.id === page.id);
+      const request = options.request ?? '';
+      const keepsLinks = onlyConnects(request) && !takesAway(request);
+      const isNew = (id: string): boolean =>
+        !older?.nodes.some((n) => n.id === id);
+      /** Both ends of `old` are linked to new devices, which may stand in for
+       * it. */
+      const hasDetour = (old: LinkConfig): boolean =>
+        [old.from, old.to].every((end) =>
+          page.links.some(
+            ({ from, to }) =>
+              (from === end && isNew(to)) || (to === end && isNew(from)),
+          ),
+        );
       mistakes.each([...targets], 'ids', (name) => {
         const id = elementOf(page, name.trim())
           ? name.trim()
@@ -670,6 +820,11 @@ export function editTools(options: EditToolOptions): ToolDef[] {
             ? null
             : endOf(page, name);
         if (id === null) return;
+        const old = older?.links.find((l) => l.id === id);
+        if (old && keepsLinks && !hasDetour(old))
+          throw new Error(
+            `the link "${id}" between ${old.from} and ${old.to} was there, and nobody asked to remove it: leave it. If a new device goes between them, add that with its links first`,
+          );
         const had = page.links.map((link) => link.id);
         links += removeElement(page, id).cascaded.links;
         const left = new Set(page.links.map((link) => link.id));
@@ -691,6 +846,11 @@ export function editTools(options: EditToolOptions): ToolDef[] {
     | undefined;
 
   const build = (args: Fields): Fields => {
+    const inUse = turn.base.pages.find((p) => p.id === options.openPageId);
+    if (inUse?.nodes.length && addsToNetwork(options.request ?? ''))
+      throw new Error(
+        'this builds a whole new network, and the request adds to the one that is there: call add_elements with the new devices and their links',
+      );
     const given = args as unknown as FabricIntent;
     const intent = options.asRequested?.(given) ?? given;
     const fabric = buildFabric(intent);

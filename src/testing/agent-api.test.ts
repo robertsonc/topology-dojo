@@ -82,6 +82,16 @@ const scripts = {
         mesh: [{ from: ['spine-1', 'spine-2'], to: ['leaf-1', 'leaf-2'] }],
       }]]),
   wan: (step) => step ? reply('Built two data centers with 18 spokes.') : reply('', [['build_fabric', { dcs: 2, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18 }]]),
+  // One more spoke, with lines to the hubs whatever the others have.
+  spoke: (step) => step ? reply('Added Spoke 19.') : reply('', [['add_elements', {
+    nodes: [{ id: 'spoke-19', type: 'ec', label: 'Spoke 19' }],
+    links: ['dc1-hub-1', 'dc1-hub-2', 'dc2-hub-1', 'dc2-hub-2'].map((to) => ({ from: 'spoke-19', to, type: 'line' })),
+  }]]),
+  // Two more switches of which one is linked, whatever it is told.
+  lonely: (step, signal, messages) => step ? reply(messages.at(-1).role === 'user' ? 'Added both: ' + messages.at(-1).content : 'Added both.') : reply('', [['add_elements', {
+    nodes: ['b', 'c'].map((id) => ({ id, type: 'switch', label: id })),
+    links: [{ from: 'a', to: 'b' }],
+  }]]),
   // Asks for one data center of two, and for the hubs in all in each of them.
   wanWrong: (step) => step ? reply('Built it.') : reply('', [['build_fabric', { dcs: 1, spinesPerDc: 2, leavesPerDc: 2, borderLeavesPerDc: 2, spokes: 18, hubsPerDc: 4 }]]),
   // Half the leaves, whatever it is told; all of them once it is told; and
@@ -832,6 +842,59 @@ describe('a turn', () => {
       expect(nodes).toHaveLength(34);
       expect(links.filter((l) => l.type === 'tunnel')).toHaveLength(72);
     }
+  });
+
+  it('links one more spoke as the others are, or as the person says', async () => {
+    const me = await Person.create('2075');
+    await me.turn(
+      'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, 2 hubs per DC and 18 spokes #wan',
+    );
+    const links = async () => {
+      const { document } = await me.workspace<{
+        document: {
+          pages: {
+            id: string;
+            links: { type: string; layer?: string; to: string; from: string }[];
+          }[];
+        };
+      }>();
+      const { id, links } = document.pages.at(-1)!;
+      return {
+        id,
+        own: links.filter((l) => [l.from, l.to].includes('spoke-19')),
+      };
+    };
+    const { id } = await links();
+    const { record } = await me.turn(
+      'Add one more spoke connected to all the hubs #spoke',
+      undefined,
+      id,
+    );
+    expect(record.change).toBeDefined();
+    const { own } = await links();
+    expect(own.map((l) => [l.type, l.layer]).sort()).toEqual(
+      ['dc1-hub-1', 'dc1-hub-2', 'dc2-hub-1', 'dc2-hub-2'].map((hub) => [
+        'tunnel',
+        `wan-${hub}`,
+      ]),
+    );
+    await me.turn(
+      'Cable the spoke to all the hubs with plain lines too #spoke',
+      undefined,
+      id,
+    );
+    expect((await links()).own.map((l) => l.type).sort()).toEqual([
+      ...Array<string>(4).fill('line'),
+      ...Array<string>(4).fill('tunnel'),
+    ]);
+  });
+
+  it('is told once of a new device without links, and may leave it so', async () => {
+    const me = await Person.create('2076');
+    const { record } = await me.turn('Add two switches connected to a #lonely');
+    expect(record.reply).toContain('c (c) is new and has no links');
+    expect(record.change).toBeDefined();
+    expect(record.proposal).toBeUndefined();
   });
 
   it('says how it was built, but not what the person had settled', async () => {

@@ -354,6 +354,26 @@ const BORDER_TO_HUB = new RegExp(
   ].join('|'),
 );
 
+/** A site or a network that is to be new, and not "the 2 DCs". */
+const NEW_NETWORK =
+  /(?<!\b((to|in|into|on|of|within) (our|my|your|their|its)|the|all|both|these|those|existing|current|of|to|in|(our|my|your|their|its)(?! new\b)) )\b(an?|\d+|another|new|more|extra|additional|second|third|fourth)( (?!(the|to|of|in|at|on|for|from|with|and|or|into|each|every|both|all|spokes?|hubs?|branch|branches|sites?|leaves|leafs|spines|switch|switches|routers?)\b)[a-z\d]+){0,4} (dcs?|datacenters?|fabrics?|networks?|wans?|sdwans?|topolog(y|ies)|diagrams?)\b/;
+
+/**
+ * Whether a request only adds devices to a network that is there: "one more
+ * spoke connected to all the hubs". For that no whole network is built.
+ */
+export function addsToNetwork(request: string): boolean {
+  const text = normalized(request);
+  return (
+    /\b(add|connect|attach|link|hook up|more|another|additional|extra)\b/.test(
+      text,
+    ) &&
+    !NEW_NETWORK.test(text) &&
+    !/\b(redo|rebuild|start over|from scratch|again|instead)\b/.test(text) &&
+    !countedThings(text).some(({ what }) => what === 'spine')
+  );
+}
+
 /**
  * What a request to build such a network asks for, or null when it is not
  * plainly one: a question, a change to what is there, or too little said.
