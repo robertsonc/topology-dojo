@@ -72,6 +72,9 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
     handle = await startMiniflare({
       bundle,
       outboundService: oidc.outboundService,
+      durableObjects: {
+        TOPOLOGY_REGISTRY: { className: 'TopologyRegistry', useSQLite: true },
+      },
       kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
       vars: {
         GITHUB_CLIENT_ID: 'gh-client',

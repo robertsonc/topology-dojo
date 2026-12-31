@@ -363,6 +363,13 @@ export class TopologyChat extends DurableObject<WorkerEnv> {
     };
   }
 
+  async purge(): Promise<void> {
+    if (this.running) throw new Error('Assistant is still running');
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.earlyStops.clear();
+  }
+
   /** Forget the conversation. The diagram and its checkpoints stay. */
   async clear(): Promise<void> {
     const keep = this.running && turnKey(this.running.record);

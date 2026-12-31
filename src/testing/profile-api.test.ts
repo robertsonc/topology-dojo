@@ -32,6 +32,7 @@ const GITHUB_CLIENT_SECRET = 'p3-profile-flag-secret';
  * same instance the learner writes. */
 const PROFILE_HANDLER_FIXTURE = String.raw`
 import { defaultHandler } from './worker/default-handler.ts';
+export { TopologyRegistry } from './worker/registry.ts';
 export { AuthoringProfile } from './worker/profile.ts';
 
 function unimplemented(name) {
@@ -115,6 +116,7 @@ describe('PROFILES_ENABLED="true" — owner-authed profile routes', () => {
       bundle,
       kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
       durableObjects: {
+        TOPOLOGY_REGISTRY: { className: 'TopologyRegistry', useSQLite: true },
         AUTHORING_PROFILE: { className: 'AuthoringProfile', useSQLite: true },
       },
       vars: {

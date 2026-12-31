@@ -289,7 +289,9 @@ function accountDefs(ctx: MenuContext): Def[] {
   return [
     ...signedIn,
     submenu('Theme', THEMES),
-    ...(ctx.account ? [SEP, cmd('account.signOut')] : []),
+    ...(ctx.account
+      ? [SEP, cmd('account.signOut'), cmd('account.deleteData')]
+      : []),
   ];
 }
 

@@ -354,6 +354,12 @@ const FILE = [
     group: 'file',
     keywords: ['owner', 'usage'],
   },
+  {
+    id: 'account.deleteData',
+    title: 'Delete all my data…',
+    group: 'file',
+    keywords: ['erase', 'purge', 'privacy'],
+  },
   { id: 'account.apiKeys', title: 'API keys', group: 'file' },
   {
     id: 'account.signOut',

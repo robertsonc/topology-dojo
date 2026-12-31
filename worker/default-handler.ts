@@ -55,6 +55,8 @@ import {
   handleConnectionsApi,
   handleMcpCallback,
 } from './mcp-authorize.js';
+import { signedSession } from './account-version.js';
+import { deleteAccountPage } from './delete-account.js';
 import { connectionsPage, connectionsScript } from './connections-page.js';
 import { parseDoc } from '../src/pages/persist.js';
 import {
@@ -249,7 +251,11 @@ async function handleReadyz(
   env: WorkerEnv,
 ): Promise<Response> {
   if (request.method !== 'GET') return methodNotAllowed();
-  const user = await currentUser(request, env);
+  // When the registry binding itself is absent, a signed cookie can
+  // still request the failed readiness report. No account data is served.
+  const user = env.TOPOLOGY_REGISTRY
+    ? await currentUser(request, env)
+    : await signedSession(request, env);
   if (!user) {
     return new Response(JSON.stringify({ error: 'authentication required' }), {
       status: 401,
@@ -516,6 +522,7 @@ async function route(
       ? completeWebLogin(provider.id, request, env, ctx)
       : handleMcpCallback(request, env, provider.id);
   }
+  if (pathname === '/account/delete') return deleteAccountPage(request, env);
   if (pathname === '/logout') return handleLogout();
   if (pathname === '/api/me') return handleMe(request, env);
   // Health/readiness: handled before the document-navigation front-door

@@ -210,6 +210,11 @@ export class AuthoringProfile extends DurableObject<WorkerEnv> {
    */
   private guidanceCache = new Map<string, CompiledGuidance>();
 
+  async purge(): Promise<void> {
+    this.guidanceCache.clear();
+    await this.ctx.storage.deleteAll();
+  }
+
   /**
    * Record one attributed correction outcome (called via `ctx.waitUntil` from
    * the coordinator, so it is already off the editing path). Deduplicates by

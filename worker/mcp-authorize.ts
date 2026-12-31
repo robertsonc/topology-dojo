@@ -32,6 +32,7 @@ import {
   type Provider,
   type LoginFlow,
 } from './identity.js';
+import { accountVersion } from './account-version.js';
 import { currentUser } from './auth.js';
 import { parseCookies } from '../src/server/session.js';
 import { timingSafeEqual } from '../src/server/api-key.js';
@@ -77,6 +78,26 @@ function flowCookie(value: string, maxAge: number): string {
 
 function consentKey(uid: string, clientId: string): string {
   return `${CONSENT_PREFIX}${uid}:${clientId}`;
+}
+
+// Previously stored consent has no version. It is valid only until the
+// first deletion, even if KV still serves a cached copy afterwards.
+async function approved(
+  env: WorkerEnv,
+  uid: string,
+  clientId: string,
+  version = '',
+) {
+  const raw = await env.OAUTH_KV.get(consentKey(uid, clientId));
+  if (!raw) return false;
+  try {
+    const entry = JSON.parse(raw);
+    return (
+      typeof entry?.at === 'string' && (entry.accountVersion ?? '') === version
+    );
+  } catch {
+    return false;
+  }
 }
 
 function text(body: string, status: number, extra?: HeadersInit): Response {
@@ -186,7 +207,7 @@ export async function handleAuthorize(
   if (
     user &&
     providers.some((p) => p.id === selected) &&
-    (await env.OAUTH_KV.get(consentKey(user.uid, authRequest.clientId)))
+    (await approved(env, user.uid, authRequest.clientId, user.accountVersion))
   ) {
     flow.preapprovedUid = user.uid;
     return providerRedirect(request, env, key, flow, selected);
@@ -285,15 +306,17 @@ export async function handleMcpCallback(
   if (!user) return text('Authorization failed. Please sign in again.', 401);
   const uid = user.uid;
   const clientId = flow.request.clientId;
+  const version = await accountVersion(env, uid);
+  if (version === null) return bad();
 
   if (flow.consented) {
     await env.OAUTH_KV.put(
       consentKey(uid, clientId),
-      JSON.stringify({ at: new Date().toISOString() }),
+      JSON.stringify({ at: new Date().toISOString(), accountVersion: version }),
     );
   } else if (
     flow.preapprovedUid !== uid ||
-    !(await env.OAUTH_KV.get(consentKey(uid, clientId)))
+    !(await approved(env, uid, clientId, version))
   ) {
     // Consent was skipped for a different signed-in user than the provider
     // account that came back; this account has not approved the client.
@@ -315,6 +338,7 @@ export async function handleMcpCallback(
       login: user.login,
       name: user.name,
       grantVersion: MCP_GRANT_VERSION,
+      ...(version ? { accountVersion: version } : {}),
     },
   });
   return new Response(null, {
@@ -493,9 +517,19 @@ interface ApiHandler<E> {
  * the same `invalid_token` 401 the provider gives an unknown token. */
 export function onlyCurrentGrants<E>(handler: ApiHandler<E>): ApiHandler<E> {
   return {
-    fetch(request, env, ctx) {
-      const props = (ctx as unknown as { props?: unknown }).props;
-      if (isCurrentMcpGrant(props)) return handler.fetch(request, env, ctx);
+    async fetch(request, env, ctx) {
+      const props = (
+        ctx as unknown as {
+          props?: { id?: number | string; accountVersion?: string };
+        }
+      ).props;
+      if (
+        isCurrentMcpGrant(props) &&
+        props?.id != null &&
+        (await accountVersion(env as WorkerEnv, String(props.id))) ===
+          (props.accountVersion ?? '')
+      )
+        return handler.fetch(request, env, ctx);
       const url = new URL(request.url);
       const metadata = `${url.origin}/.well-known/oauth-protected-resource${url.pathname}`;
       return Promise.resolve(

@@ -8,6 +8,9 @@
  */
 import { DOC_PREFIX, type DocStorage } from './persist-store.js';
 
+// Never import a mutable login's rollback copy after account deletion.
+export const ACCOUNT_VERSION = 'account:version';
+
 /** Stable per-owner registry name. Survives GitHub login renames. */
 export function currentRegistryName(uid: string): string {
   return `user-id:${uid}`;
@@ -98,7 +101,11 @@ export async function openOwnerRegistry<T extends DocStorage, Id>(
 ): Promise<T> {
   const uid = registryOwnerId(identity);
   const current = ns.get(ns.idFromName(currentRegistryName(uid)));
-  if (identity.login && /^\d+$/.test(uid))
+  if (
+    identity.login &&
+    /^\d+$/.test(uid) &&
+    !(await current.list({ prefix: ACCOUNT_VERSION })).size
+  )
     await migrateLegacyDrafts(
       current,
       ns.get(ns.idFromName(legacyRegistryName(identity.login))),

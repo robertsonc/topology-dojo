@@ -113,6 +113,13 @@ cannot see it and that returning to GitHub still opens the original GitHub
 account. Confirm guest entry and logout. Automated tests use simulated
 provider responses and cannot verify live registrations.
 
+For deletion QA, use only disposable staging accounts. Create a diagram,
+archive another, publish a share and connect a test client. Cancel once,
+then confirm **Delete all my data**. Verify the old session and client
+lose access, the link stops working after cache expiry, and signing back
+in shows an empty workspace. Confirm the second account is unchanged.
+Test browser clearing in a separate disposable browser profile.
+
 ## Live-data fabric tools (blast radius)
 
 The seven live-data MCP tools (`describe_data_source`, `list_appliances`,

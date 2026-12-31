@@ -1,5 +1,9 @@
 /** Browser sign-in issues a session cookie. MCP uses the same upstream
  * providers with separate state, consent and grants in mcp-authorize.ts. */
+import {
+  accountVersion,
+  sessionUser as currentUser,
+} from './account-version.js';
 import { SignJWT, jwtVerify } from 'jose';
 import {
   beginLogin,
@@ -16,7 +20,6 @@ import {
   parseCookies,
   sessionHmacSecret,
   signSession,
-  verifySession,
   SESSION_TTL_SEC,
   type SessionUser,
 } from '../src/server/session.js';
@@ -68,14 +71,7 @@ function cookie(name: string, value: string, maxAgeSec: number): string {
   );
 }
 
-/** The signed-in user for this request (verified session cookie), or null. */
-export async function currentUser(
-  request: Request,
-  env: WorkerEnv,
-): Promise<SessionUser | null> {
-  const token = parseCookies(request.headers.get('cookie'))[COOKIE_SESSION];
-  return verifySession(token, sessionHmacSecret(env));
-}
+export { currentUser };
 
 const flowKey = (env: WorkerEnv) =>
   new TextEncoder().encode(sessionHmacSecret(env));
@@ -164,7 +160,15 @@ export async function completeWebLogin(
         'set-cookie': cookie(COOKIE_STATE, '', 0),
       },
     });
-  const session = await signSession(sessionUser, sessionHmacSecret(env));
+  const version = await accountVersion(env, sessionUser.uid);
+  if (version === null)
+    return new Response('Account deletion in progress. Try again later.', {
+      status: 409,
+    });
+  const session = await signSession(
+    { ...sessionUser, accountVersion: version },
+    sessionHmacSecret(env),
+  );
   // Owner-analytics: record the login off the response path, gated + best-effort
   // (never blocks or fails the sign-in). Inert unless ANALYTICS_ENABLED.
   if (analyticsEnabled(env)) ctx.waitUntil(recordLogin(env, sessionUser));

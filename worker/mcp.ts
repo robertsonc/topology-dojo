@@ -14,6 +14,7 @@ import {
 import type { ToolDeps } from '../src/mcp/tools.js';
 import { TopologyStore } from '../src/mcp/store.js';
 import { serveWorkspaceRead } from '../src/mcp/workspace-reads.js';
+import { accountVersion } from './account-version.js';
 import { NO_LEGACY_PERSIST_TOOLS } from './legacy-persist.js';
 import {
   persistStore,
@@ -21,6 +22,7 @@ import {
   type DocStorage,
 } from '../src/mcp/persist-store.js';
 import {
+  currentRegistryName,
   openOwnerRegistry,
   type RegistryIdentity,
 } from '../src/mcp/registry-address.js';
@@ -75,7 +77,40 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
    */
   private activityTrail: ToolCallEvent[] = [];
 
+  async purge(uid: string): Promise<void> {
+    // A cold agent can receive an RPC before onStart has populated props.
+    const props =
+      this.props ??
+      (await this.ctx.storage.get<{ id?: string | number }>('props'));
+    if (props?.id !== undefined && String(props.id) !== uid)
+      throw new Error('Wrong session owner');
+    this.activityTrail = [];
+    this.store = new TopologyStore();
+    await this.destroy();
+  }
+
+  private sessionVersion(): string {
+    return typeof this.props?.accountVersion === 'string'
+      ? this.props.accountVersion
+      : '';
+  }
+
+  private async checkAccount(): Promise<void> {
+    const owner = this.sessionOwner();
+    if (
+      !owner ||
+      (await accountVersion(this.env, owner.uid)) !== this.sessionVersion()
+    )
+      throw new Error('Session revoked. Connect again.');
+  }
+
   async init(): Promise<void> {
+    const owner = this.sessionOwner();
+    if (owner) {
+      await this.env.TOPOLOGY_REGISTRY.getByName(
+        currentRegistryName(owner.uid),
+      ).registerMcpSession(this.sessionId(), this.sessionVersion());
+    }
     // Rehydrate from the per-USER registry DO (not this session DO's storage):
     // documents must survive and be shared across every MCP session the user
     // opens. Without this, a topology created on one call vanishes on the next
@@ -229,6 +264,7 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
   private async persistAfter(toolName: string): Promise<void> {
     if (NO_LEGACY_PERSIST_TOOLS.has(toolName)) return;
     try {
+      await this.checkAccount();
       const workspace = this.workspaceService();
       if (workspace)
         for (const id of await workspace.migratedIds()) this.store.unload(id);
@@ -250,6 +286,7 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
     toolName: string,
     args: Record<string, unknown>,
   ): Promise<ToolCallContext | undefined> {
+    await this.checkAccount();
     const bucket = rateLimitBucketForTool(toolName);
     if (bucket) {
       const registryWithQuota = (await this.registry()) as unknown as {
