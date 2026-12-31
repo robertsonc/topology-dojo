@@ -31,6 +31,16 @@ const kindOf = (node: { id: string; label?: string }): string =>
     .toLowerCase()
     .replace(/[-_ #]*(\d+|\b[a-d])$/, '');
 
+/**
+ * Whether a request connects devices and says nothing of moving a link: then
+ * no link that is there is to be taken from the device it is on.
+ */
+export const onlyConnects = (request: string): boolean =>
+  /\b(connect|add|attach|hook)\b/i.test(request) &&
+  !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|swap|change|away)\b/i.test(
+    request,
+  );
+
 type Named = { id: string; label?: string; type?: string };
 
 /** The words a device may be called by in a request: "spoke" for Spoke 3. */

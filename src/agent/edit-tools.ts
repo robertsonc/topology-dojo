@@ -30,6 +30,7 @@ import type { LinkConfig } from '../vendor/topology-ds.js';
 import { addsToNetwork } from './intent.js';
 import {
   likeOthers,
+  onlyConnects,
   refuseLinkFields,
   saysPlainLink,
   type LikeLink,
@@ -721,6 +722,12 @@ export function editTools(options: EditToolOptions): ToolDef[] {
   const change = (args: Fields): Fields =>
     edit(args, (page) => {
       const mistakes = new Mistakes();
+      const asItWas = JSON.stringify(page);
+      const older = new Map(
+        turn.base.pages
+          .find((p) => p.id === page.id)
+          ?.links.map((l) => [l.id, l]),
+      );
       mistakes.each(
         (args as z.infer<z.ZodObject<typeof CHANGE>>).changes,
         'changes',
@@ -735,6 +742,15 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           for (const end of ['from', 'to'])
             if (fields[end] !== undefined)
               fields[end] = endOf(page, String(fields[end]));
+          const old = older.get(id);
+          if (
+            old &&
+            onlyConnects(options.request ?? '') &&
+            pair({ from: old.from, to: old.to, ...fields }) !== pair(old)
+          )
+            throw new Error(
+              `this would take the link "${id}" away from ${old.from} and ${old.to}, which was not asked for: call add_elements with a new link instead`,
+            );
           updateElement(page, id, {
             ...Object.fromEntries(unset.map((field) => [field, null])),
             ...fields,
@@ -744,7 +760,12 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         },
       );
       mistakes.throwIfAny();
-      return {};
+      return JSON.stringify(page) === asItWas
+        ? {
+            nothingChanged:
+              'all of it was so already. A new link is not a change: call add_elements for one',
+          }
+        : {};
     });
 
   const remove = (args: Fields): Fields =>

@@ -806,6 +806,68 @@ describe('a link written as a field of a device', () => {
   });
 });
 
+describe('a link that is there', () => {
+  const three: Partial<Page> = {
+    nodes: ['r1', 's1', 's2'].map((id, i) => ({
+      ...device(id),
+      x: 200 + 200 * i,
+      y: 200,
+    })),
+    links: [
+      { id: 'l1', type: 'line', from: 'r1', to: 's1' },
+      { id: 'l2', type: 'line', from: 'r1', to: 's2' },
+    ],
+  };
+  const move = { changes: [{ id: 'l2', set: { from: 's1' } }] };
+
+  it('is not moved to connect two others', async () => {
+    const { call, turn, page } = open(three, {
+      request: 'Rename S2 to Access and connect it to S1.',
+    });
+    const { ok, said } = await call('change_elements', move);
+    expect(ok).toBe(false);
+    expect(said.error).toContain('add_elements');
+    expect(turn.changesDocument()).toBe(false);
+    // Its other fields and its direction are free, and so is a new link.
+    for (const set of [{ label: 'Up' }, { from: 's2', to: 'r1' }])
+      expect(
+        (await call('change_elements', { changes: [{ id: 'l2', set }] })).ok,
+      ).toBe(true);
+    await call('add_elements', { links: [{ from: 's1', to: 's2' }] });
+    const [added] = page().links.slice(-1);
+    expect(
+      (
+        await call('change_elements', {
+          changes: [{ id: added!.id, set: { to: 'r1' } }],
+        })
+      ).ok,
+    ).toBe(true);
+  });
+
+  it.each([
+    'Move the uplink of S2 from R1 to S1',
+    'Reconnect S2 to S1',
+    'Connect S2 to S1 instead of R1',
+    'The link of S2 should go to S1',
+  ])('is moved when that was asked for: %s', async (request) => {
+    const { call, page } = open(three, { request });
+    expect((await call('change_elements', move)).ok).toBe(true);
+    expect(page().links[1]).toMatchObject({ from: 's1', to: 's2' });
+  });
+
+  it('is told of when a change does nothing', async () => {
+    const { call } = open(three);
+    const same = { changes: [{ id: 'l2', set: { from: 'r1' } }] };
+    expect((await call('change_elements', same)).said).toMatchObject({
+      nothingChanged: expect.stringContaining('add_elements') as string,
+    });
+    const { said } = await call('change_elements', {
+      changes: [{ id: 's2', set: { label: 'Access' } }],
+    });
+    expect(said).not.toHaveProperty('nothingChanged');
+  });
+});
+
 describe('a new link where like devices are linked already', () => {
   const fabric = buildFabric({
     dcs: 2,
