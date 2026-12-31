@@ -30,6 +30,8 @@
     "PUBLIC_BASE_URL": "https://topology-dojo.harnessed.cloud",
     // GitHub OAuth App client id (public; the secret is a dashboard secret).
     "GITHUB_CLIENT_ID": "Ov23liAsmD1WV2yT4yzw",
+    // Production web client. Store GOOGLE_CLIENT_SECRET on topology-dojo.
+    "GOOGLE_CLIENT_ID": "599746724489-99fv1h75e7qprp6096n95gfj6cjf0fjc.apps.googleusercontent.com",
     // Production activation (runbook Gate C / operator O11, after the O10
     // v1–v4 bootstrap deploy + green workspace_disabled smoke). Recovery for
     // any tripped stop condition is FORWARD-only: redeploy with this set back
