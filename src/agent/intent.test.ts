@@ -9,6 +9,7 @@ import { validateDocument } from '../api/validate.js';
 import { parseDoc } from '../pages/persist.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import {
+  addsToNetwork,
   asRequested,
   fabricChoices,
   requestedFabric,
@@ -651,6 +652,36 @@ describe('what is told of a network that was built', () => {
     };
     expect(tell(fewer)).not.toContain('every spoke');
     expect(tell(blankPage('Empty'))).toBe('');
+  });
+});
+
+describe('a request that adds to a network', () => {
+  it.each([
+    'Add one more spoke connected to all the hubs.',
+    'Add two more spokes connected to all the hubs',
+    'Add a new branch site called Denver and connect it to every hub.',
+    'Create another spoke in DC 1',
+    'Add 2 hubs to each of the 2 data centers',
+    'Add a new spoke to the 2 DCs',
+    'Connect 3 more branches to both hubs in all data centers',
+    'Add 2 leaves to DC1',
+  ])('is told: %s', (request) => {
+    expect(addsToNetwork(request)).toBe(true);
+  });
+
+  it.each([
+    REQUEST,
+    'Build 2 DCs with 2 spines, 2 leaves and 2 border leaves each, connect 18 spokes to all hubs',
+    'Add 2 data centers with 2 spines each and 18 spokes',
+    'Add another data center with 2 hubs',
+    'Add a third DC with border leaves and hubs',
+    'Add 2 more spine-leaf fabrics with 4 spokes',
+    'Add a page with a new SD-WAN network of 12 spokes',
+    'Build it again with 6 more spokes',
+    'Make a diagram with 2 hubs and 18 spokes',
+    'Rename Spoke 1 to Denver',
+  ])('is told from one for a new network: %s', (request) => {
+    expect(addsToNetwork(request)).toBe(false);
   });
 });
 

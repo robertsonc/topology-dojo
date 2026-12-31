@@ -97,7 +97,7 @@ export interface ChatToolboxOptions {
   /** Metadata-only record of the call (the admin activity trail). */
   onSettled?: (toolName: string, outcome: 'success' | 'error') => void;
   asRequested?: EditToolOptions['asRequested'];
-  plainLinks?: EditToolOptions['plainLinks'];
+  request?: EditToolOptions['request'];
 }
 
 export interface ToolOutcome {
@@ -233,7 +233,7 @@ export class ChatToolbox {
           openPageId: this.openPageId,
           onStaged,
           asRequested: options.asRequested,
-          plainLinks: options.plainLinks,
+          request: options.request,
           onBuilt: (pageId) => {
             this.fabricPageId = pageId;
           },

@@ -1,10 +1,6 @@
 /**
- * How devices are linked, where a small model gets it wrong (issue 368).
- *
- * It writes a link as a field of the device, which was stored and answered
- * with "staged", so it told the person that the devices were linked. And it
- * links a new spoke to the hubs with plain lines, next to eighteen that have
- * tunnels.
+ * How the devices of a page are linked: what a new link takes over from those
+ * that are there, and what is no link though a model writes it as one.
  */
 import type { Page } from '../pages/model.js';
 import type { LinkConfig, NodeConfig } from '../vendor/topology-ds.js';
@@ -28,12 +24,6 @@ export function refuseLinkFields(
   }
 }
 
-/** Whether a request says itself that a link is to be a plain one. */
-export const saysPlainLink = (request: string): boolean =>
-  /\b(lines?|cabl(e|es|ed|ing)|physical(ly)?|plain|wir(e|es|ed|ing)|ethernet|fib(er|re)|copper|underlay)\b/i.test(
-    request,
-  );
-
 /** A device's name without what tells it from others like it: "DC1 Hub". */
 const kindOf = (node: { id: string; label?: string }): string =>
   String(node.label ?? node.id)
@@ -41,13 +31,46 @@ const kindOf = (node: { id: string; label?: string }): string =>
     .toLowerCase()
     .replace(/[-_ #]*(\d+|\b[a-d])$/, '');
 
+type Named = { id: string; label?: string; type?: string };
+
+/** The words a device may be called by in a request: "spoke" for Spoke 3. */
+const calledBy = (node: Named): string[] =>
+  [kindOf(node), String(node.type ?? '').toLowerCase()].flatMap((name) => {
+    const word = name.split(/[^a-z]+/).filter((w) => w.length > 2);
+    return word.slice(-1);
+  });
+
+const PLAIN =
+  /\b(lines?|cabl(e|es|ed|ing)|physical(ly)?|plain|wir(e|es|ed|ing)|ethernet|fib(er|re)|copper|underlay|direct (links?|connections?))\b/i;
+
+/**
+ * Whether a request says itself that the link between two devices is to be a
+ * plain one. "Add a spoke and cable the cores" says it of the cores only;
+ * "cable it to both" of whatever is linked.
+ */
+export function saysPlainLink(
+  request: string,
+  ends: readonly Named[],
+  others: readonly Named[] = [],
+): boolean {
+  const plain = request
+    .split(/[.;,\n]|\b(?:and|then)\b/i)
+    .filter((clause) => PLAIN.test(clause));
+  const names = (clause: string, nodes: readonly Named[]): boolean =>
+    nodes.some((node) =>
+      calledBy(node).some((word) =>
+        new RegExp(`\\b${word}(s|es)?\\b`, 'i').test(clause),
+      ),
+    );
+  return plain.some((clause) => names(clause, ends) || !names(clause, others));
+}
+
 /** What a new link takes over from those of like devices: how it looks and
- * where it belongs, and none of their facts, such as a VLAN. */
+ * where it belongs, and none of their facts, such as a VLAN or a carrier. */
 const TAKEN_OVER = [
   'color',
   'style',
   'lineStyle',
-  'transport',
   'showMeta',
   'layer',
   'fromPort',

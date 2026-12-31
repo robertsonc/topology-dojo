@@ -907,7 +907,9 @@ describe('a new link where like devices are linked already', () => {
   });
 
   it('is what the person says it is', async () => {
-    const plain = openFabric({ plainLinks: true });
+    const plain = openFabric({
+      request: 'Add a spoke with a plain line to each hub',
+    });
     await plain.call('add_elements', {
       nodes: [spoke],
       links: each({ type: 'line' }),
@@ -955,14 +957,85 @@ describe('a new link where like devices are linked already', () => {
     expect(page().links.at(-1)!.type).toBe('line');
   });
 
+  it('keeps a direction that was asked for, and no facts of the others', async () => {
+    const { call, page } = open({
+      nodes: ['hub', 'spoke-1', 'spoke-2'].map((id, i) => ({
+        ...device(id, undefined, 'ec'),
+        x: 200 + 200 * i,
+        y: 200,
+      })),
+      links: ['spoke-1', 'spoke-2'].map((to) => ({
+        id: to + '-flow',
+        type: 'flow',
+        from: 'hub',
+        to,
+        fromPort: 's' as const,
+        toPort: 'n' as const,
+        color: '#123456',
+        transport: 'mpls',
+        vlan: 7,
+      })),
+    });
+    await call('add_elements', {
+      nodes: [device('spoke-3', undefined, 'ec')],
+      links: [{ from: 'spoke-3', to: 'hub', type: 'flow' }],
+    });
+    expect(page().links.at(-1)).toEqual({
+      id: 'spoke-3-hub',
+      type: 'flow',
+      from: 'spoke-3',
+      to: 'hub',
+      fromPort: 'n',
+      toPort: 's',
+      color: '#123456',
+    });
+  });
+
+  it('tells every one of several what is said of them later', async () => {
+    const { call, page } = openFabric();
+    await call('add_elements', { nodes: [spoke], links: each({ count: 2 }) });
+    await call('add_elements', { links: each({ count: 2, label: 'WAN' }) });
+    expect(ofSpoke(page(), 'spoke-19').map((l) => l.label)).toEqual(
+      Array(8).fill('WAN'),
+    );
+  });
+
   it.each([
-    ['Add one more spoke connected to all the hubs', false],
-    ['Connect Spoke 19 to the hubs, online by tomorrow', false],
-    ['Add a spoke with a plain line to each hub', true],
-    ['Cable the new switch to both cores', true],
-    ['Add a physical link between Hub 1 and Spoke 3', true],
-  ])('reads whether a plain link was asked for: %s', (request, plain) => {
-    expect(saysPlainLink(request)).toBe(plain);
+    ['Add one more spoke connected to all the hubs', []],
+    // Of other devices.
+    ['Add a spoke like the others and cable the leaf switches', []],
+    ['Add a spoke with a plain line to each hub', ['line']],
+    ['Add a spoke, and cable it to the hubs', ['line']],
+    [
+      'Add a spoke with a direct link and a tunnel to each hub',
+      ['line', 'tunnel'],
+    ],
+  ])('has the types that were asked for: %s', async (request, types) => {
+    const { call, page } = openFabric({ request });
+    // Left out, or "line": a model writes either.
+    await call('add_elements', {
+      nodes: [spoke],
+      links: each(),
+      ...(types.includes('tunnel') || !types.length
+        ? { mesh: mesh('tunnel') }
+        : {}),
+    });
+    const now = ofSpoke(page(), 'spoke-19').map((l) => l.type);
+    expect([...new Set(now)].sort()).toEqual(types.length ? types : ['tunnel']);
+    expect(now).toHaveLength(4 * (types.length || 1));
+  });
+
+  it.each([
+    ['add a spoke with a fiber line to the hub', true],
+    ['cable it to both', true],
+    ['cable the cores', false],
+    ['add a spoke, online by tomorrow', false],
+  ])('reads what is said of the spoke and the hub: %s', (request, plain) => {
+    const [a, b, core] = ['Spoke 19', 'DC1 Hub 1', 'Core 1'].map((label) => ({
+      id: label,
+      label,
+    }));
+    expect(saysPlainLink(request, [a!, b!], [core!])).toBe(plain);
   });
 });
 
@@ -1002,6 +1075,19 @@ describe('building a network from counts', () => {
       ).toEqual([]);
       expect(turn.problems()).toEqual([]);
     }
+  });
+
+  it('is not done for a request that adds to a network', async () => {
+    const request = 'Add one more spoke connected to all the hubs';
+    const used = open(branch, { request });
+    const { ok, said } = await used.call('build_fabric', COUNTS);
+    expect(ok).toBe(false);
+    expect(said.error).toContain('add_elements');
+    expect(used.turn.changesDocument()).toBe(false);
+    // On an empty page there is nothing to add to.
+    expect((await open({}, { request }).call('build_fabric', COUNTS)).ok).toBe(
+      true,
+    );
   });
 
   it('goes on a page of its own when the open one is in use', async () => {

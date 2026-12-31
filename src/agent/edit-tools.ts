@@ -27,7 +27,13 @@ import type { ToolDef } from '../mcp/tools.js';
 import { blankPage, type Page, type TopologyDocument } from '../pages/model.js';
 import { pageFramedForExport } from '../render/content-bounds.js';
 import type { LinkConfig } from '../vendor/topology-ds.js';
-import { likeOthers, refuseLinkFields } from './linking.js';
+import { addsToNetwork } from './intent.js';
+import {
+  likeOthers,
+  refuseLinkFields,
+  saysPlainLink,
+  type LikeLink,
+} from './linking.js';
 import type { StagedWrite, TurnWorkspace } from './turn-workspace.js';
 
 /** Elements one call may name, of each sort. */
@@ -445,9 +451,8 @@ export interface EditToolOptions {
   onStaged: (staged: StagedWrite) => void;
   /** The counts for `build_fabric` as the request has them, where it does. */
   asRequested?: (intent: FabricIntent) => FabricIntent;
-  /** The request asks for a plain link itself, so "line" is not only what the
-   * model writes when nothing was said. */
-  plainLinks?: boolean;
+  /** The person's own words. */
+  request?: string;
   /** `build_fabric` put its network on this page. */
   onBuilt?: (pageId: string) => void;
 }
@@ -533,7 +538,7 @@ export function editTools(options: EditToolOptions): ToolDef[] {
       const isNew = (id: string): boolean =>
         !before?.nodes.some((n) => n.id === id);
       /** Links that are as those of like devices are. */
-      const asOthers = new Map<LinkConfig, string>();
+      const asOthers = new Map<LinkConfig, LikeLink>();
       const linkOf = (item: Fields): LinkConfig => {
         const given = String(item.type ?? 'line').trim();
         if (!getLinkType(given))
@@ -545,9 +550,16 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         if (from === to) throw new Error(`links "${from}" to itself`);
         const wanted = typeof item.id === 'string' ? item.id.trim() : '';
         const like = likeOthers(page, linksBefore, { from, to }, isNew);
-        const open =
-          item.type === undefined || (given === 'line' && !options.plainLinks);
-        const follows = like && (open || like.type === given);
+        const isEnd = ({ id }: { id: string }) => id === from || id === to;
+        // "line" is also what a model writes when nothing was said.
+        const said =
+          given !== 'line' ||
+          saysPlainLink(
+            options.request ?? '',
+            page.nodes.filter(isEnd),
+            page.nodes.filter((node) => !isEnd(node)),
+          );
+        const follows = like && (!said || like.type === given);
         let link = {
           ...fieldsOf(item, 'id', 'count'),
           type: follows ? like.type : given,
@@ -555,14 +567,19 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           to,
         } as LinkConfig;
         if (follows) {
-          if (!like.starts) link = turned(link);
-          link = { ...like.fields, ...link };
-          const device = page.nodes.find((n) => n.id === like.device);
-          if (device && isNew(device.id) && like.labelPlacement)
-            device.labelPlacement ??= like.labelPlacement;
+          // Drawn the way theirs are, but a flow goes where it was said to.
+          const turn = !like.starts && given !== 'flow';
+          if (turn) link = turned(link);
+          const look = { ...like.fields, from: '', to: '' } as LinkConfig;
+          const {
+            from: _f,
+            to: _t,
+            ...fields
+          } = like.starts || turn ? look : turned(look);
+          link = { ...fields, ...link };
         }
         link.id = wanted || `${link.from}-${link.to}`;
-        if (follows) asOthers.set(link, like.type);
+        if (follows) asOthers.set(link, like);
         return link;
       };
       /** Whether one of two links of a pair says nothing against the other:
@@ -612,9 +629,8 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           there.type === link.type &&
           pair(there) === pair(link) &&
           agrees(there, link);
-        const drawn = page.links.find(again);
         // Listed again with more about it, such as a label.
-        if (drawn)
+        for (const drawn of page.links.filter(again).slice(0, item.count ?? 1))
           Object.assign(drawn, {
             ...(drawn.from === link.from ? link : turned(link)),
             id: drawn.id,
@@ -636,6 +652,13 @@ export function editTools(options: EditToolOptions): ToolDef[] {
             );
           }
       });
+
+      // A name in the way of such links goes where like devices have theirs.
+      for (const { device, labelPlacement } of asOthers.values()) {
+        const node = page.nodes.find((n) => n.id === device);
+        if (node && isNew(device) && labelPlacement)
+          node.labelPlacement ??= labelPlacement;
+      }
 
       // After the links: one that was listed as well is not drawn twice.
       mistakes.each(given.nodes, 'nodes', ({ id, between }) => {
@@ -683,9 +706,9 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         },
         ...(asOthers.size
           ? {
-              linkedAsLikeDevicesAre: [...new Set(asOthers.values())].join(
-                ', ',
-              ),
+              linkedAsLikeDevicesAre: [
+                ...new Set([...asOthers.values()].map(({ type }) => type)),
+              ].join(', '),
             }
           : {}),
         ...(check.length ? { check } : {}),
@@ -759,6 +782,11 @@ export function editTools(options: EditToolOptions): ToolDef[] {
     | undefined;
 
   const build = (args: Fields): Fields => {
+    const inUse = turn.base.pages.find((p) => p.id === options.openPageId);
+    if (inUse?.nodes.length && addsToNetwork(options.request ?? ''))
+      throw new Error(
+        'this builds a whole new network, and the request adds to the one that is there: call add_elements with the new devices and their links',
+      );
     const given = args as unknown as FabricIntent;
     const intent = options.asRequested?.(given) ?? given;
     const fabric = buildFabric(intent);
