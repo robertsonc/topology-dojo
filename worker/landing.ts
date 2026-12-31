@@ -68,8 +68,8 @@ export const SHOWCASE = [
 export type LandingMode = 'front' | 'login';
 
 export interface LandingOptions {
-  /** Validated `/auth/github?go=…` href (see `loginPage`). */
-  authHref: string;
+  /** Fixed provider labels and safe local start links from the Worker. */
+  providers: { label: string; href: string }[];
   /** Guest entry: the editor without an account (`/try`). */
   tryHref: string;
   mode: LandingMode;
@@ -123,11 +123,30 @@ const authoring = `<div class="authors enhanced" role="group" aria-label="Choose
   <p class="summary" data-view="agent" hidden>Ask your agent to build a topology, validate the layout, and export an editable diagram from your MCP client.</p>
 </div>`;
 
+function providerLink({
+  label,
+  href,
+}: LandingOptions['providers'][number]): string {
+  const graphic =
+    label === 'GitHub'
+      ? github
+      : label === 'Apple'
+        ? '<img src="/landing/apple-sign-in.png" alt="Sign in with Apple" width="260" height="36">'
+        : `<img src="/landing/${label === 'Google' ? 'google.png' : 'microsoft.svg'}" alt="" width="20">`;
+  return `<a class="button provider" href="${href}">${graphic}${label === 'Apple' ? '' : 'Sign in with ' + label}</a>`;
+}
+
 function actions(o: LandingOptions): string {
+  if (o.mode === 'login' && o.providers.length > 1)
+    return `
+    <div class="actions providers" id="sign-in" role="group" aria-label="Sign in">
+      ${o.providers.map(providerLink).join('')}
+    </div>
+    <p class="hint"><a href="${o.tryHref}">Continue without an account</a></p>`;
   if (o.mode === 'login')
     return `
     <div class="actions">
-      <a class="button primary" href="${o.authHref}" aria-label="Sign in with GitHub to enter Topology Dojo">${github} Sign in with GitHub</a>
+      <a class="button primary" href="${o.providers[0]!.href}" aria-label="Sign in with GitHub to enter Topology Dojo">${github} Sign in with GitHub</a>
     </div>
     <p class="hint"><a href="${o.tryHref}">Or continue without an account.</a></p>`;
   return `
@@ -140,7 +159,7 @@ function actions(o: LandingOptions): string {
     </div>
     <div data-view="collab" hidden>
       <div class="actions">
-        <a class="button primary" href="${o.authHref}">${github} Sign in with GitHub</a>
+        ${o.providers.length > 1 ? '<a class="button primary" href="/login">Sign in</a>' : `<a class="button primary" href="${o.providers[0]!.href}">${github} Sign in with GitHub</a>`}
         <a class="button secondary" href="${guide}#connect-an-agent">Setup guide ${icon('external')}</a>
       </div>
       <p class="hint">Try the sample without changing your workspace.</p>
@@ -243,12 +262,13 @@ const workflow = `<section id="workflow" class="wrap" aria-labelledby="workflow-
     <a class="text-link" href="${guide}#a-practical-first-diagram-workflow">Build your first diagram ${icon('external')}</a></section>
     <section>${icon('collab')}<h3>Human + Agent Collab</h3><p>Save to the cloud and choose <strong>File → Connect an agent</strong>. Review proposals by default or grant direct edits on one page for 10 minutes. Revoke access anytime.</p>
     <a class="text-link" href="${guide}#review-agent-proposals">Review proposals ${icon('external')}</a></section>
-    <section>${icon('agent')}<h3>Agent via MCP</h3><p>Connect your MCP client and sign in with GitHub. Ask your agent to create and check a topology, then open its JSON in the editor.</p>
+    <section>${icon('agent')}<h3>Agent via MCP</h3><p>Connect your MCP client and sign in with your diagram account. Ask your agent to create and check a topology, then open its JSON in the editor.</p>
     <a class="text-link" href="${guide}#hosted-mcp-endpoint">Set up MCP ${icon('external')}</a></section>
   </div>
 </section>`;
 
 export function landingPage(o: LandingOptions): Response {
+  const choosing = o.mode === 'login' && o.providers.length > 1;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -256,7 +276,7 @@ export function landingPage(o: LandingOptions): Response {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#091219">
 <meta name="description" content="Draw network topologies by hand, co-author a cloud diagram with your agent, or build and export diagrams through MCP.">
-<title>Topology Dojo · Network diagram editor</title>
+<title>Topology Dojo · ${choosing ? 'Sign in' : 'Network diagram editor'}</title>
 <link rel="stylesheet" href="/landing/graphite.css">
 <script defer src="/landing/graphite.js"></script>
 </head>
@@ -266,14 +286,20 @@ export function landingPage(o: LandingOptions): Response {
   <nav aria-label="Main navigation">
     <a href="#examples">Examples</a><a href="#workflow">Ways to work</a><a href="${guide}">Docs ${icon('external')}</a>
   </nav>
-  <a class="button sign" href="${o.authHref}" aria-label="Sign in with GitHub">${github} <span>Sign in<span class="long"> with GitHub</span></span></a>
+  ${choosing ? '' : o.providers.length > 1 ? `<a class="button sign" href="/login">Sign in ${icon('arrow')}</a>` : `<a class="button sign" href="${o.providers[0]!.href}" aria-label="Sign in with GitHub">${github} <span>Sign in<span class="long"> with GitHub</span></span></a>`}
 </div></header>
 <main>
   <div class="wrap hero" data-mode="human">
     <section class="intro">
-      <p class="eyebrow">Network diagram editor</p>
+      ${
+        choosing
+          ? `<p class="eyebrow">Topology Dojo</p>
+      <h1>Sign in</h1>
+      <p class="summary">Each sign-in method has its own diagrams. To open existing work, use the same account as before.</p>`
+          : `<p class="eyebrow">Network diagram editor</p>
       <h1>Draw the network.<br><em>Trace the path.</em></h1>
-      ${authoring}
+      ${authoring}`
+      }
       ${actions(o)}
     </section>
     ${drawing}
@@ -282,7 +308,7 @@ export function landingPage(o: LandingOptions): Response {
   ${workflow}
 </main>
 <footer><div class="wrap">
-  <p>Sign in with GitHub for cloud diagrams, revision history, and share links.</p>
+  <p>Sign in for cloud diagrams, revision history, and share links.</p>
   <a class="text-link" href="${repo}">${github} Source code ${icon('external')}</a>
 </div></footer>
 </body></html>`;

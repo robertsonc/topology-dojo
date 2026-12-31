@@ -11,7 +11,8 @@
  * signed-in user can list and revoke their MCP grants.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { signSession } from '../server/session.js';
+import { oidcFixture } from './oidc-fixture.js';
+import { verifySession, signSession } from '../server/session.js';
 import {
   buildWorkerBundle,
   startMiniflare,
@@ -61,15 +62,22 @@ function setCookies(res: { headers: Headers }): Record<string, string> {
 
 describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', () => {
   let handle: MiniflareHandle;
+  let oidc: Awaited<ReturnType<typeof oidcFixture>>;
 
   beforeAll(async () => {
-    const bundle = await buildWorkerBundle(MCP_OAUTH_FIXTURE, {
+    oidc = await oidcFixture();
+    const bundle = await buildWorkerBundle(oidc.shim + MCP_OAUTH_FIXTURE, {
       sourcefile: 'mcp-oauth-fixture.ts',
     });
     handle = await startMiniflare({
       bundle,
       kvNamespaces: ['TOPOLOGY_KV', 'OAUTH_KV'],
-      vars: { GITHUB_CLIENT_ID: 'gh-client', GITHUB_CLIENT_SECRET },
+      vars: {
+        GITHUB_CLIENT_ID: 'gh-client',
+        GITHUB_CLIENT_SECRET,
+        ...oidc.vars,
+        ADMIN_GITHUB_ID: '42',
+      },
     });
   }, 30_000);
 
@@ -237,6 +245,13 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
     const code = to.searchParams.get('code')!;
     expect(code).toBeTruthy();
 
+    expect(await redeem(clientId, code, verifier)).toMatchObject({
+      id: 42,
+      login: 'user42',
+    });
+  });
+
+  async function redeem(clientId: string, code: string, verifier: string) {
     const tokenRes = await handle.fetch('/token', {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -257,11 +272,215 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
       headers: { authorization: `Bearer ${access_token}` },
     });
     expect(api.status).toBe(200);
-    expect(((await api.json()) as { props: unknown }).props).toMatchObject({
-      id: 42,
-      login: 'user42',
-    });
+    return ((await api.json()) as { props: unknown }).props;
+  }
+
+  async function webStart(provider: string, go = '/keys') {
+    const start = await handle.fetch(
+      '/auth/' + provider + '?go=' + encodeURIComponent(go),
+      { redirect: 'manual' },
+    );
+    expect(start.status).toBe(302);
+    const url = new URL(start.headers.get('location')!);
+    const cookie = 'tdg_oauth_state=' + setCookies(start).tdg_oauth_state;
+    return { url, cookie };
+  }
+
+  async function finish(
+    url: URL,
+    cookie: string,
+    code: string,
+    provider?: string,
+  ) {
+    const path = provider
+      ? '/callback/' + provider
+      : new URL(url.searchParams.get('redirect_uri')!).pathname;
+    return handle.fetch(
+      path +
+        '?' +
+        new URLSearchParams({ code, state: url.searchParams.get('state')! }),
+      { redirect: 'manual', headers: { cookie } },
+    );
+  }
+
+  it('offers exactly the configured methods and preserves a safe return path', async () => {
+    const page = await (await handle.fetch('/login?go=%2Fkeys')).text();
+    for (const provider of ['github', 'google', 'apple', 'microsoft']) {
+      expect(page).toContain('href="/auth/' + provider + '?go=%2Fkeys"');
+    }
+    expect(page).not.toContain('google-secret');
+    const front = await (
+      await handle.fetch('/', { headers: { accept: 'text/html' } })
+    ).text();
+    expect(front).toContain('href="/login"');
+    expect(front).toContain('href="/try"');
   });
+
+  it.each([
+    ['google', 'https://accounts.google.com/o/oauth2/v2/auth'],
+    ['apple', 'https://appleid.apple.com/auth/authorize'],
+    [
+      'microsoft',
+      'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+    ],
+  ])(
+    'signs in with %s and isolates the same subject from GitHub',
+    async (provider, endpoint) => {
+      const { url, cookie } = await webStart(provider);
+      expect(url.origin + url.pathname).toBe(endpoint);
+      expect(url.searchParams.get('redirect_uri')).toBe(
+        'http://worker.test/callback/' + provider,
+      );
+      expect(url.searchParams.get('nonce')).toBeTruthy();
+      if (provider === 'apple') {
+        expect(url.searchParams.has('scope')).toBe(false);
+        expect(url.searchParams.get('response_mode')).toBe('query');
+      } else {
+        expect(url.searchParams.get('code_challenge_method')).toBe('S256');
+      }
+      const done = await finish(url, cookie, await oidc.code(url));
+      expect(done.status).toBe(302);
+      expect(done.headers.get('location')).toBe('/keys');
+      const token = setCookies(done).tdg_session!;
+      const user = await verifySession(token, GITHUB_CLIENT_SECRET);
+      expect(user?.uid).toMatch(
+        new RegExp('^' + provider + '_[A-Za-z0-9_-]{43}$'),
+      );
+      expect(user?.login).toMatch(new RegExp('^' + provider + '_'));
+      const me = await handle.fetch('/api/me', {
+        headers: { cookie: 'tdg_session=' + token },
+      });
+      expect(await me.json()).toMatchObject({
+        login: user!.login,
+        admin: false,
+      });
+      expect(setCookies(done).tdg_oauth_state).toBe('');
+    },
+  );
+
+  it('returns cancelled sign-ins to the chooser or registered MCP client', async () => {
+    const { url, cookie } = await webStart('apple', '/connections');
+    const cancelled = await handle.fetch(
+      '/callback/apple?error=user_cancelled_authorize&state=' +
+        url.searchParams.get('state'),
+      { headers: { cookie }, redirect: 'manual' },
+    );
+    expect(cancelled.headers.get('location')).toBe('/login?go=%2Fconnections');
+    expect(setCookies(cancelled)).toEqual({ tdg_oauth_state: '' });
+
+    const clientId = await register('Cancelled login');
+    const { challenge } = await pkce();
+    const { csrf, flow } = await openConsent(clientId, challenge);
+    await decide(flow, {
+      csrf: csrf!,
+      decision: 'approve',
+      provider: 'google',
+    });
+    const denied = await handle.fetch(
+      '/callback/google?error=access_denied&state=' + flow,
+      { headers: { cookie: FLOW_COOKIE + '=' + flow }, redirect: 'manual' },
+    );
+    const to = new URL(denied.headers.get('location')!);
+    expect(to.origin + to.pathname).toBe(REDIRECT);
+    expect(to.searchParams.get('error')).toBe('access_denied');
+    expect(to.searchParams.get('state')).toBe('client-state-1');
+    expect(to.searchParams.has('code')).toBe(false);
+  });
+
+  it('binds the provider and state to the same browser and rejects off-site return paths', async () => {
+    const { url, cookie } = await webStart('google', '//elsewhere.example/');
+    const code = await oidc.code(url);
+    expect((await finish(url, cookie, code, 'apple')).status).toBe(400);
+    expect(
+      (await finish(url, (await webStart('google')).cookie, code)).status,
+    ).toBe(400);
+    expect((await finish(url, cookie + 'x', code)).status).toBe(400);
+    const done = await finish(url, cookie, code);
+    expect(done.headers.get('location')).toBe('/');
+  });
+
+  it.each([
+    { nonce: 'wrong' },
+    { iss: 'https://wrong.example' },
+    { aud: 'another-client' },
+    { exp: 1 },
+    { sub: '' },
+    { azp: 'another-client' },
+  ])('refuses a signed token with invalid claims %j', async (claims) => {
+    const { url, cookie } = await webStart('google');
+    const done = await finish(url, cookie, await oidc.code(url, claims));
+    expect(done.status).toBe(401);
+    expect(setCookies(done).tdg_session).toBeUndefined();
+  });
+
+  it('rejects a modified signature and Microsoft issuer or key mismatches', async () => {
+    const { url, cookie } = await webStart('microsoft');
+    for (const code of [
+      (await oidc.code(url)).replace(/(\.[^."]+\.)[a-zA-Z0-9_-]/, '$1xx'),
+      await oidc.code(url, { tid: '00000000-0000-0000-0000-000000000000' }),
+      await oidc.code(url, {}, 'restricted'),
+    ]) {
+      const done = await finish(url, cookie, code);
+      expect(done.status).toBe(401);
+      expect(setCookies(done).tdg_session).toBeUndefined();
+    }
+  });
+
+  it.each(['google', 'apple', 'microsoft'])(
+    'uses the same %s owner for browser, MCP token and remembered consent',
+    async (provider) => {
+      const start = await webStart(provider);
+      const web = await finish(
+        start.url,
+        start.cookie,
+        await oidc.code(start.url, { name: 'Different display name' }),
+      );
+      const token = setCookies(web).tdg_session!;
+      const user = await verifySession(token, GITHUB_CLIENT_SECRET);
+      const clientId = await register('OIDC client');
+      const { challenge, verifier } = await pkce();
+      const { flow, csrf, html } = await openConsent(clientId, challenge);
+      expect(html).toContain('value="' + provider + '"');
+      const approved = await decide(flow, {
+        csrf: csrf!,
+        decision: 'approve',
+        provider,
+      });
+      const url = new URL(approved.headers.get('location')!);
+      const cookie = FLOW_COOKIE + '=' + flow;
+      expect(
+        (
+          await finish(
+            url,
+            cookie,
+            'user-42',
+            provider === 'apple' ? 'google' : 'apple',
+          )
+        ).status,
+      ).toBe(400);
+      const done = await finish(url, cookie, await oidc.code(url));
+      expect(done.status).toBe(302);
+      const code = new URL(done.headers.get('location')!).searchParams.get(
+        'code',
+      )!;
+      expect(await redeem(clientId, code, verifier)).toMatchObject({
+        id: user!.uid,
+        login: user!.login,
+      });
+      const again = await handle.fetch(authorizePath(clientId, challenge), {
+        redirect: 'manual',
+        headers: { cookie: 'tdg_session=' + token },
+      });
+      const next = new URL(again.headers.get('location')!);
+      expect(next.hostname).toBe(start.url.hostname);
+      const wrong = await finish(
+        next,
+        FLOW_COOKIE + '=' + setCookies(again)[FLOW_COOKIE],
+        await oidc.code(next, { sub: 'another' }),
+      );
+      expect(wrong.status).toBe(403);
+    },
+  );
 
   it('a callback state is single use', async () => {
     const clientId = await register('Replay client');

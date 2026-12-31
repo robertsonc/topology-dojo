@@ -88,7 +88,7 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
     // allowlist × Orchestrator secrets. Secret presence alone must not
     // register the fabric tools (issue #228). liveDataToolNames holds the
     // pure decision so the gate stays unit-testable outside this DO.
-    const ownerId = (this.props as { id?: number } | undefined)?.id;
+    const ownerId = (this.props as { id?: number | string } | undefined)?.id;
     // API-key sessions (proposal 0005) carry scopes; an OAuth session keeps
     // its full grant. A group outside the key's scopes is simply never
     // registered, so it is absent from tools/list rather than refusing.
@@ -164,7 +164,7 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
   }
 
   /**
-   * The per-user registry DO for the signed-in GitHub user, exposed as the
+   * The per-user registry DO for the signed-in user, exposed as the
    * `DocStorage` slice persist-store needs. Keyed on the stable OAuth `id`
    * (`user-id:<uid>`) from `this.props` (set by the provider before `init()`).
    * Login is display-only and only used to lazily copy drafts off the
@@ -183,11 +183,13 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
 
   /**
    * Map MCP OAuth `props` (`{ id, login, name }`) onto the registry identity.
-   * `id` is the stable GitHub uid — the same mapping `workspaceService()`
+   * `id` is the stable uid — the same mapping `workspaceService()`
    * already does. Login stays display-only for the legacy `user:<login>` copy.
    */
   private registryIdentity(): RegistryIdentity {
-    const props = this.props as { id?: number; login?: string } | undefined;
+    const props = this.props as
+      | { id?: number | string; login?: string }
+      | undefined;
     return {
       ...(props?.id !== undefined
         ? { uid: String(props.id), id: props.id }
@@ -275,7 +277,7 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
 
   private workspaceService(): WorkspaceService | undefined {
     const props = this.props as
-      | { id?: number; login?: string; name?: string | null }
+      | { id?: number | string; login?: string; name?: string | null }
       | undefined;
     if (props?.id === undefined || !props.login) return undefined;
     return new WorkspaceService(
@@ -306,7 +308,9 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
   }
 
   private sessionOwner(): { uid: string; login?: string } | undefined {
-    const props = this.props as { id?: number; login?: string } | undefined;
+    const props = this.props as
+      | { id?: number | string; login?: string }
+      | undefined;
     if (props?.id === undefined) return undefined;
     return {
       uid: String(props.id),
@@ -392,7 +396,7 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
    * any MCP tool (proposal guardrail #5).
    */
   private profileService(): NonNullable<ToolDeps['profile']> | undefined {
-    const props = this.props as { id?: number } | undefined;
+    const props = this.props as { id?: number | string } | undefined;
     if (props?.id === undefined) return undefined;
     const ownerId = String(props.id);
     const ns = this.env.AUTHORING_PROFILE;
@@ -421,12 +425,12 @@ export class TopologyMcp extends McpAgent<WorkerEnv> {
   }
 
   /**
-   * GitHub numeric id as a string — the same key the browser session cookie
+   * account ID as a string — the same key the browser session cookie
    * uses (`SessionUser.uid`), so MCP publish and DELETE /api/topology/:id
    * agree on ownership.
    */
   private ownerId(): string {
-    const id = (this.props as { id?: number } | undefined)?.id;
+    const id = (this.props as { id?: number | string } | undefined)?.id;
     if (id === undefined)
       throw new Error(
         'no authenticated user (props.id) — refusing to publish or revoke a share',

@@ -243,6 +243,27 @@ export function checkWranglerConfig(config) {
     );
   }
 
+  for (const name of [
+    'GOOGLE_CLIENT_ID',
+    'APPLE_CLIENT_ID',
+    'MICROSOFT_CLIENT_ID',
+  ]) {
+    if (stagingVars[name] && stagingVars[name] === topVars[name])
+      violations.push(
+        `[client-id-shared] Use separate ${name} values for staging and production.`,
+      );
+  }
+  for (const name of [
+    'GOOGLE_CLIENT_SECRET',
+    'APPLE_PRIVATE_KEY',
+    'MICROSOFT_CLIENT_SECRET',
+  ]) {
+    if (name in topVars || name in stagingVars)
+      violations.push(
+        `[auth-secret-in-vars] Store ${name} as a Worker secret.`,
+      );
+  }
+
   // (f) env.staging repeats all three DO bindings and both KV bindings.
   for (const required of REQUIRED_DO_BINDINGS) {
     const match = stagingDo.find((b) => b?.name === required.name);

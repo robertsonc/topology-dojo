@@ -84,6 +84,13 @@ describe('registry addressing', () => {
 });
 
 describe('legacy draft migration', () => {
+  it('does not open a login-keyed GitHub registry for an OIDC principal', async () => {
+    const ns = fakeNamespace();
+    const uid = 'apple_' + 'a'.repeat(43);
+    await openOwnerRegistry(ns, { id: uid, login: 'alice' });
+    expect([...ns.stores.keys()]).toEqual(['user-id:' + uid]);
+  });
+
   it('copies missing tdoc: keys from the login-keyed registry', async () => {
     const current = fakeStorage();
     const legacy = fakeStorage();

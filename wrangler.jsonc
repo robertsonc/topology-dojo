@@ -7,8 +7,8 @@
   // integration was disconnected 2026-07-17 (operator O9) after
   // push-triggered `wrangler deploy` twice bypassed the then-approval gate.
   // Serves the built SPA (dist/) through the ASSETS binding AND exposes the MCP
-  // server at /mcp, wrapped in an OAuth 2.1 provider with GitHub as the upstream
-  // identity provider (see worker/index.ts). The MCP agent is a Durable Object
+  // server at /mcp, wrapped in an OAuth 2.1 provider with configurable upstream
+  // sign-in (see worker/index.ts). The MCP agent is a Durable Object
   // so each authoring session keeps its own in-memory topology store.
   //
   // Setup (one-time): create a GitHub OAuth App (callback
@@ -16,7 +16,10 @@
   //   GITHUB_CLIENT_SECRET secret in the dashboard. Optionally set
   //   SESSION_HMAC_SECRET so browser sessions are not keyed by the OAuth
   //   client secret (falls back to GITHUB_CLIENT_SECRET when unset).
-  //   See src/mcp/README.md.
+  //   Optional sign-in providers (docs/DEPLOYMENT_RUNBOOK.md):
+  //   GOOGLE_CLIENT_ID, MICROSOFT_CLIENT_ID, APPLE_CLIENT_ID, APPLE_TEAM_ID,
+  //   APPLE_KEY_ID go in each environment's vars. Configure client secrets
+  //   and APPLE_PRIVATE_KEY only as Worker secrets.
   "name": "topology-dojo",
   "main": "worker/index.ts",
   "compatibility_date": "2026-06-07",
@@ -86,8 +89,8 @@
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     // Run the Worker first for every request. It must own the auth routes
-    // (/login, /logout, /auth/github, /callback), the MCP/OAuth endpoints, and
-    // the share API — AND gate top-level SPA navigations behind GitHub sign-in.
+    // (/login, /logout, /auth/*, /callback, /callback/*), the MCP/OAuth endpoints, and
+    // the share API and handle guest entry before falling back to the SPA.
     // The default handler falls through to `env.ASSETS.fetch` for static files
     // and the SPA not-found (index.html), so assets and /v/<id> shared views
     // still serve normally. An allowlist here can't express "gate every page
@@ -172,6 +175,9 @@
         // client secret does not invalidate browser sessions. Never the
         // production id.
         "GITHUB_CLIENT_ID": "Ov23liEpiupkYUA9L4vu",
+        // Google web client for /callback/google. Set GOOGLE_CLIENT_SECRET
+        // separately on the staging Worker.
+        "GOOGLE_CLIENT_ID": "813528223621-0t3bl0tfurpup6hbncjc9hok3c7ie0rg.apps.googleusercontent.com",
         // Explicit (rather than relying on the unset-means-enabled default)
         // for clarity, per worker/env.ts `workspaceEnabled()`.
         "WORKSPACE_ENABLED": "true",

@@ -22,7 +22,7 @@ export interface WorkerEnv {
   /** Durable Object namespace backing the MCP agent (one DO per MCP session). */
   MCP_OBJECT: DurableObjectNamespace;
   /**
-   * Per-user document registry DO (one DO per authenticated GitHub user). This
+   * Per-user document registry DO (one DO per authenticated user). This
    * is the durable home for authored topologies — independent of the ephemeral,
    * per-session MCP_OBJECT DO, so a user's documents survive and are shared
    * across all of their MCP sessions.
@@ -32,7 +32,7 @@ export interface WorkerEnv {
   TOPOLOGY_DOCUMENT: DurableObjectNamespace<TopologyDocument>;
   /**
    * Per-owner authoring-profile store (Packet P2 / proposal 0003-A). One DO per
-   * authenticated owner, keyed by the stable numeric uid — the same identity
+   * authenticated owner, keyed by the stable uid — the same identity
    * scheme the coordinator uses. It holds bounded, observe-only preference
    * *candidates* learned asynchronously from attributed correction outcomes; it
    * never changes agent output (retrieval/guidance is a later packet).
@@ -63,6 +63,15 @@ export interface WorkerEnv {
   GITHUB_CLIENT_ID: string;
   /** GitHub OAuth App client secret (set as a Wrangler/dashboard secret). */
   GITHUB_CLIENT_SECRET: string;
+  /** Optional web clients. Store secrets and the Apple .p8 key as Worker secrets. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  MICROSOFT_CLIENT_ID?: string;
+  MICROSOFT_CLIENT_SECRET?: string;
+  APPLE_CLIENT_ID?: string;
+  APPLE_TEAM_ID?: string;
+  APPLE_KEY_ID?: string;
+  APPLE_PRIVATE_KEY?: string;
   /**
    * Optional dedicated HMAC key for browser session cookies (Wrangler /
    * dashboard secret). When set, `worker/auth.ts` signs and verifies

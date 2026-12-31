@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/landing-test', async (route) => {
     const pageResponse = landingPage({
       mode: 'front',
-      authHref: '/auth/github?go=%2F',
+      providers: [{ label: 'GitHub', href: '/auth/github?go=%2F' }],
       tryHref: '/try',
     });
     await route.fulfill({
@@ -95,4 +95,48 @@ test('review is local and only the chosen uplinks are shown', async ({
   await mode('Human').click();
   await expect(mode('Via Spine 01')).toBeVisible();
   expect(calls).toEqual([]);
+});
+
+test('the sign-in page offers each configured provider and guest entry on desktop and mobile', async ({
+  page,
+}) => {
+  const providers = ['GitHub', 'Google', 'Apple', 'Microsoft'].map((label) => ({
+    label,
+    href: '/auth/' + label.toLowerCase() + '?go=%2Fkeys',
+  }));
+  await page.route('**/login-test', async (route) => {
+    const response = landingPage({ mode: 'login', providers, tryHref: '/try' });
+    await route.fulfill({
+      body: await response.text(),
+      headers: Object.fromEntries(response.headers),
+    });
+  });
+  await page.goto('/login-test');
+  await expect(
+    page.getByRole('heading', { name: 'Sign in', exact: true }),
+  ).toBeVisible();
+  for (const width of [1280, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const { label, href } of providers) {
+      const link = page.getByRole('link', {
+        name: 'Sign in with ' + label,
+        exact: true,
+      });
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute('href', href);
+      expect(await link.evaluate((a) => a.scrollWidth <= a.clientWidth)).toBe(
+        true,
+      );
+    }
+    await expect(
+      page.getByRole('link', { name: 'Continue without an account' }),
+    ).toHaveAttribute('href', '/try');
+  }
+  expect(
+    await page
+      .locator('.providers img')
+      .evaluateAll((imgs) =>
+        imgs.every((img) => (img as HTMLImageElement).naturalWidth > 0),
+      ),
+  ).toBe(true);
 });

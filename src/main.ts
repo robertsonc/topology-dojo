@@ -7107,7 +7107,7 @@ function wireSignInChip(): void {
   const div = app.querySelector<HTMLElement>('#userDiv');
   if (!chip || !name || !div) return;
   name.textContent = 'Sign in';
-  chip.title = 'Sign in with GitHub';
+  chip.title = 'Sign in';
   chip.setAttribute('aria-label', 'Sign in');
   chip.setAttribute('aria-haspopup', 'dialog');
   chip.classList.add('signed-out');
@@ -7123,7 +7123,7 @@ function wireSignInChip(): void {
   menu.innerHTML =
     `<p class="sip-title" id="signInMessage"></p>` +
     `<p class="hint">Your work stays in this browser until you do. Signing in brings you straight back to it.</p>` +
-    `<a class="btn btn-primary sip-go" id="signInGo" href="/login?go=%2F">Sign in with GitHub</a>`;
+    `<a class="btn btn-primary sip-go" id="signInGo" href="/login?go=%2F">Continue to sign in</a>`;
   const message = menu.querySelector<HTMLElement>('#signInMessage')!;
   document.body.appendChild(menu);
 
