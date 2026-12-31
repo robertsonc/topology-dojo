@@ -29,6 +29,7 @@ import { pageFramedForExport } from '../render/content-bounds.js';
 import type { LinkConfig } from '../vendor/topology-ds.js';
 import { addsToNetwork } from './intent.js';
 import {
+  asksForSeveral,
   likeOthers,
   onlyConnects,
   refuseLinkFields,
@@ -536,6 +537,10 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         turn.place(page.id, id, how);
       });
 
+      // A model takes "2 hubs" for two links to each of them.
+      const several =
+        options.request === undefined || asksForSeveral(options.request);
+      const timesOf = (count = 1): number => (several ? count : 1);
       const isNew = (id: string): boolean =>
         !before?.nodes.some((n) => n.id === id);
       /** Links that are as those of like devices are. */
@@ -553,14 +558,14 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         const like = likeOthers(page, linksBefore, { from, to }, isNew);
         const isEnd = ({ id }: { id: string }) => id === from || id === to;
         // "line" is also what a model writes when nothing was said.
-        const said =
+        const typeSaid =
           given !== 'line' ||
           saysPlainLink(
             options.request ?? '',
             page.nodes.filter(isEnd),
             page.nodes.filter((node) => !isEnd(node)),
           );
-        const follows = like && (!said || like.type === given);
+        const follows = like && (!typeSaid || like.type === given);
         let link = {
           ...fieldsOf(item, 'id', 'count'),
           type: follows ? like.type : given,
@@ -569,14 +574,14 @@ export function editTools(options: EditToolOptions): ToolDef[] {
         } as LinkConfig;
         if (follows) {
           // Drawn the way theirs are, but a flow goes where it was said to.
-          const turn = !like.starts && given !== 'flow';
-          if (turn) link = turned(link);
+          const reversed = !like.starts && given !== 'flow';
+          if (reversed) link = turned(link);
           const look = { ...like.fields, from: '', to: '' } as LinkConfig;
           const {
             from: _f,
             to: _t,
             ...fields
-          } = like.starts || turn ? look : turned(look);
+          } = like.starts || reversed ? look : turned(look);
           link = { ...fields, ...link };
         }
         link.id = wanted || `${link.from}-${link.to}`;
@@ -631,22 +636,24 @@ export function editTools(options: EditToolOptions): ToolDef[] {
           pair(there) === pair(link) &&
           agrees(there, link);
         // Listed again with more about it, such as a label.
-        for (const drawn of page.links.filter(again).slice(0, item.count ?? 1))
+        for (const drawn of page.links
+          .filter(again)
+          .slice(0, timesOf(item.count)))
           Object.assign(drawn, {
             ...(drawn.from === link.from ? link : turned(link)),
             id: drawn.id,
           });
         draw(
           link,
-          item.count ?? 1,
+          timesOf(item.count),
           (there) => again(there) || sameLink(there, link),
         );
       });
-      mistakes.each(given.mesh, 'mesh', ({ from, to, type, count = 1 }) => {
+      mistakes.each(given.mesh, 'mesh', ({ from, to, type, count }) => {
         for (const a of from)
           for (const b of to) {
             const link = linkOf({ from: a, to: b, type });
-            draw(link, count, (there) =>
+            draw(link, timesOf(count), (there) =>
               older.has(there.id)
                 ? sameLink(there, link)
                 : there.type === link.type && pair(there) === pair(link),

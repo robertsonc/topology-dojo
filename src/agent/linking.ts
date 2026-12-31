@@ -37,7 +37,16 @@ const kindOf = (node: { id: string; label?: string }): string =>
  */
 export const onlyConnects = (request: string): boolean =>
   /\b(connect|add|attach|hook)\b/i.test(request) &&
-  !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|rather|not|no longer|swap|change|away|from)\b/i.test(
+  !/\b(mov(e|es|ed|ing)|re-?(home|cable|route|connect|point|attach|wire|direct|place)\w*|disconnect\w*|instead|rather|not|no longer|swap|change|away)\b/i.test(
+    request,
+  );
+
+/**
+ * Whether a request asks for more than one link between the same two devices:
+ * "two parallel tunnels", and not "two more spokes with tunnels".
+ */
+export const asksForSeveral = (request: string): boolean =>
+  /\b(parallel|dual|doubled?|triple|twice|redundant(ly)?|bundled?|lag|port[- ]?channels?|(\d+|two|three|four|five|six|seven|eight|both|several|multiple|pairs? of|second|another|extra|additional|more)( (?!(to|of|in|at|on|for|from|with|and|or|the|each|spokes?|hubs?|branch|branches|sites?|leaves|leafs?|spines?|switch|switches|routers?|servers?|firewalls?|devices?)\b)[\w-]+){0,3} (links?|tunnels?|cables?|connections?|uplinks?|lines?|circuits?))\b/i.test(
     request,
   );
 

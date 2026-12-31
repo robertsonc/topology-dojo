@@ -665,6 +665,7 @@ describe('a request that adds to a network', () => {
     'Add a new spoke to the 2 DCs',
     'Connect 3 more branches to both hubs in all data centers',
     'Add 2 leaves to DC1',
+    'Add a spoke to our 2 London data centers',
     'Add a spoke to the network',
     'Add 3 switches and connect them to each data center',
   ])('is told: %s', (request) => {

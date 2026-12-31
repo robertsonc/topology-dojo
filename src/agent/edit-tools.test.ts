@@ -20,7 +20,7 @@ import {
   WRITE_TOOL,
   type ChatToolboxOptions,
 } from './chat-tools.js';
-import { saysPlainLink } from './linking.js';
+import { asksForSeveral, onlyConnects, saysPlainLink } from './linking.js';
 import { SYSTEM_PROMPT } from './prompt.js';
 import { TurnWorkspace } from './turn-workspace.js';
 
@@ -844,6 +844,10 @@ describe('a link that is there', () => {
     ).toBe(true);
   });
 
+  it('is not moved by saying which ends a new one has', () => {
+    expect(onlyConnects('Add a link from S2 to S1')).toBe(true);
+  });
+
   it.each([
     'Move the uplink of S2 from R1 to S1',
     'Reconnect S2 to S1',
@@ -1059,6 +1063,41 @@ describe('a new link where like devices are linked already', () => {
       toPort: 's',
       color: '#123456',
     });
+  });
+
+  it.each([
+    ['Add one more spoke connected to all the hubs', 4],
+    ['Add two more spokes with tunnels to the 2 hubs in each DC', 4],
+    ['Add a spoke with two tunnels to each hub', 8],
+    ['Add a spoke with redundant links to the hubs', 8],
+  ])('is there as often as was asked for: %s', async (request, count) => {
+    expect(asksForSeveral(request)).toBe(count > 4);
+    for (const links of [
+      { links: each({ count: 2 }) },
+      { mesh: [{ ...mesh()[0], count: 2 }] },
+    ]) {
+      const { call, page } = openFabric({ request });
+      await call('add_elements', { nodes: [spoke], ...links });
+      expect(ofSpoke(page(), 'spoke-19')).toHaveLength(count);
+    }
+  });
+
+  it('leaves a branch out of the zone of the spokes beside it', async () => {
+    const { call, page, turn } = openFabric();
+    turn.edit((document) => {
+      document.pages[1]!.zones.push({
+        id: 'west',
+        label: 'West',
+        nodes: fabric.spokes,
+      });
+    }, 'p2');
+    await call('add_elements', {
+      nodes: [{ ...spoke, label: 'Denver', type: 'branchoffice' }],
+      mesh: mesh(),
+      zones: [{ label: 'East', nodes: ['spoke-19'] }],
+    });
+    const inside = page().zones.filter((z) => z.nodes.includes('spoke-19'));
+    expect(inside.map((z) => z.label)).toEqual(['East']);
   });
 
   it('tells every one of several what is said of them later', async () => {

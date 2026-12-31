@@ -333,7 +333,8 @@ function fitIn(
     for (const zone of ideal.inLine ? page.zones : [])
       // A fifth leaf belongs to the zone the four are in.
       if (
-        !zone.nodes.includes(next.nodes[0]!.id) &&
+        !page.zones.some((z) => z.nodes.includes(next.nodes[0]!.id)) &&
+        ideal.inLine!.every((other) => other.type === next.nodes[0]!.type) &&
         ideal.inLine!.every((other) => zone.nodes.includes(other.id))
       )
         zone.nodes = [...zone.nodes, next.nodes[0]!.id];
