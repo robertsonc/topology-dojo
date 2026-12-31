@@ -204,6 +204,25 @@ describe('check-wrangler-env: synthetic fixtures', () => {
     expect(codesOf(violations)).toContain('client-id-shared');
   });
 
+  it.each(['GOOGLE', 'APPLE', 'MICROSOFT'])(
+    'isolates optional %s credentials',
+    (provider) => {
+      const config = validConfig();
+      const client = provider + '_CLIENT_ID';
+      Object.assign(config.vars, { [client]: 'shared' });
+      expect(checkWranglerConfig(config)).toEqual([]);
+      Object.assign(config.env.staging.vars, {
+        [client]: 'shared',
+        [provider === 'APPLE'
+          ? 'APPLE_PRIVATE_KEY'
+          : provider + '_CLIENT_SECRET']: 'example',
+      });
+      expect(codesOf(checkWranglerConfig(config))).toEqual(
+        expect.arrayContaining(['client-id-shared', 'auth-secret-in-vars']),
+      );
+    },
+  );
+
   it('flags a missing Durable Object binding in env.staging', () => {
     const config = structuredClone(validConfig());
     config.env.staging.durable_objects.bindings =

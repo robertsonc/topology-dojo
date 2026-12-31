@@ -2,7 +2,7 @@
  * Per-owner `TOPOLOGY_REGISTRY` addressing.
  *
  * New private-draft registries and workspace directories share the stable
- * `user-id:<numeric-uid>` Durable Object name. The pre-uid `user:<login>`
+ * `user-id:<uid>` Durable Object name. The pre-uid `user:<login>`
  * name is a read-only migration source: login is display metadata and must
  * never be used as a storage key.
  */
@@ -20,12 +20,12 @@ export function legacyRegistryName(login: string): string {
 
 export interface RegistryIdentity {
   /**
-   * Stable GitHub numeric id as used by session/workspace (`uid`).
+   * Stable account id as used by session/workspace (`uid`).
    * Preferred when both `uid` and `id` are present.
    */
   uid?: string | number;
   /**
-   * Stable GitHub numeric id as used by MCP OAuth `props` (`props.id`).
+   * Stable account id as used by MCP OAuth `props` (`props.id`).
    * Alias of `uid` — real MCP sessions do not set `uid`.
    */
   id?: string | number;
@@ -54,7 +54,7 @@ function presentOwnerId(
 
 /**
  * Resolve the authenticated owner for registry addressing. Accepts session
- * `uid` or MCP OAuth `props.id` (same numeric GitHub identity). Fails closed
+ * `uid` or MCP OAuth `props.id` (same account identity). Fails closed
  * without either — login is never a substitute key.
  */
 export function registryOwnerId(identity: RegistryIdentity): string {
@@ -98,7 +98,7 @@ export async function openOwnerRegistry<T extends DocStorage, Id>(
 ): Promise<T> {
   const uid = registryOwnerId(identity);
   const current = ns.get(ns.idFromName(currentRegistryName(uid)));
-  if (identity.login)
+  if (identity.login && /^\d+$/.test(uid))
     await migrateLegacyDrafts(
       current,
       ns.get(ns.idFromName(legacyRegistryName(identity.login))),

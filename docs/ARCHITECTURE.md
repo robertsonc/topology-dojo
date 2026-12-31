@@ -331,13 +331,16 @@ onto an `McpServer` (return value → MCP text content, thrown errors → `isErr
   `applyChatTurn`. `/api/agent/*` (`worker/agent-api.ts`) takes a session
   cookie from the deployment's own origin and nothing else. The MCP tool list
   does not change. Gated by `IN_UI_AGENT_ENABLED`.
-- **Identity:** new workspace directories and document addresses use GitHub's
-  stable numeric user id. The old login-keyed registry is read only as a lazy
-  migration source. `worker/index.ts` wraps the surfaces in OAuth 2.1 / GitHub
-  sign-in and serves static assets. The provider options (S256 PKCE only) are
+- **Identity:** browser and MCP sign-in share `worker/identity.ts`. GitHub
+  retains its numeric IDs and exclusive access to legacy login-keyed drafts.
+  Google, Apple and Microsoft use a provider prefix, an underscore and the
+  base64url SHA-256 digest of the JSON array of canonical issuer and subject.
+  Colons are reserved by the MCP token format. Display names and email
+  addresses never link accounts. `worker/index.ts` wraps the surfaces in
+  OAuth 2.1 and serves static assets. The provider options (S256 PKCE only) are
   in `worker/oauth-options.ts`. `/authorize` shows a consent page and keeps
   the parsed request server-side in `OAUTH_KV` for ten minutes, bound to the
-  browser by an HttpOnly cookie that `/callback` must match
+  browser by an HttpOnly cookie that the provider callback must match
   (`worker/mcp-authorize.ts`). Grants carry a grant version, and the `/mcp`
   handler (`onlyCurrentGrants`) serves only current grants and API-key
   sessions. `/connections` and `/api/connections` list and revoke a user's

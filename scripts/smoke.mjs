@@ -343,7 +343,10 @@ function looksLikeAppShell(body) {
 
 /** True for the landing page's guest front door (primary CTA → /try). */
 function looksLikeFrontDoor(body) {
-  return body.includes('href="/try"') && body.includes('Sign in with GitHub');
+  return (
+    body.includes('href="/try"') &&
+    (body.includes('Sign in with GitHub') || body.includes('href="/login"'))
+  );
 }
 
 /**

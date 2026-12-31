@@ -63,7 +63,7 @@ export const API_KEY_EXPIRY_DAYS = [30, 90, 365] as const;
 /** The stored record. `secretHash` is hex SHA-256 of the secret half only. */
 export interface ApiKeyRecord {
   keyId: string;
-  /** GitHub numeric id as a string — the same tenancy key as OAuth sessions. */
+  /** Stable account ID — the same tenancy key as OAuth sessions. */
   uid: string;
   login: string;
   name?: string;

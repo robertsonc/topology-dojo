@@ -8,7 +8,7 @@
  * an OAuth grant produces (`{ id, login, name }`) plus `auth: 'api_key'` and
  * the key's `scopes`, so every downstream identity decision — registry
  * addressing, rate limits, share ownership, the live-data allowlist — keys on
- * the GitHub uid exactly as before. Nothing else in the Worker learns a new
+ * the account uid exactly as before. Nothing else in the Worker learns a new
  * identity concept.
  *
  * Storage splits by consistency need:
@@ -210,7 +210,7 @@ const KV_MIN_TTL_SEC = 60;
 
 /** What `/mcp` sees as `this.props` for an API-key session. */
 export interface ApiKeyPrincipal {
-  id: number;
+  id: number | string;
   login: string;
   name?: string;
   auth: 'api_key';
@@ -632,8 +632,8 @@ export async function resolveApiKey(
   const hash = await hashSecret(parsed.secret);
   if (!timingSafeEqual(hash, record.secretHash)) return null;
   if (isApiKeyExpired(record, nowMs)) return null;
-  const id = Number(record.uid);
-  if (!Number.isFinite(id)) return null;
+  const id = /^\d+$/.test(record.uid) ? Number(record.uid) : record.uid;
+  if (!validPrincipalId(id)) return null;
   await touchUsage(kv, record.keyId, nowMs);
   return {
     id,
@@ -710,11 +710,18 @@ export async function resolveApiKeyToken(input: {
   return { props: principal };
 }
 
+function validPrincipalId(id: unknown): id is number | string {
+  return typeof id === 'number'
+    ? Number.isSafeInteger(id) && id > 0
+    : typeof id === 'string' &&
+        /^(google|apple|microsoft)_[A-Za-z0-9_-]{43}$/.test(id);
+}
+
 /** The API-key principal behind `props`, or undefined for an OAuth session. */
 export function apiKeyPrincipal(props: unknown): ApiKeyPrincipal | undefined {
   const p = props as Partial<ApiKeyPrincipal> | null | undefined;
   if (!p || p.auth !== 'api_key') return undefined;
-  if (typeof p.id !== 'number' || typeof p.login !== 'string') return undefined;
+  if (!validPrincipalId(p.id) || typeof p.login !== 'string') return undefined;
   return {
     id: p.id,
     login: p.login,

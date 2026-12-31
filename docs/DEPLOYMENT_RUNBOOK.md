@@ -55,6 +55,64 @@ Populate this table in the private operator record. Do not commit secret values.
 The staging KV ids must differ from production. The staging GitHub OAuth App
 must not accept the production callback URL, and vice versa.
 
+## Optional sign-in providers
+
+Keep the existing GitHub app, `/callback` and session signing secret. Register
+separate **web** clients for each environment. Use the exact HTTPS origin
+from that environment's `PUBLIC_BASE_URL` followed by the path below. Each
+callback serves both the editor and hosted MCP. No extra MCP redirect belongs
+in the upstream registration.
+
+| Provider                                                                                                 | Callback path         | Public Worker vars                                 | Worker secrets            |
+| -------------------------------------------------------------------------------------------------------- | --------------------- | -------------------------------------------------- | ------------------------- |
+| [Google](https://developers.google.com/identity/openid-connect/openid-connect)                           | `/callback/google`    | `GOOGLE_CLIENT_ID`                                 | `GOOGLE_CLIENT_SECRET`    |
+| [Apple](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/) | `/callback/apple`     | `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` | `APPLE_PRIVATE_KEY`       |
+| [Microsoft](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app)           | `/callback/microsoft` | `MICROSOFT_CLIENT_ID`                              | `MICROSOFT_CLIENT_SECRET` |
+
+- Use [separate Google Cloud projects](https://developers.google.com/identity/protocols/oauth2/policies)
+  for staging and production. Under Google Auth Platform, configure Branding
+  and choose External for public accounts. Keep staging in Testing and add
+  test accounts under Audience. In Clients, create a Web application with
+  the exact authorized redirect URI below. Leave JavaScript origins empty.
+  [Save the secret when the client is created](https://support.google.com/cloud/answer/15549257).
+- Check [Apple’s web sign-in prerequisites](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple)
+  first. Apple specifies an existing App Store app using Sign in with Apple.
+  If unavailable, leave Apple disabled. Otherwise associate the Services ID
+  with that primary App ID. Use the Services ID as the client ID. Register the domain and
+  return URL. Store the full PEM contents of the Sign in with Apple `.p8`
+  key as a multiline secret. The Worker signs a five-minute client secret
+  on demand. It requests no name or email scopes and uses a query callback.
+- For Microsoft, register a Web redirect and support organizational and
+  personal Microsoft accounts for the common v2 endpoint. Use the application
+  ID and the secret **value**. Renew the secret before its expiry.
+- Google and Microsoft request `openid profile`. The app uses the verified
+  issuer and subject to identify an account. A replacement registration can
+  change the subject. Rotate credentials on the existing client to preserve
+  access. Accounts never merge automatically across providers.
+
+The callback URLs to register for the origins in this checkout are listed below.
+Use only the matching environment's column for each registration.
+
+| Provider  | Staging                                                                        | Production                                                 |
+| --------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| Google    | `https://topology-dojo-staging.robertson-corey.workers.dev/callback/google`    | `https://topology-dojo.harnessed.cloud/callback/google`    |
+| Apple     | `https://topology-dojo-staging.robertson-corey.workers.dev/callback/apple`     | `https://topology-dojo.harnessed.cloud/callback/apple`     |
+| Microsoft | `https://topology-dojo-staging.robertson-corey.workers.dev/callback/microsoft` | `https://topology-dojo.harnessed.cloud/callback/microsoft` |
+
+Place public values under `env.staging.vars` or production `vars` in
+`wrangler.jsonc`. Set secrets on the corresponding Worker in Cloudflare.
+Run `npm run check:wrangler`. A method appears only when its settings are
+present. Removing its client ID disables new sign-ins without revoking
+existing sessions, grants or API keys. No database migration is needed.
+
+Before enabling a provider in production, test on staging. Open
+`/login?go=%2Fconnections`, cancel once, then complete sign-in and verify the
+return path. Save a disposable diagram, reconnect an MCP client with the
+same provider and confirm it sees that diagram. Check that another provider
+cannot see it and that returning to GitHub still opens the original GitHub
+account. Confirm guest entry and logout. Automated tests use simulated
+provider responses and cannot verify live registrations.
+
 ## Live-data fabric tools (blast radius)
 
 The seven live-data MCP tools (`describe_data_source`, `list_appliances`,
@@ -64,7 +122,7 @@ The seven live-data MCP tools (`describe_data_source`, `list_appliances`,
 and **never** appears in tool arguments or tool results. The grant is
 otherwise all-or-nothing per deployment.
 
-**Blast radius when enabled.** Any GitHub user who completes OAuth on that
+**Blast radius when enabled.** Any user who completes OAuth on that
 Worker can query the connected fabric from an MCP session — appliances,
 tunnels, overlay / business-intent policies, and flow tables. There is no
 per-session credential and no per-tool scope: one key covers the whole

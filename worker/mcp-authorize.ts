@@ -4,10 +4,10 @@
  *
  *   GET  /authorize  → validate the client's request, keep it server-side
  *                      under a random flow key, and show our consent page
- *                      (or go straight to GitHub when this signed-in user
+ *                      (or go straight to the provider when this signed-in user
  *                      already approved this client)
  *   POST /authorize  → the consent decision (CSRF token + flow cookie)
- *   GET  /callback   → GitHub redirect back (state = the flow key); the
+ *   GET  /callback   → Provider redirect back (state = the flow key); the
  *                      browser's flow cookie must match, the flow record is
  *                      single use, and only then is the grant issued
  *   GET  /api/connections, DELETE /api/connections/:grantId → list / revoke
@@ -15,7 +15,7 @@
  * Storage (`OAUTH_KV`, alongside the provider's own `client:` / `grant:` /
  * `token:` records):
  *   `mcpflow:<key>`              one pending authorization, 10-minute TTL
- *   `mcpconsent:<uid>:<client>`  this GitHub user approved this client
+ *   `mcpconsent:<uid>:<client>`  this user approved this client
  */
 import type {
   AuthRequest,
@@ -23,6 +23,15 @@ import type {
   GrantSummary,
 } from '@cloudflare/workers-oauth-provider';
 import type { WorkerEnv } from './env.js';
+import {
+  accountProvider,
+  beginLogin,
+  enabledProviders,
+  finishLogin,
+  randomKey,
+  type Provider,
+  type LoginFlow,
+} from './identity.js';
 import { currentUser } from './auth.js';
 import { parseCookies } from '../src/server/session.js';
 import { timingSafeEqual } from '../src/server/api-key.js';
@@ -48,24 +57,9 @@ interface FlowRecord {
   /** The user approved this client on our consent page in this flow. */
   consented: boolean;
   /** Consent was skipped because this signed-in user approved before; the
-   * GitHub identity at the callback must be the same user. */
+   * provider identity at the callback must be the same user. */
   preapprovedUid?: string;
-}
-
-interface GitHubToken {
-  access_token?: string;
-}
-interface GitHubUser {
-  id: number;
-  login: string;
-  name: string | null;
-}
-
-function randomKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(32));
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  login?: LoginFlow;
 }
 
 function esc(s: string): string {
@@ -117,17 +111,24 @@ function saveFlow(env: WorkerEnv, key: string, flow: FlowRecord) {
   });
 }
 
-function githubRedirect(request: Request, env: WorkerEnv, key: string) {
-  const gh = new URL('https://github.com/login/oauth/authorize');
-  gh.searchParams.set('client_id', env.GITHUB_CLIENT_ID);
-  gh.searchParams.set('redirect_uri', new URL('/callback', request.url).href);
-  gh.searchParams.set('scope', 'read:user');
-  // Only the opaque flow key leaves the Worker; the request stays in KV.
-  gh.searchParams.set('state', key);
+async function providerRedirect(
+  request: Request,
+  env: WorkerEnv,
+  key: string,
+  flow: FlowRecord,
+  provider: Provider,
+) {
+  const { location, flow: login } = await beginLogin(
+    request,
+    env,
+    provider,
+    key,
+  );
+  await saveFlow(env, key, { ...flow, login });
   return new Response(null, {
     status: 302,
     headers: {
-      location: gh.href,
+      location,
       'set-cookie': flowCookie(key, FLOW_TTL_SEC),
       'cache-control': 'no-store',
     },
@@ -180,17 +181,19 @@ export async function handleAuthorize(
   };
 
   const user = await currentUser(request, env);
+  const providers = enabledProviders(env);
+  const selected = user ? accountProvider(user.uid) : 'github';
   if (
     user &&
+    providers.some((p) => p.id === selected) &&
     (await env.OAUTH_KV.get(consentKey(user.uid, authRequest.clientId)))
   ) {
     flow.preapprovedUid = user.uid;
-    await saveFlow(env, key, flow);
-    return githubRedirect(request, env, key);
+    return providerRedirect(request, env, key, flow, selected);
   }
 
   await saveFlow(env, key, flow);
-  return consentPage(client, authRequest, flow.csrf, key);
+  return consentPage(client, authRequest, flow.csrf, key, providers, selected);
 }
 
 async function handleConsentDecision(
@@ -226,32 +229,39 @@ async function handleConsentDecision(
   }
   const decision = form.get('decision');
   if (decision === 'approve') {
+    const selected = form.get('provider') ?? 'github';
+    const provider = enabledProviders(env).find((p) => p.id === selected);
+    if (!provider || flow.login) return text('Invalid sign-in choice', 400);
     flow.consented = true;
-    await saveFlow(env, key, flow);
-    return githubRedirect(request, env, key);
+    return providerRedirect(request, env, key, flow, provider.id);
   }
   if (decision === 'cancel') {
     await env.OAUTH_KV.delete(FLOW_PREFIX + key);
-    // The redirect URI was checked against the client's registration.
-    const to = new URL(flow.request.redirectUri);
-    to.searchParams.set('error', 'access_denied');
-    if (flow.request.state) to.searchParams.set('state', flow.request.state);
-    return new Response(null, {
-      status: 302,
-      headers: {
-        location: to.href,
-        'set-cookie': flowCookie('', 0),
-        'cache-control': 'no-store',
-      },
-    });
+    return denyAuthorization(flow);
   }
   return text('Bad consent decision', 400);
+}
+
+function denyAuthorization(flow: FlowRecord): Response {
+  // The redirect URI was checked against the client's registration.
+  const to = new URL(flow.request.redirectUri);
+  to.searchParams.set('error', 'access_denied');
+  if (flow.request.state) to.searchParams.set('state', flow.request.state);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: to.href,
+      'set-cookie': flowCookie('', 0),
+      'cache-control': 'no-store',
+    },
+  });
 }
 
 /** `/callback` for the MCP flow (the browser login uses `web.` states). */
 export async function handleMcpCallback(
   request: Request,
   env: WorkerEnv,
+  provider: Provider,
 ): Promise<Response> {
   const url = new URL(request.url);
   const code = url.searchParams.get('code');
@@ -260,46 +270,20 @@ export async function handleMcpCallback(
     text('Bad or expired authorization state', 400, {
       'set-cookie': flowCookie('', 0),
     });
-  if (!code || !state || !FLOW_KEY_RE.test(state)) return bad();
+  if (!state || !FLOW_KEY_RE.test(state)) return bad();
   const key = cookieFlowKey(request);
   if (!key || !timingSafeEqual(key, state)) return bad();
   const flow = await loadFlow(env, key);
-  if (!flow) return bad();
+  if (!flow || flow.login?.provider !== provider) return bad();
   // Single use: whatever happens next, this flow cannot be completed again.
   await env.OAUTH_KV.delete(FLOW_PREFIX + key);
   if (!flow.consented && !flow.preapprovedUid) return bad();
 
-  const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
-    method: 'POST',
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({
-      client_id: env.GITHUB_CLIENT_ID,
-      client_secret: env.GITHUB_CLIENT_SECRET,
-      code,
-      redirect_uri: new URL('/callback', request.url).href,
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  let token: GitHubToken = {};
-  try {
-    token = (await tokenRes.json()) as GitHubToken;
-  } catch {
-    // non-JSON upstream response: handled by the guard below
-  }
-  if (!token.access_token) {
-    return text('GitHub authorization failed', 401);
-  }
-  const userRes = await fetch('https://api.github.com/user', {
-    headers: {
-      authorization: `Bearer ${token.access_token}`,
-      accept: 'application/vnd.github+json',
-      'user-agent': 'topology-dojo',
-    },
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!userRes.ok) return text('Could not read GitHub profile', 401);
-  const user = (await userRes.json()) as GitHubUser;
-  const uid = String(user.id);
+  if (url.searchParams.has('error')) return denyAuthorization(flow);
+  if (!code) return bad();
+  const user = await finishLogin(request, env, flow.login, code);
+  if (!user) return text('Authorization failed. Please sign in again.', 401);
+  const uid = user.uid;
   const clientId = flow.request.clientId;
 
   if (flow.consented) {
@@ -311,10 +295,10 @@ export async function handleMcpCallback(
     flow.preapprovedUid !== uid ||
     !(await env.OAUTH_KV.get(consentKey(uid, clientId)))
   ) {
-    // Consent was skipped for a different signed-in user than the GitHub
+    // Consent was skipped for a different signed-in user than the provider
     // account that came back; this account has not approved the client.
     return text(
-      'This GitHub account has not approved this app; start again from your app',
+      'This account has not approved this app; start again from your app',
       403,
       { 'set-cookie': flowCookie('', 0) },
     );
@@ -327,7 +311,7 @@ export async function handleMcpCallback(
     metadata: { label: user.login },
     scope: flow.request.scope,
     props: {
-      id: user.id,
+      id: provider === 'github' ? Number(uid) : uid,
       login: user.login,
       name: user.name,
       grantVersion: MCP_GRANT_VERSION,
@@ -348,6 +332,8 @@ function consentPage(
   authRequest: AuthRequest,
   csrf: string,
   key: string,
+  providers: ReturnType<typeof enabledProviders>,
+  selected: Provider,
 ): Response {
   const name = esc(client.clientName?.trim() || 'An unnamed app');
   const target = esc(redirectLabel(authRequest.redirectUri));
@@ -372,6 +358,8 @@ function consentPage(
   code { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .warn { color: var(--warn); }
   .row { display:flex; gap:10px; margin-top:20px; }
+  a { color: var(--accent); }
+  select { font:inherit; padding:6px; margin-left:8px; }
   button { padding:9px 16px; border-radius:6px; border:1px solid var(--line); background:#222734; color:var(--fg); cursor:pointer; font:inherit; }
   button.primary { background: var(--accent); color:#04130b; border-color: transparent; font-weight:600; }
 </style>
@@ -383,14 +371,21 @@ function consentPage(
     <p><b>${name}</b> is asking to use the Topology Dojo MCP tools as you:
     read and change your drafts and, where your account allows, publish
     share links and work in shared workspaces.</p>
-    <p>After you approve, GitHub asks you to sign in, and you are sent back
+    <p>After you approve, sign in with the account you use for your diagrams. You will return
     to <code>${target}</code>.</p>
     <p class="warn">The app chose its own name. Approve only if you started
     this connection and recognise that address.</p>
     <p>Client ID <code>${clientId}</code>. You can disconnect it later from
     <code>/connections</code>.</p>
+    <p><a href="/privacy/" target="_blank" rel="noreferrer">Privacy Policy</a></p>
     <form method="post" action="/authorize">
       <input type="hidden" name="csrf" value="${esc(csrf)}">
+      ${
+        providers.length > 1
+          ? `<label>Sign in with <select name="provider">${providers.map(({ id, label }) => `<option value="${id}"${id === selected ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+      <p>Each sign-in method has its own diagrams.</p>`
+          : ''
+      }
       <div class="row">
         <button type="submit" class="primary" name="decision" value="approve">Approve</button>
         <button type="submit" name="decision" value="cancel">Cancel</button>

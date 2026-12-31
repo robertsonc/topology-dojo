@@ -2,8 +2,8 @@
  * The OAuthProvider's "default handler": everything that isn't the protected
  * MCP API route or the provider's own token/registration endpoints. That is:
  *
- *   GET|POST /authorize     → our consent page for an MCP client, then GitHub
- *   GET /callback           → GitHub redirect back; issue the MCP grant
+ *   GET|POST /authorize     → our consent page for an MCP client, then sign-in
+ *   GET /callback[/provider] → provider redirect back; issue the MCP grant
  *   /connections, /api/connections → list / revoke the user's MCP grants
  *   GET /api/topology/:id    → a published share snapshot (public, from KV)
  *   DELETE /api/topology/:id → owner-only revoke of that snapshot
@@ -11,10 +11,10 @@
  *   GET /  (first anonymous visit) → the landing page
  *   /v/:id and everything else → the static SPA (env.ASSETS), signed in or not
  *
- * GitHub is the upstream identity provider. GitHub's own screen only covers
- * our GitHub app, not which MCP client receives the grant, so the MCP flow
- * shows its own consent page first (`worker/mcp-authorize.ts`).
+ * The upstream sign-in does not authorize an MCP client. We show our
+ * own consent page first (worker/mcp-authorize.ts).
  */
+import { enabledProviders } from './identity.js';
 import { CSP } from './csp.js';
 import { isCatalogAssetPath } from '../src/catalog/loader.js';
 import {
@@ -26,7 +26,6 @@ import {
 import {
   completeWebLogin,
   currentUser,
-  frontDoorPage,
   guestCookie,
   handleLogout,
   handleMe,
@@ -494,9 +493,29 @@ async function route(
 
   // Browser login flow (separate from the MCP OAuth flow below).
   if (pathname === '/login')
-    return loginPage(url.searchParams.get('go') ?? '/');
+    return loginPage(env, url.searchParams.get('go') ?? '/');
   if (pathname === TRY_PATH) return handleTry();
-  if (pathname === '/auth/github') return startWebLogin(request, env);
+  // Each upstream has a distinct callback. The signed cookie or MCP flow
+  // record must independently agree on both provider and state.
+  if (
+    pathname.startsWith('/auth/') ||
+    pathname.startsWith('/callback/') ||
+    pathname === '/callback'
+  ) {
+    if (request.method !== 'GET') return methodNotAllowed();
+    const start = pathname.startsWith('/auth/');
+    const name =
+      pathname === '/callback'
+        ? 'github'
+        : pathname.slice((start ? '/auth/' : '/callback/').length);
+    const provider = enabledProviders(env).find((p) => p.id === name);
+    if (!provider || pathname === '/callback/github')
+      return new Response('Not Found\n', { status: 404 });
+    if (start) return startWebLogin(request, env, provider.id);
+    return isWebCallback(url.searchParams.get('state'))
+      ? completeWebLogin(provider.id, request, env, ctx)
+      : handleMcpCallback(request, env, provider.id);
+  }
   if (pathname === '/logout') return handleLogout();
   if (pathname === '/api/me') return handleMe(request, env);
   // Health/readiness: handled before the document-navigation front-door
@@ -572,14 +591,7 @@ async function route(
     return handleAdminApi(request, env);
   }
 
-  // MCP OAuth provider flow. `/callback` is shared: the browser login uses a
-  // `web.`-prefixed state, the MCP client flow does not.
   if (pathname === '/authorize') return handleAuthorize(request, env);
-  if (pathname === '/callback') {
-    return isWebCallback(url.searchParams.get('state'))
-      ? completeWebLogin(request, env, ctx)
-      : handleMcpCallback(request, env);
-  }
 
   // Public share snapshot API (backs the read-only /v/:id view). GET is
   // unauthenticated on purpose; DELETE is owner-only revoke.
@@ -614,7 +626,7 @@ async function route(
     const isSharedView = pathname === '/v' || pathname.startsWith('/v/');
     if (pathname === '/' && !isReturningGuest(request)) {
       const user = await currentUser(request, env);
-      if (!user) return frontDoorPage();
+      if (!user) return loginPage(env, '/', 'front');
     }
     // A share link drops the visitor into the editor (the app then rewrites
     // the URL to `/`), so remember them as a guest: a refresh must reopen

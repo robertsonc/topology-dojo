@@ -146,11 +146,11 @@ export function openConnectAgent(
         <button type="button" class="icon-btn" aria-label="Close" title="Close (Esc)">${icon('x')}</button>
       </div>
       <div class="dialog-body scroll-slim">
-        <p>Review permissions and sign in with the GitHub account you use for your diagrams.
+        <p>Review permissions and sign in with the account you use for your diagrams.
         Connected clients can read your cloud workspaces and propose changes.
         Direct edits require a separate 10-minute page lease.</p>
         <div class="connect-endpoint card">
-          <div><h3 class="section-label">${base === STAGING ? 'Staging · ' : ''}Streamable HTTP · GitHub OAuth</h3>
+          <div><h3 class="section-label">${base === STAGING ? 'Staging · ' : ''}Streamable HTTP · OAuth</h3>
           <code class="data">${url}</code></div>
           <button type="button" class="btn">Copy server URL</button>
         </div>

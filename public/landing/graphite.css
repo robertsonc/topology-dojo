@@ -253,6 +253,26 @@ h1 em {
   margin-top: 32px;
   flex-wrap: wrap;
 }
+.actions.providers {
+  display: grid;
+  max-width: 320px;
+  gap: 10px;
+  margin-top: 24px;
+}
+.providers .provider {
+  min-height: 44px;
+  font:
+    500 15px Inter,
+    sans-serif;
+  color: #1f1f1f;
+  background: white;
+  border: none;
+  padding: 0 12px;
+  border-radius: 6px;
+}
+.provider:hover {
+  box-shadow: 0 0 0 3px var(--accent);
+}
 .hint {
   margin-top: 16px;
   color: var(--muted);
@@ -663,6 +683,9 @@ body:has(dialog[open]) {
     grid-template-columns: 1fr;
     gap: 36px;
     padding-block: 42px;
+  }
+  .actions.providers {
+    margin-inline: auto;
   }
   .intro {
     text-align: center;

@@ -21,11 +21,13 @@ browser.
 
 **Hosted editor:** <https://topology-dojo.harnessed.cloud> — no sign-up
 needed to draw, template, validate and export (the document stays in your
-browser). Sign in with GitHub for cloud diagrams, sharing, hosted MCP,
-authoring preferences and API keys where enabled.
+browser). Sign in for cloud diagrams, sharing, hosted MCP, authoring
+preferences and API keys where enabled. GitHub is the default. Deployments
+can also [enable Google, Apple and Microsoft](docs/DEPLOYMENT_RUNBOOK.md#optional-sign-in-providers).
+Each method has its own account. Use the same method in your editor and MCP client.
 
 **Hosted MCP server:** add `https://topology-dojo.harnessed.cloud/mcp` to your
-MCP client as a remote (Streamable HTTP) server. Sign-in is GitHub OAuth in the
+MCP client as a remote (Streamable HTTP) server. Sign-in uses OAuth in the
 browser, after a consent page that names the client; there is no key to paste.
 In Claude Code:
 
@@ -185,8 +187,7 @@ e2e/           Playwright browser tests
 
 The editor is one client of `src/api`; the MCP server is another. Hosted, the
 app runs on Cloudflare Workers with Durable Objects for MCP sessions, the
-per-user registry and each shared document, behind OAuth 2.1 with GitHub as
-the identity provider.
+per-user registry and each shared document, behind OAuth 2.1.
 
 ## Deployment
 

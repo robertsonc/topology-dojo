@@ -8,11 +8,11 @@
  * browser app.
  */
 export interface SessionUser {
-  /** GitHub numeric id (as a string). */
+  /** Stable account ID. Existing GitHub IDs remain numeric strings. */
   uid: string;
-  /** GitHub login handle. */
+  /** GitHub login or an opaque, provider-prefixed handle. */
   login: string;
-  /** GitHub display name, if any. */
+  /** Provider display name, if any. */
   name?: string;
 }
 
