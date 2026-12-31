@@ -358,6 +358,7 @@ function consentPage(
   code { font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .warn { color: var(--warn); }
   .row { display:flex; gap:10px; margin-top:20px; }
+  a { color: var(--accent); }
   select { font:inherit; padding:6px; margin-left:8px; }
   button { padding:9px 16px; border-radius:6px; border:1px solid var(--line); background:#222734; color:var(--fg); cursor:pointer; font:inherit; }
   button.primary { background: var(--accent); color:#04130b; border-color: transparent; font-weight:600; }
@@ -376,6 +377,7 @@ function consentPage(
     this connection and recognise that address.</p>
     <p>Client ID <code>${clientId}</code>. You can disconnect it later from
     <code>/connections</code>.</p>
+    <p><a href="/privacy/" target="_blank" rel="noreferrer">Privacy Policy</a></p>
     <form method="post" action="/authorize">
       <input type="hidden" name="csrf" value="${esc(csrf)}">
       ${

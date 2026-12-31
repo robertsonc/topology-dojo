@@ -1,0 +1,25 @@
+.policy {
+  max-width: 43rem;
+  padding-block: clamp(2rem, 6vw, 5rem);
+}
+.policy h1 {
+  font-size: clamp(2.5rem, 6vw, 4rem);
+}
+.policy h2 {
+  margin: 2.25rem 0 0.75rem;
+  font-size: clamp(1.4rem, 3vw, 1.7rem);
+}
+.policy p:not(.eyebrow) {
+  color: var(--body);
+  line-height: 1.75;
+  margin-bottom: 1rem;
+}
+.policy .lead {
+  font-size: 1.15rem;
+}
+.policy a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}

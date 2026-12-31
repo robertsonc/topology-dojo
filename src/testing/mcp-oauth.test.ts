@@ -184,6 +184,7 @@ describe('MCP OAuth consent and state binding (Miniflare, real OAuthProvider)', 
     expect(html).toContain('Acme &lt;i&gt;Agent&lt;/i&gt; &quot;x&quot;');
     expect(html).not.toContain('<i>Agent</i>');
     expect(html).toContain('client.example');
+    expect(html).toContain('href="/privacy/"');
     // No inline script (the CSP would block it anyway).
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)/i);
     expect(html).toMatch(/<form[^>]*method="post"/i);

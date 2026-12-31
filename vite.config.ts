@@ -78,6 +78,13 @@ export default defineConfig({
   build: {
     target: 'es2022',
     outDir: 'dist',
+    // Keep the public policy at /privacy/ independent of the editor SPA.
+    rollupOptions: {
+      input: {
+        index: ROOT + 'index.html',
+        privacy: ROOT + 'privacy/index.html',
+      },
+    },
   },
   test: {
     globals: true,

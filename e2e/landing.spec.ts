@@ -113,6 +113,9 @@ test('the sign-in page offers each configured provider and guest entry on deskto
   });
   await page.goto('/login-test');
   await expect(
+    page.getByRole('main').getByRole('link', { name: 'Privacy Policy' }),
+  ).toHaveAttribute('href', '/privacy/');
+  await expect(
     page.getByRole('heading', { name: 'Sign in', exact: true }),
   ).toBeVisible();
   for (const width of [1280, 375, 320]) {
@@ -138,5 +141,32 @@ test('the sign-in page offers each configured provider and guest entry on deskto
       .evaluateAll((imgs) =>
         imgs.every((img) => (img as HTMLImageElement).naturalWidth > 0),
       ),
+  ).toBe(true);
+});
+
+test('guests can read the privacy policy and find the deletion contact without signing in', async ({
+  page,
+}) => {
+  await page.goto('/landing-test');
+  await page
+    .getByRole('contentinfo')
+    .getByRole('link', { name: 'Privacy Policy' })
+    .click();
+  await expect(page).toHaveURL(/\/privacy\/$/);
+  await expect(page.getByText('Draft for review')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'Privacy Policy', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Signing in with Google' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'dojo@harnessed.cloud' }),
+  ).toHaveAttribute('href', 'mailto:dojo@harnessed.cloud');
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
   ).toBe(true);
 });

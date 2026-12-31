@@ -142,6 +142,7 @@ function actions(o: LandingOptions): string {
     <div class="actions providers" id="sign-in" role="group" aria-label="Sign in">
       ${o.providers.map(providerLink).join('')}
     </div>
+    <p class="hint">We use your account ID and available display name to identify you. <a href="/privacy/">Privacy Policy</a></p>
     <p class="hint"><a href="${o.tryHref}">Continue without an account</a></p>`;
   if (o.mode === 'login')
     return `
@@ -309,6 +310,7 @@ export function landingPage(o: LandingOptions): Response {
 </main>
 <footer><div class="wrap">
   <p>Sign in for cloud diagrams, revision history, and share links.</p>
+  <a class="text-link" href="/privacy/">Privacy Policy</a>
   <a class="text-link" href="${repo}">${github} Source code ${icon('external')}</a>
 </div></footer>
 </body></html>`;
