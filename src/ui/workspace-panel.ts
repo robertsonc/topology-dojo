@@ -2210,6 +2210,81 @@ export function mountWorkspacePanel(
     };
   }
 
+  /** The operations of each proposal that the owner unticked, and the
+   * checkbox that had focus. Rendering ticks every box again, so the choice
+   * is read before and put back after (issue #371). */
+  interface ProposalSelection {
+    workspaceId: string;
+    /** By proposal id: the operations as listed, and those unticked. */
+    proposals: Map<string, { listed: string[]; unticked: Set<number> }>;
+    focused: { proposalId: string; index: number } | null;
+  }
+
+  const operationChecks = (body: HTMLElement) =>
+    [...body.querySelectorAll<HTMLInputElement>('.ws-op-check')].map(
+      (check) => ({
+        check,
+        proposalId: check.dataset.pid!,
+        index: Number(check.dataset.opIndex),
+        // What the owner read beside the box when choosing.
+        line: check.closest('label')?.textContent ?? '',
+      }),
+    );
+
+  function readProposalSelection(body: HTMLElement): ProposalSelection | null {
+    const workspaceId = body.dataset.wid;
+    if (!workspaceId) return null;
+    const selection: ProposalSelection = {
+      workspaceId,
+      proposals: new Map(),
+      focused: null,
+    };
+    for (const { check, proposalId, index, line } of operationChecks(body)) {
+      let proposal = selection.proposals.get(proposalId);
+      if (!proposal)
+        selection.proposals.set(
+          proposalId,
+          (proposal = { listed: [], unticked: new Set() }),
+        );
+      proposal.listed[index] = line;
+      if (!check.checked) proposal.unticked.add(index);
+      if (document.activeElement === check)
+        selection.focused = { proposalId, index };
+    }
+    return selection;
+  }
+
+  function restoreProposalSelection(
+    body: HTMLElement,
+    selection: ProposalSelection,
+  ): void {
+    const checks = operationChecks(body);
+    const listedNow = new Map<string, string[]>();
+    for (const { proposalId, index, line } of checks) {
+      if (!listedNow.has(proposalId)) listedNow.set(proposalId, []);
+      listedNow.get(proposalId)![index] = line;
+    }
+    for (const { check, proposalId, index } of checks) {
+      const before = selection.proposals.get(proposalId);
+      const now = listedNow.get(proposalId)!;
+      // A proposal that was accepted in part comes back under its id with
+      // what is left numbered anew: a choice is only for the list it was
+      // made in.
+      if (
+        !before ||
+        before.listed.length !== now.length ||
+        before.listed.some((line, i) => line !== now[i])
+      )
+        continue;
+      if (before.unticked.has(index)) check.checked = false;
+      if (
+        selection.focused?.proposalId === proposalId &&
+        selection.focused.index === index
+      )
+        check.focus({ preventScroll: true });
+    }
+  }
+
   function renderWorkspacePanel(): void {
     emitPanelState(); // proposal/pending changes reach here even when the chip text doesn't change
     if (!workspacePanel) return;
@@ -2217,6 +2292,7 @@ export function mountWorkspacePanel(
     const body = workspacePanel.querySelector<HTMLElement>('#wsBody');
     if (!body) return;
     const checkpointDraft = readCheckpointDraft(body);
+    const proposalSelection = readProposalSelection(body);
     delete body.dataset.wid;
     if (!workspace) {
       if (!host.localSlot()) {
@@ -2258,6 +2334,8 @@ export function mountWorkspacePanel(
 
     body.innerHTML = renderActiveWorkspaceHtml(workspace, isOnline());
     body.dataset.wid = workspace.id;
+    if (proposalSelection?.workspaceId === workspace.id)
+      restoreProposalSelection(body, proposalSelection);
 
     // A name typed for one workspace is never shown in another.
     const checkpointName =
