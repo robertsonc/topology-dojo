@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Zone collapse: agreed behaviour</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: var(--font-sans, system-ui, sans-serif);
+        color: var(--foreground, #e8eeec);
+      }
+      .wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .controls {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 12px 20px;
+      }
+      fieldset {
+        border: 0;
+        padding: 0;
+        margin: 0;
+        min-width: 0;
+      }
+      legend {
+        font-size: 12px;
+        color: var(--muted-foreground, #93a19c);
+        padding: 0;
+        margin-bottom: 5px;
+      }
+      .seg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      button {
+        font: inherit;
+        font-size: 12.5px;
+        line-height: 1.2;
+        padding: 6px 10px;
+        cursor: pointer;
+        border: 1px solid var(--border, #5a6a6455);
+        border-radius: calc(var(--radius, 8px) - 2px);
+        background: transparent;
+        color: var(--foreground, #e8eeec);
+      }
+      button:focus-visible {
+        outline: 2px solid var(--ring, #35e0b2);
+        outline-offset: 1px;
+      }
+      button[aria-pressed='true'] {
+        background: var(--primary, #35e0b2);
+        color: var(--primary-foreground, #06241b);
+        border-color: var(--primary, #35e0b2);
+      }
+      .canvas {
+        background: #0e1613;
+        border-radius: var(--radius, 8px);
+        padding: 16px;
+      }
+      .canvas svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      .bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        color: #9fb0aa;
+        font-size: 12px;
+      }
+      .bar .seg button {
+        color: #d6e2de;
+        border-color: #33443e;
+        font-size: 12px;
+        padding: 4px 9px;
+      }
+      .readout {
+        font-family: var(--font-mono, ui-monospace, monospace);
+        font-variant-numeric: tabular-nums;
+      }
+      .readout b {
+        color: #e8f2ee;
+        font-weight: 600;
+      }
+      .key {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        margin-top: 10px;
+        color: #9fb0aa;
+        font-size: 11.5px;
+      }
+      .key span {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .key i {
+        display: inline-block;
+        width: 18px;
+        height: 0;
+        border-top: 2px solid;
+      }
+      h2 {
+        font-size: 13px;
+        font-weight: 600;
+        margin: 6px 0 0;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 10px;
+      }
+      .card {
+        background: #0e1613;
+        border-radius: var(--radius, 8px);
+        padding: 16px 10px 12px;
+        text-align: center;
+      }
+      .card svg {
+        display: block;
+        width: 100%;
+        max-width: 190px;
+        height: auto;
+        margin: 0 auto 8px;
+      }
+      .card strong {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #e8f2ee;
+      }
+      .card small {
+        display: block;
+        font-size: 11.5px;
+        color: #9fb0aa;
+        margin-top: 2px;
+        line-height: 1.35;
+      }
+      [data-toggle],
+      [data-expand] {
+        cursor: pointer;
+      }
+      .mono {
+        font-family: var(--font-mono, ui-monospace, monospace);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="controls" id="controls"></div>
+
+      <div class="canvas">
+        <div class="bar">
+          <span class="seg" id="scene" role="group" aria-label="Example"></span>
+          <span class="seg">
+            <button type="button" id="all-in">Collapse all</button>
+            <button type="button" id="all-out">Expand all</button>
+          </span>
+        </div>
+        <svg
+          id="stage"
+          viewBox="0 0 720 500"
+          role="img"
+          aria-label="Interactive mock of a three-region SD-WAN diagram with collapsible zones"
+        ></svg>
+        <div class="bar" style="margin: 10px 0 0">
+          <span class="readout" id="readout"></span>
+          <span
+            >Click a chevron, title or card to collapse or expand. Alt-click
+            does the same to every zone inside. Click a merged line to open the
+            zone it comes from.</span
+          >
+        </div>
+        <div class="key" id="key"></div>
+      </div>
+
+      <h2>The card</h2>
+      <div class="cards" id="cards"></div>
+    </div>
+
+    <script>
+      (() => {
+        const TYPES = {
+          tunnel: { c: '#35e0b2', name: 'Overlay tunnel', glow: true },
+          underlay: { c: '#5aa9ff', name: 'Internet underlay' },
+          mpls: { c: '#f5b04a', name: 'MPLS / private line' },
+          mgmt: { c: '#a99cff', name: 'Management', dash: '4 3' },
+        };
+        const MIXED = '#c6d3ce';
+        const ZC = '#7d8a92';
+
+        const mk = (rows) =>
+          rows.map(([id, z, k, x, y]) => ({ id, z, k, x, y }));
+        function regions() {
+          const links = [];
+          const link = (a, b, t) =>
+            links.push({ id: 'l' + links.length, a, b, t });
+          for (const r of ['amer', 'emea', 'apac']) {
+            for (const b of ['br01', 'br02', 'br03']) {
+              link(`${r}-${b}`, `${r}-hub01`, 'tunnel');
+              link(`${r}-${b}`, `${r}-hub02`, 'tunnel');
+            }
+            link(`${r}-hub01`, `${r}-hub02`, 'tunnel');
+          }
+          for (const [p, q] of [
+            ['amer', 'emea'],
+            ['amer', 'apac'],
+            ['emea', 'apac'],
+          ])
+            for (const h of ['hub01', 'hub02'])
+              for (const g of ['hub01', 'hub02'])
+                link(`${p}-${h}`, `${q}-${g}`, 'tunnel');
+          link('amer-hub02', 'emea-hub01', 'mpls');
+          link('amer-hub02', 'Internet', 'underlay');
+          link('amer-br03', 'Internet', 'underlay');
+          link('emea-hub01', 'Internet', 'underlay');
+          link('emea-br01', 'Internet', 'underlay');
+          link('amer-hub01', 'MPLS', 'mpls');
+          link('amer-hub02', 'MPLS', 'mpls');
+          link('apac-hub01', 'MPLS', 'mpls');
+          link('apac-hub02', 'MPLS', 'mpls');
+          link('emea-hub01', 'Orchestrator', 'mgmt');
+          link('emea-hub02', 'Orchestrator', 'mgmt');
+          link('apac-hub01', 'Orchestrator', 'mgmt');
+          link('apac-hub02', 'Orchestrator', 'mgmt');
+          return {
+            names: {
+              tunnel: 'Overlay tunnel',
+              underlay: 'Internet underlay',
+              mpls: 'MPLS / private line',
+              mgmt: 'Management',
+            },
+            zones: [
+              { id: 'amer', label: 'AMER', sub: 'Americas' },
+              { id: 'emea', label: 'EMEA', sub: 'Europe, Middle East, Africa' },
+              { id: 'apac', label: 'APAC', sub: 'Asia Pacific' },
+            ],
+            nodes: mk([
+              ['amer-br01', 'amer', 'branch', 70, 62],
+              ['amer-br02', 'amer', 'branch', 150, 62],
+              ['amer-br03', 'amer', 'branch', 230, 62],
+              ['amer-hub01', 'amer', 'hub', 110, 194],
+              ['amer-hub02', 'amer', 'hub', 190, 146],
+              ['emea-br01', 'emea', 'branch', 490, 62],
+              ['emea-br02', 'emea', 'branch', 570, 62],
+              ['emea-br03', 'emea', 'branch', 650, 62],
+              ['emea-hub01', 'emea', 'hub', 530, 146],
+              ['emea-hub02', 'emea', 'hub', 610, 194],
+              ['apac-hub01', 'apac', 'hub', 320, 330],
+              ['apac-hub02', 'apac', 'hub', 400, 330],
+              ['apac-br01', 'apac', 'branch', 280, 438],
+              ['apac-br02', 'apac', 'branch', 360, 438],
+              ['apac-br03', 'apac', 'branch', 440, 438],
+              ['Internet', null, 'cloud', 360, 62],
+              ['MPLS', null, 'cloud', 170, 440],
+              ['Orchestrator', null, 'ctl', 600, 440],
+            ]),
+            links,
+            collapsed: new Set(['amer']),
+            flagNode: 'amer-hub02',
+          };
+        }
+        function nested() {
+          const links = [];
+          const link = (a, b, t) =>
+            links.push({ id: 'l' + links.length, a, b, t });
+          for (const r of ['east', 'west'])
+            for (const l of ['leaf01', 'leaf02', 'leaf03']) {
+              link(`${r}-${l}`, `${r}-spine01`, 'tunnel');
+              link(`${r}-${l}`, `${r}-spine02`, 'tunnel');
+            }
+          for (const c of ['dc-core01', 'dc-core02'])
+            for (const sp of [
+              'east-spine01',
+              'east-spine02',
+              'west-spine01',
+              'west-spine02',
+            ])
+              link(c, sp, 'tunnel');
+          link('dc-core01', 'dc-core02', 'tunnel');
+          link('east-spine02', 'west-spine01', 'mpls');
+          link('east-spine02', 'west-spine01', 'mpls');
+          link('east-leaf03', 'west-leaf01', 'underlay');
+          link('dc-core01', 'Internet', 'underlay');
+          link('dc-core02', 'Internet', 'underlay');
+          link('west-spine02', 'campus-sw01', 'underlay');
+          link('west-spine02', 'campus-sw02', 'underlay');
+          link('dc-core02', 'campus-sw01', 'underlay');
+          link('dc-core02', 'campus-sw02', 'underlay');
+          link('east-spine01', 'OOB mgmt', 'mgmt');
+          link('west-spine01', 'OOB mgmt', 'mgmt');
+          return {
+            names: {
+              tunnel: 'Fabric link',
+              underlay: 'Routed link',
+              mpls: 'DCI',
+              mgmt: 'Management',
+            },
+            zones: [
+              { id: 'dc', label: 'DATACENTER', sub: 'Primary site' },
+              { id: 'east', label: 'EAST-DC', sub: 'Ashburn', parent: 'dc' },
+              { id: 'west', label: 'WEST-DC', sub: 'San Jose', parent: 'dc' },
+              { id: 'campus', label: 'CAMPUS', sub: 'HQ' },
+            ],
+            nodes: mk([
+              ['dc-core01', 'dc', 'hub', 230, 130],
+              ['dc-core02', 'dc', 'hub', 370, 130],
+              ['east-spine01', 'east', 'hub', 120, 230],
+              ['east-spine02', 'east', 'hub', 200, 254],
+              ['east-leaf01', 'east', 'branch', 80, 340],
+              ['east-leaf02', 'east', 'branch', 160, 340],
+              ['east-leaf03', 'east', 'branch', 240, 340],
+              ['west-spine01', 'west', 'hub', 400, 254],
+              ['west-spine02', 'west', 'hub', 480, 230],
+              ['west-leaf01', 'west', 'branch', 360, 340],
+              ['west-leaf02', 'west', 'branch', 440, 340],
+              ['west-leaf03', 'west', 'branch', 520, 340],
+              ['campus-sw01', 'campus', 'hub', 650, 200],
+              ['campus-sw02', 'campus', 'hub', 650, 300],
+              ['Internet', null, 'cloud', 300, 40],
+              ['OOB mgmt', null, 'ctl', 120, 456],
+            ]),
+            links,
+            collapsed: new Set(['east']),
+            flagNode: 'east-leaf02',
+          };
+        }
+        const SCENES = { regions: regions(), nested: nested() };
+        let S, ZONES, NODES, NODE, LINKS, ZONE;
+        function useScene(key) {
+          S = SCENES[key];
+          ZONES = S.zones;
+          NODES = S.nodes;
+          LINKS = S.links;
+          NODE = Object.fromEntries(NODES.map((n) => [n.id, n]));
+          ZONE = Object.fromEntries(ZONES.map((z) => [z.id, z]));
+          state.collapsed = S.collapsed;
+          for (const t in S.names) TYPES[t].name = S.names[t];
+        }
+        /** A zone and the zones around it, outermost first. */
+        const chain = (zid) => {
+          const c = [];
+          for (let z = ZONE[zid]; z; z = ZONE[z.parent]) c.unshift(z.id);
+          return c;
+        };
+        /** The collapsed zone a node is drawn as: its outermost collapsed one, or null. */
+        const rep = (n) =>
+          n.z ? chain(n.z).find((z) => state.collapsed.has(z)) || null : null;
+        /** How a zone shows: 'frame', 'chip', or null inside a collapsed zone. */
+        const shows = (zid) => {
+          const c = chain(zid);
+          if (c.slice(0, -1).some((z) => state.collapsed.has(z))) return null;
+          return state.collapsed.has(zid) ? 'chip' : 'frame';
+        };
+
+        const OPTIONS = [
+          {
+            key: 'scene',
+            label: 'Example',
+            opts: [
+              ['regions', 'Three regions'],
+              ['nested', 'Nested datacenter'],
+            ],
+          },
+          {
+            key: 'flag',
+            label: 'Something inside needs attention',
+            opts: [
+              ['none', 'Nothing'],
+              ['problem', 'A problem'],
+              ['find', 'A Find match'],
+            ],
+          },
+        ];
+        const state = {
+          scene: 'regions',
+
+          look: 'badge',
+          flag: 'none',
+          collapsed: null,
+        };
+        useScene(state.scene);
+
+        /* ── geometry ── */
+        const members = (zid) =>
+          NODES.filter((n) => n.z && chain(n.z).includes(zid));
+        /** A zone's frame; `full`: as if every zone inside it were expanded. */
+        const zoneBox = (zid, full = false) => {
+          let b = null;
+          const add = (r) => {
+            b = b
+              ? {
+                  x0: Math.min(b.x0, r.x0),
+                  y0: Math.min(b.y0, r.y0),
+                  x1: Math.max(b.x1, r.x1),
+                  y1: Math.max(b.y1, r.y1),
+                }
+              : r;
+          };
+          for (const n of NODES)
+            if (n.z === zid)
+              add({ x0: n.x - 26, y0: n.y - 22, x1: n.x + 26, y1: n.y + 30 });
+          const kids = ZONES.filter((z) => z.parent === zid);
+          for (const k of kids)
+            add(
+              !full && state.collapsed.has(k.id)
+                ? chipRect(k.id)
+                : zoneBox(k.id, full),
+            );
+          return {
+            x0: b.x0 - 12,
+            y0: b.y0 - (kids.length ? 34 : 22),
+            x1: b.x1 + 12,
+            y1: b.y1 + 14,
+          };
+        };
+        const CH = 72;
+        /** Every zone inside a zone, itself first. */
+        const inside = (zid) =>
+          ZONES.filter((z) => chain(z.id).includes(zid)).map((z) => z.id);
+        /** What a collapsed zone says it holds: "2 zones, 12 nodes". */
+        const holds = (zid) => {
+          const nz = inside(zid).length - 1,
+            n = members(zid).length;
+          return (
+            (nz ? `${nz} zone${nz === 1 ? '' : 's'}, ` : '') +
+            `${n} node${n === 1 ? '' : 's'}`
+          );
+        };
+        const chipW = (z) =>
+          Math.max(
+            96,
+            Math.min(
+              170,
+              Math.max(
+                z.label.length * 9.4,
+                z.sub.length * 3.9,
+                holds(z.id).length * 4.9 - 6,
+              ) + 40,
+            ),
+          );
+        const chipRect = (zid) => {
+          const b = zoneBox(zid, true);
+          const CW = chipW(ZONE[zid]);
+          const cx = (b.x0 + b.x1) / 2,
+            cy = (b.y0 + b.y1) / 2;
+          return {
+            x0: cx - CW / 2,
+            y0: cy - CH / 2,
+            x1: cx + CW / 2,
+            y1: cy + CH / 2,
+          };
+        };
+        const nodeRect = (n) => {
+          const hw = n.k === 'cloud' ? 21 : 15,
+            hh = n.k === 'cloud' ? 14 : 15;
+          return { x0: n.x - hw, y0: n.y - hh, x1: n.x + hw, y1: n.y + hh };
+        };
+        const centre = (r) => ({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 });
+        const grow = (r, g) => ({
+          x0: r.x0 - g,
+          y0: r.y0 - g,
+          x1: r.x1 + g,
+          y1: r.y1 + g,
+        });
+        /** Where segment p→q enters and leaves a rect, as [tIn, tOut], or null. */
+        const clip = (p, q, r) => {
+          let t0 = 0,
+            t1 = 1;
+          const d = [q.x - p.x, q.y - p.y],
+            lo = [r.x0, r.y0],
+            hi = [r.x1, r.y1],
+            o = [p.x, p.y];
+          for (let i = 0; i < 2; i++) {
+            if (Math.abs(d[i]) < 1e-9) {
+              if (o[i] < lo[i] || o[i] > hi[i]) return null;
+              continue;
+            }
+            let a = (lo[i] - o[i]) / d[i],
+              b = (hi[i] - o[i]) / d[i];
+            if (a > b) [a, b] = [b, a];
+            t0 = Math.max(t0, a);
+            t1 = Math.min(t1, b);
+            if (t0 > t1) return null;
+          }
+          return [t0, t1];
+        };
+        const at = (p, q, t) => ({
+          x: p.x + (q.x - p.x) * t,
+          y: p.y + (q.y - p.y) * t,
+        });
+        /** Segment between two rects' centres, trimmed to their edges, moved `off` sideways. */
+        const span = (ra, rb, off = 0, target = null) => {
+          let p = centre(ra),
+            q = target || centre(rb);
+          const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+          const nx = -(q.y - p.y) / len,
+            ny = (q.x - p.x) / len;
+          p = { x: p.x + nx * off, y: p.y + ny * off };
+          q = { x: q.x + nx * off, y: q.y + ny * off };
+          const ca = clip(p, q, ra),
+            cb = clip(p, q, rb);
+          return [ca ? at(p, q, ca[1]) : p, cb ? at(p, q, cb[0]) : q];
+        };
+        const f = (v) => Math.round(v * 10) / 10;
+
+        /* ── drawing ── */
+        const strokeOf = (types) =>
+          types.length === 1 ? TYPES[types[0]].c : MIXED;
+        function line(p, q, types, count, trunk) {
+          const c = strokeOf(types);
+          const single = types.length === 1 ? TYPES[types[0]] : null;
+          const d = `M${f(p.x)} ${f(p.y)}L${f(q.x)} ${f(q.y)}`;
+          let w = 1.3;
+          if (trunk && count > 1)
+            w =
+              state.look === 'weight'
+                ? 1.3 + 1.5 * Math.log2(count)
+                : state.look === 'rails'
+                  ? 5
+                  : 2.2;
+          let s = '';
+          if (types.includes('tunnel'))
+            s += `<path d="${d}" stroke="${c}" stroke-width="${w + 3.5}" opacity=".28" filter="url(#glow)"/>`;
+          s += `<path d="${d}" stroke="${c}" stroke-width="${w}"${single && single.dash ? ` stroke-dasharray="${single.dash}"` : ''} stroke-linecap="round" opacity=".92"/>`;
+          if (trunk && count > 1 && state.look === 'rails')
+            s += `<path d="${d}" stroke="#0e1613" stroke-width="2.4"/>`;
+          s += `<path d="${d}" stroke="transparent" stroke-width="10"/>`;
+          return s;
+        }
+        function badge(p, count, types) {
+          const text = '×' + count;
+          const pips = types.length > 1 ? types.length : 0;
+          const w = 9 + text.length * 5.3 + pips * 6.5;
+          let s = `<g transform="translate(${f(p.x)} ${f(p.y)})"><rect x="${-w / 2}" y="-7" width="${w}" height="14" rx="7" fill="#0e1613" stroke="${strokeOf(types)}" stroke-opacity=".7" stroke-width=".9"/>`;
+          s += `<text x="${-w / 2 + 4.5}" y="3" font-size="8.5" font-weight="700" fill="#e8f2ee" class="mono">${text}</text>`;
+          for (let i = 0; i < pips; i++)
+            s += `<circle cx="${-w / 2 + 4.5 + text.length * 5.3 + 4 + i * 6.5}" cy="0" r="2.3" fill="${TYPES[types[i]].c}"/>`;
+          return s + '</g>';
+        }
+        const GLYPH = {
+          branch:
+            '<path d="M-5 6.5V-6.5H5V6.5M-1.8 6.5V2.8H1.8V6.5M-2.6 -3.2h1.4M1.2 -3.2h1.4M-2.6 -.4h1.4M1.2 -.4h1.4"/>',
+          hub: '<path d="M-6.5 -5.5h3v11h-3zM-1.5 -5.5h3v11h-3zM3.5 -5.5h3v11h-3zM-6.5 -1.8h3M-6.5 1.8h3M-1.5 -1.8h3M-1.5 1.8h3M3.5 -1.8h3M3.5 1.8h3"/>',
+          ctl: '<circle r="5.5"/><circle r="1.8"/><path d="M0 -8.5v3M0 5.5v3M-8.5 0h3M5.5 0h3"/>',
+        };
+        function node(n) {
+          let s = `<g transform="translate(${n.x} ${n.y})">`;
+          if (n.k === 'cloud') {
+            const c = n.id === 'MPLS' ? TYPES.mpls.c : TYPES.underlay.c;
+            s += `<path d="M-13 10h24a8 8 0 0 0 1.5-15.8a10.5 10.5 0 0 0-20-2.2a9.4 9.4 0 0 0-5.5 18z" fill="#121c22" stroke="${c}" stroke-width="1.2"/>`;
+          } else {
+            const c = n.k === 'ctl' ? '#a99cff' : '#1d9fb0',
+              g = n.k === 'ctl' ? '#c3b9ff' : '#3ccbdc';
+            s += `<rect x="-13" y="-13" width="26" height="26" rx="4" fill="${n.k === 'ctl' ? '#1c1b33' : '#10292f'}" stroke="${c}" stroke-width="1"/>`;
+            s += `<g fill="none" stroke="${g}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">${GLYPH[n.k]}</g>`;
+          }
+          if (n.id === S.flagNode && state.flag === 'problem')
+            s += `<g transform="translate(13 -13)"><circle r="6" fill="#f5b04a"/><text y="3" text-anchor="middle" font-size="8.5" font-weight="800" fill="#1d1405">!</text></g>`;
+          if (n.id === S.flagNode && state.flag === 'find')
+            s += `<rect x="-18" y="-18" width="36" height="36" rx="7" fill="none" stroke="#ffe27a" stroke-width="1.6"/>`;
+          s += `<text y="${n.k === 'cloud' ? 24 : 23}" text-anchor="middle" font-size="7" font-weight="700" fill="#e6efec" class="mono">${n.id}</text></g>`;
+          return s;
+        }
+        const chevron = (x, y, open, zid) =>
+          `<g data-toggle="${zid}" transform="translate(${x} ${y})"><rect width="13" height="13" rx="3.5" fill="${ZC}" fill-opacity=".16" stroke="${ZC}" stroke-opacity=".7" stroke-width=".8"/>` +
+          `<path d="${open ? 'M3.6 5.2l2.9 3l2.9-3' : 'M5.2 3.6l3 2.9l-3 2.9'}" fill="none" stroke="#dbe5e2" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+        function frame(z) {
+          const b = zoneBox(z.id);
+          let s = `<rect x="${b.x0}" y="${b.y0}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" rx="8" fill="${ZC}" fill-opacity=".04" stroke="${ZC}" stroke-opacity=".45" stroke-dasharray="6 4"/>`;
+          s += chevron(b.x0 + 6, b.y0 + 5, true, z.id);
+          s += `<text data-toggle="${z.id}" x="${b.x0 + 24}" y="${b.y0 + 14.5}" font-size="9" font-weight="700" letter-spacing="1" fill="${ZC}">${z.label}</text>`;
+          s += `<text x="${b.x0 + 24}" y="${b.y0 + 25}" font-size="7" fill="${ZC}" opacity=".75">${z.sub}</text>`;
+          return s;
+        }
+        /** The collapsed zone: title and sub-title centred, what it holds beneath. */
+        function chip(z, r, text = holds(z.id), flag = null, toggle = true) {
+          const w = r.x1 - r.x0,
+            h = r.y1 - r.y0,
+            cx = r.x0 + w / 2,
+            cy = r.y0 + h / 2;
+          let s = `<g${toggle ? ` data-toggle="${z.id}"` : ''}>`;
+          if (flag === 'find')
+            s += `<rect x="${r.x0 - 4}" y="${r.y0 - 4}" width="${w + 8}" height="${h + 8}" rx="11" fill="none" stroke="#ffe27a" stroke-width="1.6"/>`;
+          s += `<rect x="${r.x0}" y="${r.y0}" width="${w}" height="${h}" rx="8" fill="#131c19"/>`;
+          s += `<rect x="${r.x0}" y="${r.y0}" width="${w}" height="${h}" rx="8" fill="${ZC}" fill-opacity=".09" stroke="${ZC}" stroke-opacity=".75" stroke-width="1.1"/>`;
+          s += chevron(r.x0 + 6, r.y0 + 5, false, z.id);
+          s += `<text x="${cx}" y="${cy - 9}" text-anchor="middle" font-size="12" font-weight="700" letter-spacing="1.6" fill="#cfd9dc">${z.label}</text>`;
+          s += `<text x="${cx}" y="${cy + 3}" text-anchor="middle" font-size="7.5" fill="${ZC}">${z.sub}</text>`;
+          const pw = text.length * 4.9 + 14;
+          s += `<rect x="${cx - pw / 2}" y="${cy + 12}" width="${pw}" height="15" rx="7.5" fill="${ZC}" fill-opacity=".2"/>`;
+          s += `<text x="${cx}" y="${cy + 22.5}" text-anchor="middle" font-size="8" font-weight="600" fill="#e8f2ee" class="mono">${text}</text>`;
+          if (flag === 'problem')
+            s += `<g transform="translate(${r.x1 - 12} ${r.y0 + 12})"><circle r="6.5" fill="#f5b04a"/><text y="3" text-anchor="middle" font-size="9" font-weight="800" fill="#1d1405">1</text></g>`;
+          if (flag === 'find')
+            s += `<g transform="translate(${r.x1 - 46} ${r.y0 - 7})"><rect width="40" height="13" rx="6.5" fill="#ffe27a"/><text x="20" y="9.3" text-anchor="middle" font-size="7.5" font-weight="700" fill="#2a2205">1 match</text></g>`;
+          return s + '</g>';
+        }
+
+        function render() {
+          const plain = [],
+            groups = new Map();
+          for (const l of LINKS) {
+            const a = NODE[l.a],
+              b = NODE[l.b],
+              ca = rep(a),
+              cb = rep(b);
+            if (ca && ca === cb) continue;
+            if (!ca && !cb) {
+              plain.push(l);
+              continue;
+            }
+            let near = ca ? a : b,
+              far = ca ? b : a,
+              nz = ca || cb;
+            if (ca && cb && cb < ca) {
+              near = b;
+              far = a;
+              nz = cb;
+            }
+            const fz = rep(far);
+            const r = fz
+              ? { kind: 'chip', id: fz }
+              : { kind: 'node', id: far.id };
+            const key = `${nz}|${r.kind}:${r.id}`;
+            const pair = key;
+            if (!groups.has(key))
+              groups.set(key, {
+                pair,
+                near: nz,
+                rep: r,
+                links: [],
+                far: new Map(),
+              });
+            const g = groups.get(key);
+            g.links.push(l);
+            if (!g.far.has(far.id)) g.far.set(far.id, new Set());
+            g.far.get(far.id).add(l.t);
+          }
+          const byPair = new Map();
+          for (const g of groups.values()) {
+            if (!byPair.has(g.pair)) byPair.set(g.pair, []);
+            byPair.get(g.pair).push(g);
+          }
+
+          let zonesSvg = '',
+            linksSvg = '',
+            nodesSvg = '',
+            chipsSvg = '',
+            badgesSvg = '';
+          for (const z of ZONES)
+            if (shows(z.id) === 'frame') zonesSvg += frame(z);
+
+          // Links with both ends showing, side by side when they share their ends.
+          const seen = new Map();
+          for (const l of plain) {
+            const k = [l.a, l.b].sort().join('|');
+            seen.set(k, (seen.get(k) || 0) + 1);
+          }
+          const used = new Map();
+          for (const l of plain) {
+            const k = [l.a, l.b].sort().join('|'),
+              n = seen.get(k),
+              i = used.get(k) || 0;
+            used.set(k, i + 1);
+            const [p, q] = span(
+              grow(nodeRect(NODE[l.a]), 0),
+              nodeRect(NODE[l.b]),
+              (i - (n - 1) / 2) * 7,
+            );
+            linksSvg += `<g fill="none">${line(p, q, [l.t], 1, false)}</g>`;
+          }
+          // Links into a collapsed zone.
+          for (const list of byPair.values()) {
+            list.forEach((g, i) => {
+              const off = (i - (list.length - 1) / 2) * 8;
+              const types = [...new Set(g.links.map((l) => l.t))];
+              const count = g.links.length;
+              const ra = chipRect(g.near);
+              const [p, q] = span(
+                ra,
+                g.rep.kind === 'chip'
+                  ? chipRect(g.rep.id)
+                  : nodeRect(NODE[g.rep.id]),
+                off,
+              );
+              const open =
+                g.rep.kind === 'chip' ? [g.near, g.rep.id] : [g.near];
+              const tip = `${count} link${count === 1 ? '' : 's'}. Click to open ${open.map((id) => ZONE[id].label).join(' and ')}.`;
+              linksSvg += `<g fill="none" data-expand="${open.join(',')}"><title>${tip}</title>${line(p, q, types, count, true)}</g>`;
+              if (count > 1) badgesSvg += badge(at(p, q, 0.5), count, types);
+            });
+          }
+          for (const n of NODES) if (!rep(n)) nodesSvg += node(n);
+          for (const z of ZONES)
+            if (shows(z.id) === 'chip')
+              chipsSvg += chip(
+                z,
+                chipRect(z.id),
+                holds(z.id),
+                state.flag !== 'none' && rep(NODE[S.flagNode]) === z.id
+                  ? state.flag
+                  : null,
+              );
+
+          document.getElementById('stage').innerHTML =
+            `<defs><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter></defs>` +
+            `<g font-family="inherit">${zonesSvg}${linksSvg}${nodesSvg}${chipsSvg}${badgesSvg}</g>`;
+          const hidden =
+            LINKS.length -
+            plain.length -
+            [...groups.values()].reduce((s, g) => s + g.links.length, 0);
+          document.getElementById('readout').innerHTML =
+            `<b>${plain.length + groups.size}</b> lines drawn for <b>${LINKS.length}</b> links` +
+            (hidden ? ` · <b>${hidden}</b> inside collapsed zones` : '');
+        }
+
+        /* ── controls ── */
+        const controls = document.getElementById('controls');
+        for (const o of OPTIONS) {
+          const fs =
+            o.key === 'scene'
+              ? document.getElementById('scene')
+              : document.createElement('fieldset');
+          if (o.key !== 'scene')
+            fs.innerHTML = `<legend>${o.label}</legend><div class="seg"></div>`;
+          for (const [v, text] of o.opts) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = text;
+            b.setAttribute('aria-pressed', String(state[o.key] === v));
+            b.addEventListener('click', () => {
+              state[o.key] = v;
+              if (o.key === 'scene') {
+                useScene(v);
+                key();
+              }
+              for (const x of fs.querySelectorAll('button'))
+                x.setAttribute('aria-pressed', String(x === b));
+              render();
+            });
+            (fs.querySelector('.seg') || fs).appendChild(b);
+          }
+          if (o.key !== 'scene') controls.appendChild(fs);
+        }
+        document.getElementById('stage').addEventListener('click', (e) => {
+          const x = e.target.closest('[data-expand]');
+          if (x) {
+            for (const id of x.getAttribute('data-expand').split(','))
+              state.collapsed.delete(id);
+            render();
+            return;
+          }
+          const t = e.target.closest('[data-toggle]');
+          if (!t) return;
+          const id = t.getAttribute('data-toggle');
+          // Alt-click: the zone and every zone inside it, all one way.
+          const ids = e.altKey ? inside(id) : [id];
+          if (state.collapsed.has(id))
+            ids.forEach((i) => state.collapsed.delete(i));
+          else ids.forEach((i) => state.collapsed.add(i));
+          render();
+        });
+        document.getElementById('all-in').addEventListener('click', () => {
+          for (const z of ZONES) state.collapsed.add(z.id);
+          render();
+        });
+        // Expand all: every outer zone opens. The zones inside it open too, unless
+        // there are more than three of them, counted at every depth.
+        document.getElementById('all-out').addEventListener('click', () => {
+          for (const z of ZONES) {
+            if (z.parent) continue;
+            const all = inside(z.id);
+            for (const id of all.length - 1 > 3 ? [z.id] : all)
+              state.collapsed.delete(id);
+          }
+          render();
+        });
+
+        function key() {
+          document.getElementById('key').innerHTML =
+            Object.values(TYPES)
+              .map(
+                (t) =>
+                  `<span><i style="border-color:${t.c};${t.dash ? 'border-top-style:dashed' : ''}"></i>${t.name}</span>`,
+              )
+              .join('') +
+            `<span><i style="border-color:${MIXED}"></i>Merged, mixed types</span>`;
+        }
+        key();
+
+        const CARDS = [
+          [
+            'AMER',
+            'Americas',
+            '5 nodes',
+            null,
+            'One zone',
+            'Label and sub-label centred, node count beneath.',
+          ],
+          [
+            'DATACENTER',
+            'Primary site',
+            '2 zones, 12 nodes',
+            null,
+            'With inner zones',
+            'Counts every zone and node inside, at any depth.',
+          ],
+          [
+            'AMER',
+            'Americas',
+            '5 nodes',
+            'problem',
+            'A problem inside',
+            'The badge counts problems on what is hidden.',
+          ],
+          [
+            'AMER',
+            'Americas',
+            '5 nodes',
+            'find',
+            'A Find match inside',
+            'The card is ringed and the zone stays closed.',
+          ],
+        ];
+        document.getElementById('cards').innerHTML = CARDS.map(
+          ([label, sub, text, flag, name, note]) =>
+            `<div class="card"><svg viewBox="0 0 170 92" role="img" aria-label="${name}">${chip({ id: 'x', label, sub }, { x0: 10, y0: 10, x1: 160, y1: 82 }, text, flag, false)}</svg><strong>${name}</strong><small>${note}</small></div>`,
+        ).join('');
+
+        render();
+      })();
+    </script>
+  </body>
+</html>
