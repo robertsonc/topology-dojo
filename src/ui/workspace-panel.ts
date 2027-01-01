@@ -2181,12 +2181,43 @@ export function mountWorkspacePanel(
     releasePanelOverlay = null;
   }
 
+  /** Workspaces with a checkpoint save in flight: one save at a time each. */
+  const savingCheckpoint = new Set<string>();
+
+  /** A checkpoint name being typed, with where the caret is. Rendering
+   * replaces the field, so what was typed is read before and put back after
+   * (issue #370). */
+  interface CheckpointDraft {
+    workspaceId: string;
+    value: string;
+    focused: boolean;
+    start: number | null;
+    end: number | null;
+    direction: 'forward' | 'backward' | 'none' | null;
+  }
+
+  function readCheckpointDraft(body: HTMLElement): CheckpointDraft | null {
+    const field = body.querySelector<HTMLInputElement>('#wsCheckpointName');
+    const workspaceId = body.dataset.wid;
+    if (!field || !workspaceId) return null;
+    return {
+      workspaceId,
+      value: field.value,
+      focused: document.activeElement === field,
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      direction: field.selectionDirection,
+    };
+  }
+
   function renderWorkspacePanel(): void {
     emitPanelState(); // proposal/pending changes reach here even when the chip text doesn't change
     if (!workspacePanel) return;
     const workspace = activeWorkspace;
     const body = workspacePanel.querySelector<HTMLElement>('#wsBody');
     if (!body) return;
+    const checkpointDraft = readCheckpointDraft(body);
+    delete body.dataset.wid;
     if (!workspace) {
       if (!host.localSlot()) {
         body.innerHTML =
@@ -2226,6 +2257,28 @@ export function mountWorkspacePanel(
     }
 
     body.innerHTML = renderActiveWorkspaceHtml(workspace, isOnline());
+    body.dataset.wid = workspace.id;
+
+    // A name typed for one workspace is never shown in another.
+    const checkpointName =
+      body.querySelector<HTMLInputElement>('#wsCheckpointName');
+    if (checkpointName && checkpointDraft?.workspaceId === workspace.id) {
+      checkpointName.value = checkpointDraft.value;
+      if (checkpointDraft.focused && !checkpointName.disabled) {
+        checkpointName.focus({ preventScroll: true });
+        if (checkpointDraft.start !== null && checkpointDraft.end !== null)
+          checkpointName.setSelectionRange(
+            checkpointDraft.start,
+            checkpointDraft.end,
+            checkpointDraft.direction ?? undefined,
+          );
+      }
+    }
+    const checkpointCreate = body.querySelector<HTMLButtonElement>(
+      '#wsCheckpointCreate',
+    );
+    if (checkpointCreate && savingCheckpoint.has(workspace.id))
+      checkpointCreate.disabled = true;
 
     body.querySelector('#wsCopy')?.addEventListener('click', () => {
       void navigator.clipboard.writeText(workspace.id).catch(() => undefined);
@@ -2473,17 +2526,35 @@ export function mountWorkspacePanel(
       workspace.error = error instanceof Error ? error.message : String(error);
       renderWorkspacePanel();
     };
-    body.querySelector('#wsCheckpointCreate')?.addEventListener('click', () => {
-      const name = body
-        .querySelector<HTMLInputElement>('#wsCheckpointName')
-        ?.value.trim();
+    checkpointCreate?.addEventListener('click', () => {
+      if (savingCheckpoint.has(workspace.id)) return;
+      const name = checkpointName?.value.trim();
       if (!name) {
         workspace.error = 'Name the checkpoint before saving.';
         renderWorkspacePanel();
         return;
       }
+      savingCheckpoint.add(workspace.id);
+      checkpointCreate.disabled = true;
       void (async () => {
-        await createWorkspaceCheckpoint(workspace.id, name);
+        try {
+          await createWorkspaceCheckpoint(workspace.id, name);
+        } finally {
+          savingCheckpoint.delete(workspace.id);
+        }
+        // The name is saved: empty the field, which may have been rendered
+        // again meanwhile, unless another name was typed while this one was
+        // on its way. A save that failed keeps the name to try again.
+        const shown = workspacePanel?.querySelector<HTMLElement>('#wsBody');
+        const field =
+          shown?.querySelector<HTMLInputElement>('#wsCheckpointName');
+        if (
+          field &&
+          shown?.dataset.wid === workspace.id &&
+          field.value.trim() === name
+        )
+          field.value = '';
+        renderWorkspacePanel(); // the refresh below does not always render
         await refreshWorkspaceState(false);
       })().catch(checkpointFailure);
     });
