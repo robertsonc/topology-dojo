@@ -115,6 +115,7 @@ describe('COMMAND_SPECS', () => {
       'pdf-all',
       'flipbook',
       'drawio',
+      'drawio-expanded',
       'vsdx',
       'pptx',
       'pptx-layers',
@@ -674,7 +675,7 @@ describe('matchKey', () => {
 
   it('is nothing for keys that are not shortcuts', () => {
     for (const key of [
-      ...['d', 'e', 'i', 'j', 'k', 'n', 'o', 'q', 's', 'u', 'w', 'x', 'y', 'z'],
+      ...['d', 'i', 'j', 'k', 'n', 'o', 'q', 's', 'u', 'w', 'x', 'y', 'z'],
       ...['1', '9', 'Tab', 'Home', 'End', 'PageUp', 'PageDown', 'F1', 'F3'],
       ...[
         ',',
@@ -958,6 +959,27 @@ const INTENDED_CHANGES: {
       !e.shiftKey &&
       !e.altKey,
     now: hit('help.commandPalette', true),
+  },
+  {
+    name: 'E collapses or expands the selected zone (proposal 0018)',
+    applies: (e) =>
+      !(e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === 'e' &&
+      !e.shiftKey &&
+      !e.altKey,
+    now: hit('zone.toggleCollapsed', false),
+  },
+  {
+    name: 'Shift+E does so to the zone and every zone inside it',
+    applies: (e) =>
+      !(e.ctrlKey || e.metaKey) &&
+      e.key.toLowerCase() === 'e' &&
+      !!e.shiftKey &&
+      !e.altKey &&
+      // Where a shifted digit types "e", the digit's zoom shortcut wins: a
+      // binding that names the physical key comes first.
+      !['Digit0', 'Digit1', 'Digit2'].includes(e.code ?? ''),
+    now: hit('zone.toggleCollapsedInside', false),
   },
 ];
 

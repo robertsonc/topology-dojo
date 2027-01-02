@@ -38,6 +38,7 @@ const EXPORT_NAMES: Readonly<Record<string, string>> = {
   'pdf-all': 'pdf',
   flipbook: 'flipbook',
   drawio: 'draw.io',
+  'drawio-expanded': 'draw.io',
   vsdx: 'visio',
   pptx: 'pptx',
   'pptx-layers': 'pptx',

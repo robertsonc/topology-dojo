@@ -22,6 +22,7 @@ import { viewBoxAttr } from '../api/layout.js';
 import { ROOT_FONT_ATTR } from './fonts.js';
 import { captionSVG } from './caption.js';
 import { layerPage, type LayerDef } from '../api/layers.js';
+import { collapsedView, drawnEmphasis } from './collapse.js';
 import { resolveLinkStyle, type LinkStyleDef } from '../api/link-styles.js';
 import { withInterfaceLabels } from '../api/hardware.js';
 import { pageHasPills, pillBands, stripPillLabels } from './port-pills.js';
@@ -192,7 +193,10 @@ function renderPageUnthemed(
   // The layer view: hidden layers dropped, the rest stacked bottom → top
   // (insertion order is the engine's paint order within each collection).
   const layers = opts.layers ?? [];
-  const shown = layerPage(page, layers, opts.visibleLayers);
+  // Collapsed zones (proposal 0018): each drawn as a card, with the links
+  // that cross its edge merged; see render/collapse.
+  const view = collapsedView(layerPage(page, layers, opts.visibleLayers));
+  const shown = view.page;
   const { nodes, links } = shown;
   const zones = shown.zones ?? [];
   const flows = shown.flowPaths ?? [];
@@ -205,8 +209,8 @@ function renderPageUnthemed(
   for (const ly of layers)
     if (typeof ly.opacity === 'number' && ly.opacity < 1)
       layerOpacity.set(ly.id, Math.max(0, ly.opacity));
-  const emphasis =
-    opts.emphasis && opts.emphasis.length ? new Set(opts.emphasis) : null;
+  const lit = drawnEmphasis(view, opts.emphasis);
+  const emphasis = lit && lit.length ? new Set(lit) : null;
   const fadedEmph = <T extends { layer?: string; opacity?: number }>(
     id: string,
     cfg: T,
@@ -277,7 +281,7 @@ function renderPageUnthemed(
   // Flatten the cinematic FX so the headless SVG/PNG/flipbook match the live
   // canvas: glow survives only as the emphasis channel; ambient sheen/vignette
   // gone; a single flat backdrop fill.
-  const flat = flattenViewer(topo._renderSVG(), opts.emphasis ?? []);
+  const flat = flattenViewer(topo._renderSVG(), lit ?? []);
   const art = opts.theme === 'light' ? flat : stripRoleTags(flat);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBoxAttr(page.viewBox)}" width="${vw}" height="${vh}"${ROOT_FONT_ATTR}>` +

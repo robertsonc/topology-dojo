@@ -257,6 +257,13 @@ export interface ZoneConfig {
   labelPosition?: 'top' | 'bottom';
   /** Id of an enclosing zone (zones may nest). */
   parentZone?: string;
+  /**
+   * Drawn as a card (label, sub-label and what it holds) in place of
+   * everything inside it, with the links that cross its edge merged
+   * (proposal 0018; see render/collapse). Absent = expanded. A zone inside a
+   * collapsed zone keeps its own value and shows as it was on expanding.
+   */
+  collapsed?: boolean;
   /** Map backdrop drawn faintly inside the box (render/backdrops names). */
   backdrop?: string;
   /** Hyperlink: rendered as a clickable <a> (http(s) only) in SVG/viewer. */
@@ -333,6 +340,7 @@ export interface FlowPathConfig {
 export type { PolicyMarkerType } from '../api/markers.js';
 import { withMarkerIcon, type PolicyMarkerType } from '../api/markers.js';
 import { layerPage, type LayerDef } from '../api/layers.js';
+import { collapsedView, drawnEmphasis } from '../render/collapse.js';
 import { resolveLinkStyle, type LinkStyleDef } from '../api/link-styles.js';
 import { withInterfaceLabels } from '../api/hardware.js';
 import {
@@ -698,7 +706,12 @@ export function renderPageSVG(
   // The layer view: hidden layers dropped, the rest stacked bottom → top
   // (insertion order is the engine's paint order within each collection).
   const layers = opts.layers ?? [];
-  const shown = layerPage(page, layers, opts.visibleLayers);
+  // Collapsed zones (proposal 0018): each drawn as a card, with the links
+  // that cross its edge merged; see render/collapse.
+  const view = collapsedView(
+    layerPage(page, layers, opts.visibleLayers) as Page,
+  );
+  const shown = view.page;
   const { nodes, links } = shown;
   const zones = shown.zones ?? [];
   const flows = shown.flowPaths ?? [];
@@ -717,8 +730,8 @@ export function renderPageSVG(
   };
   // Per-frame emphasis (2.2): when a non-empty set is given, dim every node/link
   // that isn't in it to 25%. Combines with layer opacity above.
-  const emphasis =
-    opts.emphasis && opts.emphasis.length ? new Set(opts.emphasis) : null;
+  const lit = drawnEmphasis(view, opts.emphasis);
+  const emphasis = lit && lit.length ? new Set(lit) : null;
   const fadedEmph = <T extends { layer?: string; opacity?: number }>(
     id: string,
     cfg: T,
@@ -794,7 +807,7 @@ export function renderPageSVG(
   // Flatten the cinematic FX (glow/bloom/ambient) last — glow survives only as
   // the emphasis channel. Applied to both the live canvas and the export path
   // (which shares this function), so exported SVG/PNG/flipbook match.
-  svg = flattenViewer(svg, opts.emphasis ?? []);
+  svg = flattenViewer(svg, lit ?? []);
   if (theme !== 'light') svg = stripRoleTags(svg);
   return svg;
 }

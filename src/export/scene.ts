@@ -120,6 +120,13 @@ export interface SceneZone {
   layer: string;
   /** Enclosing zone (nested containers). */
   parent?: string;
+  /**
+   * The page shows this zone collapsed (proposal 0018). The scene is the
+   * whole page all the same: every zone's frame is its fully expanded one
+   * and every node and link is there. A format that has collapsed containers
+   * of its own (draw.io) reads this; the others export the zone expanded.
+   */
+  collapsed?: true;
 }
 
 export interface ScenePoint {
@@ -477,6 +484,7 @@ function scenePage(
     };
     if (z.parentZone && zoneIds.has(z.parentZone)) sz.parent = z.parentZone;
     if (hexColor(z.color, '')) sz.authoredColor = stroke;
+    if (z.collapsed === true) sz.collapsed = true;
     sceneZones.push(sz);
   }
   // Parents before children, so formats that nest containers can emit in order.

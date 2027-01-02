@@ -117,6 +117,7 @@ function exportDefs(): Def[] {
     cmd('file.export.flipbook', 'Flipbook HTML'),
     { heading: 'Editable, lossy' },
     cmd('file.export.drawio', 'draw.io'),
+    cmd('file.export.drawioExpanded', 'draw.io (zones expanded)'),
     cmd('file.export.vsdx', 'Visio .vsdx'),
     cmd('file.export.mermaid', 'Mermaid'),
     { heading: 'Selection only' },
@@ -202,6 +203,9 @@ function viewDefs(ctx: MenuContext): Def[] {
     toggle('view.toggleSnap', 'Snap'),
     toggle('view.toggleCalm', 'Calm canvas'),
     toggle('view.toggleBadges', 'Problem badges'),
+    SEP,
+    cmd('view.collapseAllZones'),
+    cmd('view.expandAllZones'),
     SEP,
     toggle('view.toggleLibrary', 'Node library'),
     toggle('view.toggleProperties', 'Properties'),
@@ -305,6 +309,9 @@ export interface ContextTarget {
   readonly singleNode: boolean;
   /** Two nodes are selected: the routes between them can be traced. */
   readonly canAnalyzePath: boolean;
+  /** A zone is selected (its card or its empty region was right-clicked):
+   * the menu starts with what collapses and expands it. */
+  readonly zone?: boolean;
 }
 
 /* The context menu's items are worded as the registry titles them, not
@@ -350,6 +357,14 @@ function contextDefs(target: ContextTarget): Def[] {
       cmd('edit.delete'),
     ];
   return [
+    ...(target.zone
+      ? [
+          cmd('zone.toggleCollapsed'),
+          cmd('zone.toggleCollapsedInside'),
+          cmd('edit.delete'),
+          SEP,
+        ]
+      : []),
     // At the point that was right-clicked, as a block centred on it.
     { command: 'edit.pasteHere', args: { x: target.at.x, y: target.at.y } },
     // At the coordinates it was copied from: the same place on another page.
@@ -378,6 +393,13 @@ function commandItem(
   // Lock and unlock are one command; the item says which a press does.
   if (id === 'edit.toggleLock')
     label = commands.isChecked(id) ? 'Unlock' : 'Lock';
+  // So are collapse and expand: checked is "the zone is collapsed".
+  if (id === 'zone.toggleCollapsed')
+    label = commands.isChecked(id) ? 'Expand zone' : 'Collapse zone';
+  if (id === 'zone.toggleCollapsedInside')
+    label = commands.isChecked(id)
+      ? 'Expand everything inside'
+      : 'Collapse everything inside';
   const hint = commands.shortcutLabel(id);
   const { args } = def;
   const item: MenuItem = {

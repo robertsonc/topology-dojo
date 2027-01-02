@@ -221,3 +221,75 @@ describe('computeBadgePlacements', () => {
     expect(placements.map((p) => p.id).sort()).toEqual(['a', 'b']);
   });
 });
+
+describe('problems behind a collapsed zone (proposal 0018)', () => {
+  const locate: ProblemLocator = (p) => {
+    const m = /(node|link|zone) "([^"]+)"/.exec(p.message);
+    return m
+      ? { kind: m[1] as 'node' | 'link' | 'zone', id: m[2]! }
+      : undefined;
+  };
+  const scene = (collapsed: boolean): Page =>
+    page({
+      nodes: [
+        { id: 'out', type: 'router', x: 100, y: 300, label: 'OUT' },
+        { id: 'a', type: 'server', x: 500, y: 200, label: 'A' },
+        { id: 'b', type: 'server', x: 700, y: 400, label: 'B' },
+        { id: 'c', type: 'server', x: 950, y: 560, label: 'C' },
+      ],
+      links: [
+        { id: 'a-b', type: 'line', from: 'a', to: 'b' },
+        { id: 'out-a', type: 'line', from: 'out', to: 'a' },
+      ],
+      zones: [
+        { id: 'dc', label: 'DC', nodes: ['a'] },
+        {
+          id: 'east',
+          label: 'EAST',
+          parentZone: 'dc',
+          nodes: ['b', 'c'],
+          ...(collapsed ? { collapsed: true } : {}),
+        },
+      ],
+    });
+  const problems = [
+    problem('node "b" overlaps', 'warning'),
+    problem('link "a-b" is long', 'error'),
+    problem('zone "east" is small'),
+    problem('node "a" overlaps'),
+  ];
+
+  it('are counted on the card, which never opens by itself', () => {
+    const pg = scene(true);
+    const placements = computeBadgePlacements(problems, pg, locate);
+    const card = placements.find((p) => p.kind === 'zone' && p.id === 'east')!;
+    // The node inside, the link into it and the zone itself: one badge.
+    expect(card).toMatchObject({ count: 3, level: 'error' });
+    expect(card.messages).toHaveLength(3);
+    expect(placements.map((p) => `${p.kind}:${p.id}`).sort()).toEqual([
+      'node:a',
+      'zone:east',
+    ]);
+    expect(pg.zones[1]!.collapsed).toBe(true);
+  });
+
+  it('sit on the card’s corner, and a frame’s on the frame as drawn', () => {
+    const open = computeBadgePlacements(
+      [problem('zone "dc" is wide')],
+      scene(false),
+      locate,
+    )[0]!;
+    const shut = computeBadgePlacements(
+      [problem('zone "dc" is wide'), problem('node "b" overlaps')],
+      scene(true),
+      locate,
+    );
+    const frame = shut.find((p) => p.id === 'dc')!;
+    const card = shut.find((p) => p.id === 'east')!;
+    // DC shrank round EAST's card, so its corner moved in.
+    expect(frame.x).toBeLessThan(open.x);
+    // The card's badge is on the card, inside DC's frame.
+    expect(card.x).toBeLessThan(frame.x);
+    expect(card.y).toBeGreaterThan(frame.y);
+  });
+});

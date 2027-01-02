@@ -5,11 +5,13 @@ what it holds. The nodes and links inside are hidden, and the links that
 cross its edge are drawn as one line per outside end, with a counter. A busy
 page reads as a few regions until the reader opens the one they care about.
 
-**Status:** draft, not built. The behaviour below was agreed on 2027-01-01
-against the [clickable mock](0018-collapsible-zones-mock.html). The mock is a
-hand-drawn sketch in the app's visual language, not the renderer. The points
-no answer covered were decided by inference from the agreed answers; they
-are marked _(assumed)_ and listed under [Assumptions](#assumptions).
+**Status:** built. The behaviour below was agreed on 2027-01-01 against the
+[clickable mock](0018-collapsible-zones-mock.html). The mock is a hand-drawn
+sketch in the app's visual language, not the renderer. The points no answer
+covered were decided by inference from the agreed answers; they are marked
+_(assumed)_ and listed under [Assumptions](#assumptions). What building it
+settled, and where it differs from the draft, is under
+[As built](#as-built).
 
 ## What the user sees
 
@@ -183,35 +185,63 @@ Against [DESIGN.md](../DESIGN.md):
   card, never hidden with it.
 - **#8 Progressive disclosure.** This is the feature's purpose.
 
-## Where it lands in the code
+## As built
 
-From reading the code, not yet from a spike.
+The draft left one question to a spike: draw the card in the engine, or as an
+overlay. The spike settled it, and the rest follows from it.
 
-- **Field.** `ZoneConfig` in `src/vendor/topology-ds.ts` and the zone entry
-  of `ANNOTATION_CATALOG` in `src/api/catalog.ts` (`kind: 'boolean'`).
-- **The page as drawn.** One pure function gives the page with collapsed
-  zones applied: hidden nodes and inner links dropped, crossing links
-  replaced by merged ones. `layerPage` in `src/api/layers.ts` already does
-  this for hidden layers and is the model to follow. Every render path goes
-  through `src/render/core.ts`, so the canvas, the exports and the MCP
-  render agree if it is applied there.
-- **Zone box.** `zoneBox` in `src/render/zone-box.ts` and its mirror
-  `_zoneBox` in `public/vendor/topology-ds.js` size a frame from its
-  members. Both must count a collapsed inner zone as its card, and a
-  collapsed zone as its card.
-- **The card and the counters.** Either in the engine (`_renderZoneRect`) or
-  as a TypeScript overlay (`src/render/overlays.ts`, the route proposal 0008
-  took for port pills). To decide in a spike: the engine ends a link on a
-  node's hit box (`src/render/link-attach.ts`), so a card drawn as a
-  stand-in node with a hit box of the card's size may get link attachment
-  and outer-frame sizing from code that exists.
-- **Editor.** Hit-testing for the chevron, the card and the merged line in
-  `src/editor/editor.ts`; the flags in `src/ui/find.ts` and
-  `src/ui/problems-dock.ts`.
-- **Layout analysis.** `analyzeLayout` (`src/api/layout.ts`) and
-  `inspectPage` (`src/render/inspect.ts`) must measure what is drawn, so a
-  hidden node is not reported as overlapping something that now sits in its
-  space.
+- **The page as drawn.** `collapsedView` in `src/render/collapse.ts` is the
+  one pure function that says what collapsing means for a page. Both render
+  paths (`src/render/core.ts` for exports and MCP, the browser facade in
+  `src/vendor/topology-ds.ts` for the canvas) draw the page it returns. A
+  page with nothing collapsed comes back as the same object, so existing
+  documents render byte for byte as before.
+- **A card is a stand-in node.** The projected page holds, for each card, a
+  `shape:rectangle` node of the card's size at the centre of the zone's
+  fully expanded frame, listed as a member of the zone around it. The engine
+  and every TypeScript mirror then do the rest with the code they had: links
+  end on the card's edge, and the outer frame shrinks round it. The engine
+  (`public/vendor/topology-ds.js`) did not change, so `zoneBox` and
+  `_zoneBox` need no new case.
+- **The card's art and the counters are an overlay** (`zoneCardsSVG`, drawn
+  by `documentOverlaySVG` over the stand-in), as port pills are.
+- **Stand-ins are not elements.** The editor hit-tests a page without them
+  (`hitPage`), and the card, the chevron and the merged line have hit-tests
+  of their own, so nothing that selects, drags, links or deletes can reach a
+  stand-in or what it hides.
+- **The analyzers** (`analyzeLayout`, `inspectPage`) measure the page as
+  drawn, and name a card as its zone (`nameDrawn`).
+
+Where it differs from the draft, or adds to it:
+
+- **The chevron of an expanded zone** sits at the end of the title strip
+  that the title leaves free: the right end, or the left for a zone whose
+  label is aligned right. The engine writes the title from the left edge, and
+  the chevron must not sit on it. A card's chevron is in the same corner. The
+  chevron of a frame is drawn on the canvas and in Present, not in exports:
+  there is nothing to click in a picture.
+- **A double-click on a card renames the zone** and leaves it collapsed. The
+  first click of a double-click is a click, so it opens the card; the
+  double-click takes that back, undo step included, before it renames.
+- **A card is selected by a right-click** (its context menu), since a click
+  expands it. Expanding by a click leaves the zone selected, so **E**
+  collapses it again.
+- **A public share link** opens a copy in the editor, which the recipient
+  owns. There is no read-only viewer to add zone toggling to: the recipient
+  opens and closes zones in their copy, and the published snapshot is
+  untouched.
+- **In Present, a card that is a link to another page** follows the link;
+  its chevron expands it.
+- **draw.io folds a container in place**, its folded and open boxes sharing
+  a corner. A collapsed zone is therefore exported with its folded box at
+  the corner of the zone's frame, not at the centre as the canvas draws the
+  card, so that expanding it in draw.io puts everything where it was. The
+  choice at export is a second menu item, **draw.io (zones expanded)**, and
+  `zones: "expanded"` on `export_topology`.
+- **An anchor that is a member of a collapsed zone** is hidden with it, and
+  is not counted: the card counts nodes.
+- **Collapse all** takes in zones on hidden layers too; it is the page's
+  zones that are collapsed, not the ones in view.
 
 ## Assumptions
 
@@ -233,6 +263,18 @@ make the best assumption. Each is marked _(assumed)_ where it is stated.
 | E, Shift+E, the context menu items and the View menu commands        | "Correct" to a shortcut, a menu command and a touch stand-in      |
 
 ## Tests
+
+As written for the draft; where each landed:
+`src/render/collapse.test.ts` (the page as drawn, the helpers, the
+analyzers, render checks), `src/render/collapse-golden.test.ts` (the card in
+both themes), `src/editor/collapsed-zones.test.ts` (the canvas),
+`src/editor/problem-badges.test.ts` (badges on a card),
+`src/export/drawio.test.ts` (draw.io out and back) and the command and menu
+tables' own tests. Present's toggling is tested as the pure functions it is
+made of (`withZoneStates`, `zoneClickStates`). `e2e/collapsible-zones.spec.ts`
+drives the page itself in a browser: the chevron, the card, undo, E, the
+View menu, the card's context menu, a merged line, dragging a card, and
+Present leaving the document as it was.
 
 - The page-as-drawn function, as a unit: each row of the lines table,
   nesting three deep, a zone with no links, a link between two inner zones

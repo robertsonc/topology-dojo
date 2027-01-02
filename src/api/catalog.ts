@@ -817,6 +817,8 @@ const ANNOTATION_CATALOG: Record<AnnotationKind, AnnotationTypeInfo> = {
         options: ['top', 'bottom'],
       },
       { key: 'parentZone', label: 'Parent zone', kind: 'ref' },
+      // Drawn as a card in place of its contents (proposal 0018).
+      { key: 'collapsed', label: 'Collapsed', kind: 'boolean' },
       {
         // Natural Earth land outline drawn faintly inside the zone box.
         key: 'backdrop',

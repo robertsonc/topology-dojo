@@ -28,6 +28,19 @@
   height: 100%;
   overflow: visible;
 }
+/* What opens or closes a zone: a frame's chevron, a card, a merged line. */
+.present-stage [data-zone-chevron],
+.present-stage .tds-zone-card,
+.present-stage .tds-line-counter,
+.present-stage [data-tds-link^='merged--'] {
+  cursor: pointer !important;
+}
+.present-stage [data-zone-chevron]:hover,
+.present-stage [data-zone-chevron]:focus-visible,
+.present-stage .tds-zone-card:hover,
+.present-stage .tds-zone-card:focus-visible {
+  filter: drop-shadow(0 0 6px var(--accent-fg));
+}
 /* An element that leads to another page. */
 .present-stage [data-present-page] {
   cursor: pointer !important;

@@ -768,6 +768,11 @@ Right-click empty canvas for **Paste here**, **Paste in place**,
 **Select all**, **Copy page as image**, **Tidy layout**, **Balance layout**,
 **Auto-place labels**, and **Fit page to content**.
 
+With a zone selected, and on a collapsed zone's card (which the right-click
+selects), the menu starts with **Collapse zone** or **Expand zone**,
+**Collapse everything inside** or **Expand everything inside**, and
+**Delete** (see [Collapse a zone](#collapse-a-zone)).
+
 Without a pointer, press **Shift+F10** or the menu key while the keyboard is
 on the canvas (press Escape first if a control has focus): the menu opens on
 its first item for the current selection, or for the empty canvas when nothing
@@ -840,6 +845,9 @@ command has a key name its first shortcut in the tooltip or beside the item.
 | Double-click empty canvas          | Quick-add: type to pick a node type, Enter places it                              |
 | Ctrl/Cmd+click                     | Follow an element's hyperlink (when `href` is set)                                |
 | Pinch / two-finger drag (touch)    | Zoom about and pan with the gesture                                               |
+| E                                  | Collapse or expand the selected zone                                              |
+| Shift+E                            | Collapse or expand the selected zone and every zone inside it                     |
+| Alt-click a zone's chevron or card | Collapse or expand the zone and every zone inside it                              |
 | R                                  | Toggle grid                                                                       |
 | G                                  | Toggle snap                                                                       |
 | M or P                             | Toggle minimap or Properties                                                      |
@@ -1165,6 +1173,57 @@ In a document made elsewhere that lists one as a member, validation says so.
 The zone actions can select all members so they move together, or duplicate the
 zone with its contents. A zone can name a parent zone for nested grouping.
 
+#### Collapse a zone
+
+A zone can be collapsed into a card, so a busy page reads as a few regions
+until you open the one you care about. The card shows the zone's label and
+sublabel and what it holds: `5 nodes`, or `2 zones, 12 nodes` for a zone with
+zones inside. Both numbers count everything inside at any depth.
+
+- Every zone has a chevron in its title strip, at the end the title leaves
+  free. Click it to collapse the zone. Click the card to expand it again.
+  **E** does either to the selected zone, and so does **Collapsed** in the
+  zone's properties.
+- **Alt-click** the chevron or the card, or press **Shift+E**, to do the same
+  to the zone and every zone inside it, however many there are.
+- **View → Collapse all zones** collapses every zone of the page.
+  **View → Expand all zones** expands every outer zone, and the zones inside
+  it too when it holds three or fewer (counted once, at the outer zone, at
+  every depth). With more than three, the inner ones are left as they were.
+- Each zone keeps its own state. Collapsing a zone hides the zones inside it
+  and does not change them, so expanding it shows them as you left them.
+- The card sits at the centre of the space the zone takes when everything in
+  it is open, and nothing outside the zone moves. A zone around a collapsed
+  zone shrinks to what is left: its other members and the card.
+
+Links that cross the edge of a collapsed zone are drawn as one line per
+outside end: a node, or another collapsed zone's card. A line that stands for
+more than one link carries a counter (`×4`). When its links are not all of
+one kind, the line is drawn in a neutral colour and the counter has a dot per
+kind. Links with both ends inside the zone are not drawn. Click a merged line
+to expand the zone it comes from, or both zones when it joins two cards. Flow
+paths through a hidden node and policy markers on one are hidden with it.
+
+Nothing hidden can be changed or lost while its zone is collapsed:
+
+- dragging the card moves everything inside by the same amount;
+- a link cannot be drawn to a card, and a merged line cannot be selected or
+  deleted: expand the zone to work on what is inside;
+- **Delete** on a card removes the zone only, as it does on an expanded zone,
+  and what it held shows again;
+- double-click the card to rename the zone. It stays collapsed.
+
+A collapsed zone never opens by itself. A problem about something inside one
+is counted in a badge on its card. Find rings a card that holds matches and
+says how many; choosing a match inside a collapsed zone rings the card and
+offers **Expand zone**, which opens every zone around the match.
+
+`collapsed` is a property of the zone on its page, saved with the document,
+so one page can be the collapsed overview and the next the detail. Agents set
+it with **update_element**. Validation and **inspect_render** measure the
+page as it is drawn: a hidden node is not reported as overlapping, and a card
+is named as its zone.
+
 ### Flow paths
 
 A flow path is an ordered route through nodes or anchors. The order is the
@@ -1417,6 +1476,13 @@ small diagram fills the screen and nothing jumps from page to page. A page with
 a sheet frame, a key, a caption or port tables keeps its own frame. An element
 whose **Link** is a page (see [The properties panel](#the-properties-panel)) shows a
 pointer; click it, or Tab to it and press **Enter**, to go there.
+
+While presenting you can open and close zones: click a zone's chevron, a
+collapsed zone's card or a merged line (Alt-click for every zone inside too),
+or Tab to a chevron or a card and press **Enter**. This changes what you see
+and never the document, it pauses autoplay, and the page shows as authored
+when you come back to it. A card that is itself a link to a page follows the
+link; its chevron expands it.
 
 ### Captions and emphasis
 
@@ -1720,13 +1786,19 @@ drops is specified in the [export fidelity contract](EXPORTS.md).
   page) for draw.io / diagrams.net / Confluence users. Geometry, labels,
   waypoints, colors, declared layers (as draw.io layers), zones (as
   containers), and node metadata survive; a `.drawio` file can be opened
-  again with **File → Open…**.
+  again with **File → Open…**. A collapsed zone is a collapsed draw.io
+  container with everything still inside it; **draw.io (zones expanded)**
+  writes every zone open instead.
 - **Visio .vsdx** downloads an editable Visio drawing: shapes,
   glued connectors, page layers, and metadata as Shape Data.
 - **PowerPoint (slide per page)** or **PowerPoint (slide per layer)** downloads a
   deck of editable shapes.
 - **Mermaid** downloads the current page as a `.mmd` flowchart (graph only, no
   coordinates).
+
+SVG, PNG, PDF, the flipbook and PowerPoint's image mode export a collapsed
+zone as it is drawn. Visio, PowerPoint shapes and Mermaid always export every
+zone expanded, so every node and link reaches the other tool.
 
 Device glyph art, flow paths, policy markers, port pills and port tables, the
 sheet frame, and the legend do not carry into draw.io, Visio, or PowerPoint

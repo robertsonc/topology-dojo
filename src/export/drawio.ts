@@ -12,6 +12,9 @@
  *   layer are their children with container-relative geometry, and nested
  *   zones nest. A member on a different layer stays a top-level cell of its
  *   own layer (draw.io children always share their container's layer).
+ *   A collapsed zone (proposal 0018) is a collapsed container, unless the
+ *   export asks for every zone expanded: its nodes and links are all in the
+ *   file either way, and draw.io's own fold control opens it.
  * - Nodes → vertices wrapped in an <object> that carries the Topology Dojo
  *   type, sublabel and metadata as draw.io "Edit Data" properties (plus the
  *   native `link` / `tooltip`), so `.drawio` import (`src/import/drawio.ts`)
@@ -27,6 +30,7 @@
  */
 import { DRAWIO_PAGE_LINK_PREFIX } from '../api/page-link.js';
 import type { TopologyDocument } from '../pages/model.js';
+import { ZONE_CARD, cardWidth } from '../render/collapse.js';
 import {
   buildScene,
   type SceneDash,
@@ -216,16 +220,46 @@ function geom(x: number, y: number, w: number, h: number): string {
   return `<mxGeometry x="${r(x)}" y="${r(y)}" width="${r(w)}" height="${r(h)}" as="geometry"/>`;
 }
 
+/** What to make of the zones a page shows collapsed. */
+export interface DrawioExportOptions {
+  /**
+   * 'as-drawn' (default): a collapsed zone is a collapsed draw.io container.
+   * 'expanded': every zone is exported open.
+   */
+  zones?: 'as-drawn' | 'expanded';
+}
+
+/**
+ * The geometry of a collapsed container. draw.io folds a container in place:
+ * the folded box and the open one share their top-left corner, and the open
+ * size waits in `alternateBounds`. So the card is written at the frame's
+ * corner, not at its centre as the canvas draws it, and expanding it in
+ * draw.io puts every child back where it was.
+ */
+function collapsedGeom(z: SceneZone, origin: { x: number; y: number }): string {
+  const r = (v: number): number => Math.round(v * 10) / 10;
+  const x = r(z.x - origin.x);
+  const y = r(z.y - origin.y);
+  const w = Math.min(z.w, cardWidth(z.label, z.sublabel, ''));
+  const h = Math.min(z.h, ZONE_CARD.height);
+  return (
+    `<mxGeometry x="${x}" y="${y}" width="${r(w)}" height="${r(h)}" as="geometry">` +
+    `<mxRectangle x="${x}" y="${y}" width="${r(z.w)}" height="${r(z.h)}" as="alternateBounds"/>` +
+    `</mxGeometry>`
+  );
+}
+
 function zoneCell(
   z: SceneZone,
   parent: string,
   origin: { x: number; y: number },
+  collapsed: boolean,
 ): string {
   const label = z.sublabel
     ? `${htmlText(z.label)}<br><font style="font-size:9px">${htmlText(z.sublabel)}</font>`
     : htmlText(z.label);
   const style =
-    `rounded=1;arcSize=4;container=1;pointerEvents=0;collapsible=0;recursiveResize=0;` +
+    `rounded=1;arcSize=4;container=1;pointerEvents=0;collapsible=${collapsed ? 1 : 0};recursiveResize=0;` +
     `fillColor=${z.fill};strokeColor=${z.stroke};${dashStyle(z.dash)}` +
     `fontColor=${z.stroke};fontStyle=1;verticalAlign=${z.labelPosition === 'bottom' ? 'bottom' : 'top'};` +
     `align=left;spacingLeft=8;spacingTop=2;whiteSpace=wrap;html=1;`;
@@ -233,8 +267,10 @@ function zoneCell(
     `<object id="${esc(drawioCellId(z.id))}" label="${esc(label)}" dojoKind="zone" dojoLabel="${esc(z.label)}"` +
     (z.sublabel ? ` dojoSublabel="${esc(z.sublabel)}"` : '') +
     (z.authoredColor ? ` dojoColor="${esc(z.authoredColor)}"` : '') +
-    `><mxCell style="${esc(style)}" vertex="1" parent="${esc(parent)}">` +
-    geom(z.x - origin.x, z.y - origin.y, z.w, z.h) +
+    `><mxCell style="${esc(style)}" vertex="1"${collapsed ? ' collapsed="1"' : ''} parent="${esc(parent)}">` +
+    (collapsed
+      ? collapsedGeom(z, origin)
+      : geom(z.x - origin.x, z.y - origin.y, z.w, z.h)) +
     `</mxCell></object>`
   );
 }
@@ -287,6 +323,7 @@ function edgeCells(l: SceneLink, parent: string): string {
 function pageCells(
   page: ScenePage,
   anchors: { id: string; x: number; y: number }[],
+  opts: DrawioExportOptions,
 ): string {
   let out = `<mxCell id="0"/><mxCell id="1" value="Base" parent="0"/>`;
   for (const layer of page.layers) {
@@ -317,6 +354,7 @@ function pageCells(
       z,
       parentZone ? drawioCellId(parentZone.id) : layerCellId(z.layer),
       parentZone ?? top,
+      z.collapsed === true && opts.zones !== 'expanded',
     );
   }
   for (const n of page.nodes) {
@@ -342,7 +380,10 @@ function pageCells(
 }
 
 /** The whole document as one draw.io file (one <diagram> per page). */
-export function documentToDrawioXML(doc: TopologyDocument): string {
+export function documentToDrawioXML(
+  doc: TopologyDocument,
+  opts: DrawioExportOptions = {},
+): string {
   const scene = buildScene(doc);
   const diagrams = scene.pages
     .map((page, i) => {
@@ -360,7 +401,7 @@ export function documentToDrawioXML(doc: TopologyDocument): string {
         (page.caption ? ` dojoCaption="${esc(page.caption)}"` : '') +
         `>` +
         `<mxGraphModel dx="0" dy="0" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="${page.width}" pageHeight="${page.height}" math="0" shadow="0">` +
-        `<root>${pageCells(page, anchors)}</root>` +
+        `<root>${pageCells(page, anchors, opts)}</root>` +
         `</mxGraphModel>` +
         `</diagram>`
       );
