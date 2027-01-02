@@ -10,6 +10,8 @@
 import { describe, expect, it } from 'vitest';
 import { documentToDrawioXML } from './drawio.js';
 import { convertDrawio } from '../import/drawio.js';
+import { documentToMermaid } from './mermaid.js';
+import { buildScene } from './scene.js';
 import type { Page, TopologyDocument } from '../pages/model.js';
 
 function doc(): TopologyDocument {
@@ -226,5 +228,110 @@ describe('a draw.io export opens again as the same diagram', () => {
       ['Site', undefined],
       ['DC', '#aa00aa'],
     ]);
+  });
+});
+
+describe('collapsed zones (proposal 0018)', () => {
+  function nested(): TopologyDocument {
+    const page = {
+      id: 'p1',
+      name: 'P',
+      viewBox: '0 0 1400 900',
+      nodes: [
+        { id: 'out', type: 'router', x: 120, y: 420, label: 'OUT' },
+        { id: 'a', type: 'server', x: 520, y: 240, label: 'A' },
+        { id: 'b', type: 'server', x: 820, y: 420, label: 'B' },
+        { id: 'c', type: 'server', x: 1020, y: 560, label: 'C' },
+      ],
+      links: [
+        { id: 'out-b', type: 'line', from: 'out', to: 'b' },
+        { id: 'b-c', type: 'line', from: 'b', to: 'c' },
+      ],
+      anchors: [],
+      zones: [
+        { id: 'dc', label: 'DC', nodes: ['a'] },
+        {
+          id: 'east',
+          label: 'EAST',
+          parentZone: 'dc',
+          nodes: ['b', 'c'],
+          collapsed: true,
+        },
+      ],
+      flowPaths: [],
+      policyMarkers: [],
+    } as unknown as Page;
+    return { title: 'T', customNodes: [], pages: [page] };
+  }
+  const cell = (xml: string, id: string): string =>
+    new RegExp(`<object id="${id}"[^>]*>.*?</object>`, 's').exec(xml)![0];
+
+  it('exports a collapsed zone as a collapsed container, with everything in it', () => {
+    const xml = documentToDrawioXML(nested());
+    const east = cell(xml, 'east');
+    expect(east).toContain('collapsed="1"');
+    expect(east).toContain('collapsible=1');
+    // Folded in place: the card and the open frame share a corner, and the
+    // open size waits in alternateBounds.
+    const g =
+      /<mxGeometry x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" as="geometry"><mxRectangle x="([\d.-]+)" y="([\d.-]+)" width="([\d.]+)" height="([\d.]+)" as="alternateBounds"\/>/.exec(
+        east,
+      )!;
+    expect([g[1], g[2]]).toEqual([g[5], g[6]]);
+    expect(Number(g[3])).toBeLessThan(Number(g[7]));
+    expect(Number(g[4])).toBeLessThan(Number(g[8]));
+    // Nothing is left out: the nodes inside and the links to them.
+    for (const id of ['b', 'c', 'out-b', 'b-c'])
+      expect(xml).toContain(`<object id="${id}"`);
+    expect(cell(xml, 'b')).toContain('parent="east"');
+    // The zone around it is as open as the page has it.
+    expect(cell(xml, 'dc')).not.toContain('collapsed="1"');
+    expect(cell(xml, 'dc')).toContain('collapsible=0');
+  });
+
+  it('exports every zone open when asked to', () => {
+    const open = documentToDrawioXML(nested(), { zones: 'expanded' });
+    expect(open).not.toContain('collapsed="1"');
+    expect(open).not.toContain('alternateBounds');
+    // It is the file the same page gives with nothing collapsed.
+    const plain = nested();
+    delete plain.pages[0]!.zones[1]!.collapsed;
+    expect(open).toBe(documentToDrawioXML(plain));
+  });
+
+  it('leaves nothing out of the formats that export structure', () => {
+    // Visio and PowerPoint shapes are built from the scene; Mermaid from
+    // the page. None of them has a collapsed zone: all of it is there.
+    const scene = buildScene(nested()).pages[0]!;
+    expect(scene.nodes.map((n) => n.id)).toEqual(['out', 'a', 'b', 'c']);
+    expect(scene.links.map((l) => l.id)).toEqual(['out-b', 'b-c']);
+    expect(scene.zones.map((z) => [z.id, z.collapsed])).toEqual([
+      ['dc', undefined],
+      ['east', true],
+    ]);
+    // The frames are the fully expanded ones: EAST's holds b and c.
+    const east = scene.zones[1]!;
+    const b = scene.nodes.find((n) => n.id === 'b')!;
+    expect(east.w).toBeGreaterThan(200);
+    expect(b.zone).toBe('east');
+    const mermaid = documentToMermaid(nested(), 0);
+    for (const id of ['out', 'a', 'b', 'c'])
+      expect(mermaid, id).toMatch(new RegExp(`\\b${id}\\b`));
+    expect(mermaid).toContain('subgraph');
+  });
+
+  it('comes back collapsed, with its nodes where they were', () => {
+    const src = nested();
+    const back = convertDrawio(documentToDrawioXML(src)).document!.pages[0]!;
+    expect(back.zones.find((z) => z.id === 'east')).toMatchObject({
+      collapsed: true,
+      parentZone: 'dc',
+      nodes: ['b', 'c'],
+    });
+    expect(back.zones.find((z) => z.id === 'dc')!.collapsed).toBeUndefined();
+    for (const n of src.pages[0]!.nodes) {
+      const got = back.nodes.find((m) => m.id === n.id)!;
+      expect([got.x, got.y], n.id).toEqual([n.x, n.y]);
+    }
   });
 });

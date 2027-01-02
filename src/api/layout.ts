@@ -14,6 +14,7 @@ import type { NodeConfig, ZoneConfig } from '../vendor/topology-ds.js';
 import { nodeBounds, type BoundsRect } from './geometry.js';
 import { nodeLabelRect } from '../render/label-placement.js';
 import { zoneBox } from '../render/zone-box.js';
+import { collapsedView, nameDrawn } from '../render/collapse.js';
 import type { Problem } from './validate.js';
 import { PORT_PILL, portPills } from '../render/port-pills.js';
 import { portTables } from '../render/port-table.js';
@@ -79,10 +80,17 @@ export function analyzeLayout(doc: TopologyDocument): Problem[] {
 
 function analyzeLayoutUnscoped(doc: TopologyDocument): Problem[] {
   const problems: Problem[] = [];
-  doc.pages.forEach((page, pi) => {
-    const at = `page[${pi}] "${page.name}"`;
-    analyzePage(page, at, problems);
-    analyzePortTables(doc, page, at, problems);
+  doc.pages.forEach((own, pi) => {
+    const at = `page[${pi}] "${own.name}"`;
+    // What is measured is what is drawn (proposal 0018): a node inside a
+    // collapsed zone is not there to overlap what now sits in its space, and
+    // the zone's card is. Findings name a card as its zone (`nameDrawn`).
+    const view = collapsedView(own);
+    const found: Problem[] = [];
+    analyzePage(view.page, at, found);
+    analyzePortTables(doc, view.page, at, found);
+    for (const p of found)
+      problems.push({ ...p, message: nameDrawn(view, p.message) });
   });
   return problems;
 }

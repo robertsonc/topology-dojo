@@ -294,6 +294,13 @@ const FILE = [
     args: 'drawio',
   },
   {
+    id: 'file.export.drawioExpanded',
+    title: 'Export all pages as draw.io, every zone expanded',
+    group: 'file',
+    keywords: ['diagrams.net', 'collapsed zones'],
+    args: 'drawio-expanded',
+  },
+  {
     id: 'file.export.vsdx',
     title: 'Export all pages as Visio (.vsdx)',
     group: 'file',
@@ -716,6 +723,24 @@ const SELECTION = [
     group: 'selection',
   },
   {
+    id: 'zone.toggleCollapsed',
+    title: 'Collapse / expand zone',
+    group: 'selection',
+    keywords: ['fold', 'card', 'hide nodes'],
+    help: 'Collapse or expand the selected zone',
+    bindings: [{ key: 'e', preventDefault: false, display: 'E' }],
+  },
+  {
+    id: 'zone.toggleCollapsedInside',
+    title: 'Collapse / expand everything inside',
+    group: 'selection',
+    keywords: ['fold', 'nested zones'],
+    help: 'Collapse or expand the selected zone and every zone inside it',
+    bindings: [
+      { key: 'e', shift: true, preventDefault: false, display: 'Shift+E' },
+    ],
+  },
+  {
     id: 'selection.addFlow',
     title: 'Add flow path',
     group: 'selection',
@@ -1066,6 +1091,18 @@ const VIEW = [
     title: 'Toggle on-canvas problem badges',
     group: 'view',
     icon: 'badges',
+  },
+  {
+    id: 'view.collapseAllZones',
+    title: 'Collapse all zones',
+    group: 'view',
+    keywords: ['fold', 'overview'],
+  },
+  {
+    id: 'view.expandAllZones',
+    title: 'Expand all zones',
+    group: 'view',
+    keywords: ['unfold', 'open zones'],
   },
   {
     id: 'view.displaySettings',

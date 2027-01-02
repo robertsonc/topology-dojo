@@ -11,6 +11,7 @@
 import type { Page } from '../pages/model.js';
 import type { Problem } from '../api/validate.js';
 import { nodeBounds } from '../api/geometry.js';
+import { cardZoneOf, collapsedView } from '../render/collapse.js';
 import { resolvePos, zoneBounds } from './geometry.js';
 
 export type ProblemElementKind = 'node' | 'link' | 'zone';
@@ -48,6 +49,10 @@ export interface BadgePlacement {
  * from `page` (deleted, or living on another page) are silently skipped —
  * badges reflect the current page only, and problems with no locate match
  * don't get a badge (there's nowhere to anchor one).
+ *
+ * A problem about something behind a collapsed zone's card is counted on the
+ * card: the zone never opens by itself, and its badge says how many problems
+ * are inside (proposal 0018).
  */
 export function computeBadgePlacements(
   problems: Problem[],
@@ -65,9 +70,12 @@ export function computeBadgePlacements(
       messages: string[];
     }
   >();
+  const view = collapsedView(page);
   for (const p of problems) {
-    const loc = locate(p);
-    if (!loc) continue;
+    const at = locate(p);
+    if (!at) continue;
+    const card = cardZoneOf(view, at.kind, at.id);
+    const loc = card === null ? at : { kind: 'zone' as const, id: card };
     const key = `${loc.kind}:${loc.id}`;
     const entry = byElement.get(key);
     if (entry) {
@@ -86,7 +94,15 @@ export function computeBadgePlacements(
   }
   const placements: BadgePlacement[] = [];
   for (const entry of byElement.values()) {
-    const anchor = anchorPoint(page, entry.kind, entry.id);
+    const card =
+      entry.kind === 'zone'
+        ? view.cards.find((c) => c.zoneId === entry.id)
+        : undefined;
+    // A card's badge sits on its top-right corner, like a node's; a frame's
+    // is measured as it is drawn, round the cards inside it.
+    const anchor = card
+      ? { x: card.rect.x + card.rect.w, y: card.rect.y }
+      : anchorPoint(view.page, entry.kind, entry.id);
     if (!anchor) continue;
     placements.push({ ...entry, ...anchor });
   }

@@ -55,6 +55,7 @@ import { nodeLabelRect } from './label-placement.js';
 import { linkChipRect, sharedLabelPerp } from './link-chips.js';
 import { NODE_LABEL, nodeLabelLines } from './node-labels.js';
 import { zoneBox } from './zone-box.js';
+import { collapsedView, nameDrawn } from './collapse.js';
 import { portPills } from './port-pills.js';
 import { withDocumentHitBoxes } from './hit-boxes.js';
 import type { Page } from '../pages/model.js';
@@ -158,17 +159,23 @@ export function inspectPage(
 }
 
 function inspectPageUnscoped(
-  page: Page,
+  own: Page,
   opts: InspectOptions = {},
 ): InspectReport {
   const cap = Math.max(1, opts.maxPerCategory ?? DEFAULT_MAX_PER_CATEGORY);
+  // The report is of what is drawn (proposal 0018): a collapsed zone is its
+  // card, the links across its edge are the merged lines, and what is
+  // inside is not there to be cropped, crossed or crowded. A finding names
+  // a card as its zone (`nameDrawn`).
+  const view = collapsedView(own);
+  const page = view.page;
   const all: InspectFinding[] = [];
   const add = (
     severity: InspectSeverity,
     category: InspectCategory,
     message: string,
   ): void => {
-    all.push({ severity, category, message });
+    all.push({ severity, category, message: nameDrawn(view, message) });
   };
 
   const [vx, vy, vw, vh] = parseViewBox(page.viewBox);

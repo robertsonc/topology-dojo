@@ -32,6 +32,14 @@ clipboard PNG and selection-only SVG / PNG are browser-only. CSV and legacy
 Topology Studio imports are described in the
 [user guide](USER_GUIDE.md#11-save-import-export-and-share).
 
+A collapsed zone ([user guide](USER_GUIDE.md#collapse-a-zone)) is exported as
+it is drawn, a card with merged lines, by the formats that export a picture:
+SVG, PNG, PDF, the flipbook and PowerPoint image mode. The formats that
+export structure carry every node and link of it: Visio, PowerPoint shapes
+and Mermaid always write the zone expanded, draw.io writes a collapsed
+container or, on request, an expanded one. The cable schedule lists links and
+is not affected.
+
 The three editable office formats (draw.io, Visio, PowerPoint shapes) are built
 from one shared, format-neutral scene (`src/export/scene.ts`), so they agree
 on where a node sits, which zone holds it, which layer it is on and which way
@@ -115,6 +123,17 @@ its own has no page CSS, so each export carries the font a different way:
 
 A zone member on a different layer than its zone stays a top-level cell of
 its own layer (draw.io children always share their container's layer).
+
+A collapsed zone (`collapsed: true`) is exported as a collapsed container
+(`collapsed="1"`, `collapsible=1`) with every node and link still in the
+file; draw.io draws the links into it to the container, and its own fold
+control opens it. draw.io folds a container in place, so the folded box is
+written at the corner of the zone's frame (the canvas draws the card at the
+frame's centre), with the open size in `alternateBounds`: expanding it in
+draw.io puts everything where it was. The frame of a zone around it is its
+fully expanded one. **draw.io (zones expanded)** in the browser, or
+`zones: "expanded"` on `export_topology`, writes every zone open. Import reads
+a folded container back as a collapsed zone.
 
 An element with no colour of its own is drawn in a neutral grey, since
 draw.io needs some stroke. The file also records which elements actually had
@@ -250,7 +269,8 @@ header row, autofilter, sized columns.
 (`<mxfile>` or a bare `<mxGraphModel>`, plain or compressed):
 
 - pages → pages; extra layers → declared layers (visibility kept);
-- containers, swimlanes and groups → zones (nested → `parentZone`);
+- containers, swimlanes and groups → zones (nested → `parentZone`; a folded
+  container → a collapsed zone);
 - vertices → nodes centred where the shapes were; the type is the exported
   `dojoType` when present, else inferred from the stencil or style (router,
   switch, firewall, server, AP, load balancer, cloud, database, host, …), else

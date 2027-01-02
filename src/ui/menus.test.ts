@@ -116,6 +116,7 @@ const EXPORT_SHAPE: Shape[] = [
   'file.export.flipbook',
   '# Editable, lossy',
   'file.export.drawio',
+  'file.export.drawioExpanded',
   'file.export.vsdx',
   'file.export.mermaid',
   '# Selection only',
@@ -191,6 +192,9 @@ describe('the menus', () => {
       'view.toggleCalm',
       'view.toggleBadges',
       '—',
+      'view.collapseAllZones',
+      'view.expandAllZones',
+      '—',
       'view.toggleLibrary',
       'view.toggleProperties',
       'view.toggleFrames',
@@ -207,7 +211,7 @@ describe('the menus', () => {
     ]);
     // The assistant is offered where the server has one.
     expect(
-      shape(viewMenu({ ...ctx, assistantAvailable: true })).slice(5, 8),
+      shape(viewMenu({ ...ctx, assistantAvailable: true })).slice(8, 11),
     ).toEqual([
       'view.toggleLibrary',
       'view.toggleProperties',
@@ -350,8 +354,9 @@ const FORMER_TOOLBAR = formerToolbar(TEMPLATES.map((t) => t.id));
 describe('the former toolbar', () => {
   it('lists each export format and each template of the old selects', () => {
     const exportIds = FORMER_TOOLBAR.find(([c]) => c === '#fExport')![1];
+    // The old select is older than collapsible zones: it had one draw.io.
     expect(exportIds.map((id) => SPECS.find((s) => s.id === id)!.args)).toEqual(
-      variantArgs('file.export.', SPECS),
+      variantArgs('file.export.', SPECS).filter((a) => a !== 'drawio-expanded'),
     );
     const templateIds = FORMER_TOOLBAR.find(([c]) => c === '#fTemplate')![1];
     expect(templateIds.length).toBe(TEMPLATES.length + 1);
@@ -560,6 +565,27 @@ describe('the context menu', () => {
       'Balance layout',
       'Auto-place labels',
       'Fit page to content',
+    ]);
+    // A zone is selected (its card was right-clicked): its own items first.
+    expect(rows(target({ kind: 'empty', zone: true })).slice(0, 5)).toEqual([
+      'Collapse zone',
+      'Collapse everything inside',
+      'Delete',
+      '-',
+      'Paste here',
+    ]);
+  });
+
+  it('says Expand for a collapsed zone', () => {
+    const { commands } = registry({
+      on: ['zone.toggleCollapsed', 'zone.toggleCollapsedInside'],
+    });
+    const menu = items(
+      contextMenu(context({ commands }), target({ kind: 'empty', zone: true })),
+    );
+    expect(menu.slice(0, 2).map((i) => i.label)).toEqual([
+      'Expand zone',
+      'Expand everything inside',
     ]);
   });
 

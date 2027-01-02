@@ -68,6 +68,17 @@ import { sameSource, type Sourced } from '../api/source.js';
 import { layerPage, type LayerDef, type Layered } from '../api/layers.js';
 import { captionBounds } from '../render/caption.js';
 import {
+  cardZoneOf,
+  collapsedView,
+  expandAllIds,
+  zoneChevronRect,
+  zoneChevronsSVG,
+  zonesInside,
+  type CollapsedView,
+  type MergedLine,
+  type ZoneCard,
+} from '../render/collapse.js';
+import {
   WHEEL_BURST_MS,
   fromTrackpad,
   wheelAction,
@@ -123,6 +134,10 @@ function escXmlAttr(s: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+/** Whether a point is in a rect, edges included. */
+function inRect(r: BoundsRect, p: { x: number; y: number }): boolean {
+  return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 }
 const MUTED = '#7d8a92';
 // Match the problems panel's `.prob-error` / `.prob-warning` dot colours
@@ -627,6 +642,22 @@ export class Editor {
    */
   private zonePress: string | null = null;
   /**
+   * Set with `zonePress` when the press was on a collapsed zone's card:
+   * released in place it expands the zone (with Alt, every zone inside it
+   * too) where a press on a frame's empty space only selects.
+   */
+  private cardPress: { inside: boolean } | null = null;
+  /**
+   * The card a click has just expanded, so a double-click can take that back
+   * and rename the zone: the first click of a double-click is a click.
+   */
+  private cardOpened: {
+    zoneId: string;
+    ids: string[];
+    step: PageEntry;
+    at: number;
+  } | null = null;
+  /**
    * Rendered link geometry sampled from the art DOM (id → polylines), filled
    * lazily per link and dropped whenever the art re-renders. Lets hit-testing
    * and the selection highlight follow the route actually drawn (orthogonal
@@ -740,6 +771,7 @@ export class Editor {
     this.dragLink = null;
     this.endDrag = null;
     this.zonePress = null;
+    this.cardPress = null;
     this.hoverNode = null;
     this.emphasisPreview = null; // a preview belongs to the page it was made on
     this.dropLink = null;
@@ -1070,6 +1102,23 @@ export class Editor {
     id: string,
     opts: { center?: boolean } = {},
   ): boolean {
+    // Behind a collapsed zone's card: nothing of it is there to select. The
+    // card is ringed and brought into view, and the host is told which zone
+    // to open (it never opens by itself).
+    const behind = this.collapsedZoneOf(kind, id);
+    if (behind !== null) {
+      this.setSelection(null);
+      const card = this.collapseView().cards.find((c) => c.zoneId === behind);
+      if (opts.center && card)
+        this.panTo(
+          card.rect.x + card.rect.w / 2,
+          card.rect.y + card.rect.h / 2,
+        );
+      this.ring([{ kind: 'zone', id: behind }]);
+      this.spotlightTimer = setTimeout(() => this.clearSpotlight(), 6000);
+      this.onCollapsedTarget(id, behind);
+      return true;
+    }
     const hidden = this.hiddenLayerOf(id);
     let middle: { x: number; y: number } | null = null;
     if (kind === 'node' || kind === 'anchor') {
@@ -1090,7 +1139,7 @@ export class Editor {
       const zone = this.page.zones.find((z) => z.id === id);
       if (!zone) return false;
       this.setSelection({ zone: id });
-      const b = zoneBounds(this.page, zone);
+      const b = this.zoneRect(zone) ?? zoneBounds(this.page, zone);
       if (b) middle = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
     }
     if (hidden) {
@@ -1107,6 +1156,13 @@ export class Editor {
    * the layer that hides it. The host says so and offers to show the layer.
    */
   onHiddenTarget: (id: string, layer: string) => void = () => {};
+
+  /**
+   * Called when something asked to select an element that is behind a
+   * collapsed zone's card, with that zone. The host says so and offers to
+   * expand it.
+   */
+  onCollapsedTarget: (id: string, zoneId: string) => void = () => {};
 
   /** The hidden layer an element of this page is on, or null when it shows. */
   private hiddenLayerOf(id: string): string | null {
@@ -1303,8 +1359,10 @@ export class Editor {
   /** Whether a node, link or zone of this page is drawn: its layer shows. */
   private shown(id: string): boolean {
     const page = this.hitPage();
-    return [page.nodes, page.links, page.zones].some((all) =>
-      all.some((e) => e.id === id),
+    return (
+      [page.nodes, page.links, page.zones].some((all) =>
+        all.some((e) => e.id === id),
+      ) || this.collapseView().cards.some((c) => c.zoneId === id)
     );
   }
 
@@ -1609,6 +1667,7 @@ export class Editor {
     holdMs = 6000,
   ): void {
     clearTimeout(this.spotlightTimer);
+    targets = this.drawnTargets(targets);
     this.spotlit = targets.filter((t) => this.shown(t.id));
     const boxes = targets
       .map((t) => this.spotlightBox(t))
@@ -1635,8 +1694,30 @@ export class Editor {
   /** Ring elements where they are, without moving the view, until cleared. */
   ring(targets: { kind: 'node' | 'link' | 'zone'; id: string }[]): void {
     clearTimeout(this.spotlightTimer);
-    this.spotlit = targets.filter((t) => this.shown(t.id));
+    this.spotlit = this.drawnTargets(targets).filter((t) => this.shown(t.id));
     this.renderOverlay();
+  }
+
+  /**
+   * Targets as they are drawn: one behind a collapsed zone's card is the
+   * card, once however many of them it stands for. A collapsed zone never
+   * opens by itself; the ring says where to look.
+   */
+  private drawnTargets(
+    targets: { kind: 'node' | 'link' | 'zone'; id: string }[],
+  ): { kind: 'node' | 'link' | 'zone'; id: string }[] {
+    const view = this.collapseView();
+    if (!view.cards.length) return targets;
+    const out = new Map<
+      string,
+      { kind: 'node' | 'link' | 'zone'; id: string }
+    >();
+    for (const t of targets) {
+      const zone = cardZoneOf(view, t.kind, t.id);
+      const drawn = zone ? { kind: 'zone' as const, id: zone } : t;
+      out.set(`${drawn.kind}:${drawn.id}`, drawn);
+    }
+    return [...out.values()];
   }
 
   /** Remove the problem rings (no-op when there are none). */
@@ -1704,6 +1785,8 @@ export class Editor {
       `<rect data-zone-sel="" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8" ` +
       `fill="${ACCENT}" fill-opacity="0.06" stroke="${ACCENT}" stroke-width="2" ` +
       `stroke-dasharray="6 4" pointer-events="none"/>`;
+    // A card has no members to frame and no padding to drag.
+    if (this.isCard(zone.id)) return out;
     // Who belongs: members get a frame, a node that only stands inside gets a
     // dashed amber one.
     const members = new Set(zoneMemberIds(this.page, zone.id));
@@ -1734,7 +1817,7 @@ export class Editor {
    */
   private zoneEdgeAt(p: { x: number; y: number }): ZoneEdge | null {
     const zone = this.getSelectedZone();
-    const box = zone ? this.zoneRect(zone) : null;
+    const box = zone && !this.isCard(zone.id) ? this.zoneRect(zone) : null;
     const edge = box ? zoneEdgeAt(box, p, this.handleSize()) : null;
     if (!edge || this.nodeAt(p) || this.linkAt(p)) return null;
     return hitTestAnchor(this.hitPage(), p.x, p.y, this.anchorHitPad())
@@ -1884,6 +1967,39 @@ export class Editor {
    * bottom → top), so the element drawn on top is the one a click lands on.
    */
   private hitPage(): Page {
+    const view = this.collapseView();
+    if (!view.cards.length) return view.page;
+    // A card's stand-in node and a merged line are drawn, and are not
+    // elements of the page: they have hit-tests of their own (`cardAt`,
+    // `mergedLineAt`), so nothing that selects, drags or deletes meets them.
+    const standIns = new Set(view.cards.map((c) => c.nodeId));
+    const merged = new Set(view.merged.map((m) => m.id));
+    return {
+      ...view.page,
+      nodes: view.page.nodes.filter((n) => !standIns.has(n.id)),
+      links: view.page.links.filter((l) => !merged.has(l.id)),
+    };
+  }
+
+  /**
+   * What the collapsed zones make of the page the layers leave: the cards,
+   * the merged lines and the page as drawn (see render/collapse).
+   */
+  private collapseView(): CollapsedView {
+    return collapsedView(this.layeredPage());
+  }
+
+  /**
+   * The page as drawn, the stand-in nodes of cards and the merged lines
+   * included: a zone's frame is measured on it, because a card inside is one
+   * of the things the frame goes round.
+   */
+  private drawnPage(): Page {
+    return this.collapseView().page;
+  }
+
+  /** The page with what is on a hidden layer dropped, in paint order. */
+  private layeredPage(): Page {
     const opts = this.renderOpts?.() ?? {};
     const layers = (opts.layers as LayerDef[] | undefined) ?? [];
     const visible = opts.visibleLayers as string[] | undefined;
@@ -1909,9 +2025,68 @@ export class Editor {
     return page;
   }
 
-  /** A zone's box as it is drawn: round the members that show. */
+  /**
+   * A zone's box as it is drawn: round the members that show, or its card
+   * when it is collapsed. Null for a zone that is not drawn (nothing of it
+   * shows, or a zone around it is collapsed).
+   */
   private zoneRect(zone: ZoneConfig): BoundsRect | null {
-    return zoneBounds(this.hitPage(), zone);
+    const view = this.collapseView();
+    const card = view.cards.find((c) => c.zoneId === zone.id);
+    return card ? card.rect : zoneBounds(view.page, zone);
+  }
+
+  /** The card of a collapsed zone under `p` (the one drawn on top). */
+  private cardAt(p: { x: number; y: number }): ZoneCard | null {
+    const { cards } = this.collapseView();
+    for (let i = cards.length - 1; i >= 0; i--)
+      if (inRect(cards[i]!.rect, p)) return cards[i]!;
+    return null;
+  }
+
+  /** The merged line under `p`, measured like a link against its route. */
+  private mergedLineAt(p: { x: number; y: number }): MergedLine | null {
+    const view = this.collapseView();
+    if (!view.merged.length) return null;
+    const ids = new Set(view.merged.map((m) => m.id));
+    const id = hitTestLink(
+      { ...view.page, links: view.page.links.filter((l) => ids.has(l.id)) },
+      p.x,
+      p.y,
+      this.linkHitPad(),
+      (lid) => this.linkShape(lid),
+    );
+    return view.merged.find((m) => m.id === id) ?? null;
+  }
+
+  /**
+   * The expanded zone whose chevron is under `p`. The chevron is a small
+   * target, so it takes a press a little outside its box too.
+   */
+  private zoneChevronAt(p: { x: number; y: number }): string | null {
+    const page = this.drawnPage();
+    const pad = Math.max(2, this.handleSize() / 4);
+    // Last drawn is on top: an inner zone's chevron before the outer one's.
+    for (let i = page.zones.length - 1; i >= 0; i--) {
+      const zone = page.zones[i]!;
+      const frame = zoneBounds(page, zone);
+      if (!frame) continue;
+      const r = zoneChevronRect(frame, zone);
+      if (
+        inRect(
+          { x: r.x - pad, y: r.y - pad, w: r.w + 2 * pad, h: r.h + 2 * pad },
+          p,
+        )
+      )
+        return zone.id;
+    }
+    return null;
+  }
+
+  /** The chevron every expanded zone carries: a click on it collapses. */
+  private zoneChevronsSvg(): string {
+    const art = zoneChevronsSVG(this.drawnPage());
+    return art ? `<g pointer-events="none">${art}</g>` : '';
   }
 
   /** The node under `p`: its glyph first, then its caption (label). */
@@ -1929,7 +2104,7 @@ export class Editor {
 
   /** The zone whose empty region holds `p` (zones are always the bottom layer). */
   private zoneAt(p: { x: number; y: number }): string | null {
-    return hitTestZone(this.hitPage(), p.x, p.y);
+    return hitTestZone(this.drawnPage(), p.x, p.y);
   }
 
   /** Link pick tolerance: ≈9 screen px, never under 7 user units. */
@@ -2693,6 +2868,8 @@ export class Editor {
       this.badgesSvg() +
       this.guidesSvg() +
       this.labelGuidesSvg() +
+      this.zoneChevronsSvg() +
+      this.cardMatchesSvg() +
       this.zoneSelSvg() +
       this.spotlightSvg() +
       this.anchorsSvg() +
@@ -3772,6 +3949,15 @@ export class Editor {
     clientY: number,
   ): { kind: 'node' | 'link' | 'empty'; id: string | null } {
     const p = clientToUser(this.overlay, clientX, clientY);
+    // A collapsed zone's card is its zone, and is drawn over everything: the
+    // menu is the zone's (there is no empty region to click it by).
+    const card = this.cardAt(p);
+    if (card) {
+      if (this.zoneSel !== card.zoneId)
+        this.setSelection({ zone: card.zoneId });
+      this.renderOverlay();
+      return { kind: 'empty', id: null };
+    }
     const node = this.nodeAt(p);
     if (node) {
       if (!this.sel.has(node)) this.setSelection({ nodes: [node] });
@@ -5081,7 +5267,9 @@ export class Editor {
       el as unknown as Record<string, unknown>,
       patch,
     );
-    if ('layer' in patch) this.dropHidden();
+    // A hidden layer, or a zone that is now a card, leaves nothing of what
+    // it hides to be selected.
+    if ('layer' in patch || 'collapsed' in patch) this.dropHidden();
     this.afterAnnotationChange(commit);
   }
 
@@ -5231,6 +5419,185 @@ export class Editor {
     return this.page.zones.find((z) => z.id === this.zoneSel) ?? null;
   }
 
+  /* ── collapsed zones (proposal 0018) ───────────────────────────── */
+
+  /** Whether a zone is drawn as a card: collapsed, and no zone around it is. */
+  private isCard(zoneId: string): boolean {
+    return this.collapseView().cards.some((c) => c.zoneId === zoneId);
+  }
+
+  /**
+   * The collapsed zone whose card stands for an element of this page that is
+   * not drawn itself, or null (see `cardZoneOf`).
+   */
+  collapsedZoneOf(
+    kind: 'node' | 'anchor' | 'link' | 'zone',
+    id: string,
+  ): string | null {
+    return cardZoneOf(this.collapseView(), kind, id);
+  }
+
+  /** Find's matches behind each card: collapsed zone id → how many. */
+  private cardMatches: ReadonlyMap<string, number> = new Map();
+
+  /**
+   * Flag the cards that stand for something Find matched, each with how many
+   * matches are behind it: a ring and a count, and the zone stays closed.
+   * `null` (or an empty map) takes the flags off.
+   */
+  setCardMatches(counts: ReadonlyMap<string, number> | null): void {
+    const next = new Map(
+      [...(counts ?? [])].filter(([, n]) => Number.isFinite(n) && n > 0),
+    );
+    if (next.size === 0 && this.cardMatches.size === 0) return;
+    this.cardMatches = next;
+    this.renderOverlay();
+  }
+
+  /** The ring and the count on each card Find has matches behind. */
+  private cardMatchesSvg(): string {
+    if (this.cardMatches.size === 0) return '';
+    let out = '';
+    for (const card of this.collapseView().cards) {
+      const n = this.cardMatches.get(card.zoneId);
+      if (!n) continue;
+      const { x, y, w, h } = card.rect;
+      const text = `${n} ${n === 1 ? 'match' : 'matches'}`;
+      // The tag sits on the card's top edge, clear of its label.
+      const tw = text.length * 5 + 12;
+      out +=
+        `<g data-card-matches="${escXmlAttr(card.zoneId)}" pointer-events="none">` +
+        `<rect x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="11" fill="none" stroke="${ACCENT}" stroke-width="2"/>` +
+        `<rect x="${x + w / 2 - tw / 2}" y="${y - 11}" width="${tw}" height="14" rx="7" fill="${ACCENT}"/>` +
+        `<text x="${x + w / 2}" y="${y - 0.8}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0b0e14">${text}</text>` +
+        `</g>`;
+    }
+    return out;
+  }
+
+  /**
+   * Collapse or expand zones, as one undo step. Returns false, with nothing
+   * pushed on the undo stack, when every one of them is that way already.
+   */
+  setZonesCollapsed(ids: Iterable<string>, collapsed: boolean): boolean {
+    return this.applyCollapsed(ids, collapsed) !== null;
+  }
+
+  /**
+   * Collapse an expanded zone, or expand a collapsed one. With `inside`
+   * every zone inside it goes the same way, however many there are.
+   */
+  toggleZoneCollapsed(id: string, opts: { inside?: boolean } = {}): boolean {
+    const zone = this.page.zones.find((z) => z.id === id);
+    if (!zone) return false;
+    return this.setZonesCollapsed(
+      opts.inside ? [id, ...zonesInside(this.page.zones, id)] : [id],
+      zone.collapsed !== true,
+    );
+  }
+
+  /** Collapse every zone of the page. */
+  collapseAllZones(): boolean {
+    return this.setZonesCollapsed(
+      this.page.zones.map((z) => z.id),
+      true,
+    );
+  }
+
+  /**
+   * Expand every outer zone, and the zones inside one that holds three or
+   * fewer (see `expandAllIds`).
+   */
+  expandAllZones(): boolean {
+    return this.setZonesCollapsed(expandAllIds(this.page.zones), false);
+  }
+
+  /**
+   * Expand every collapsed zone around an element, however deep it is, as
+   * one undo step: what "show me this" does once the reader has asked for
+   * it. The element's own state is left alone when it is a zone.
+   */
+  revealInZones(
+    kind: 'node' | 'anchor' | 'link' | 'zone',
+    id: string,
+  ): boolean {
+    const { zones, links } = this.page;
+    const byId = new Map(zones.map((z) => [z.id, z]));
+    const link = kind === 'link' ? links.find((l) => l.id === id) : undefined;
+    const members = link ? [link.from, link.to] : kind === 'zone' ? [] : [id];
+    const around = new Set<string>();
+    const climb = (zoneId: string | undefined): void => {
+      for (
+        let z = zoneId ? byId.get(zoneId) : undefined;
+        z && !around.has(z.id);
+        z = z.parentZone ? byId.get(z.parentZone) : undefined
+      )
+        around.add(z.id);
+    };
+    if (kind === 'zone') climb(byId.get(id)?.parentZone);
+    for (const z of zones)
+      if (members.some((m) => z.nodes?.includes(m))) climb(z.id);
+    return this.setZonesCollapsed(around, false);
+  }
+
+  /** The zones that changed and the undo step pushed for them, or null. */
+  private applyCollapsed(
+    ids: Iterable<string>,
+    collapsed: boolean,
+  ): { ids: string[]; step: PageEntry } | null {
+    const want = new Set(ids);
+    const zones = this.page.zones.filter(
+      (z) => want.has(z.id) && (z.collapsed === true) !== collapsed,
+    );
+    if (!zones.length) return null;
+    const step = this.snapshot();
+    this.writeCollapsed(zones, collapsed);
+    return { ids: zones.map((z) => z.id), step };
+  }
+
+  /** Set `collapsed` on zones (absent is expanded), publish it and redraw. */
+  private writeCollapsed(zones: ZoneConfig[], collapsed: boolean): void {
+    for (const zone of zones) {
+      this.assignAndEmit('zones', zone as unknown as Record<string, unknown>, {
+        collapsed: collapsed ? true : undefined,
+      });
+      if (!collapsed) delete zone.collapsed;
+    }
+    // What a card now stands for is not there to be selected or hovered.
+    this.dropHidden();
+    this.afterAnnotationChange();
+  }
+
+  /** A click on a card: expand its zone, with `inside` the zones in it too. */
+  private openCard(zoneId: string, inside: boolean): void {
+    const done = this.applyCollapsed(
+      inside ? [zoneId, ...zonesInside(this.page.zones, zoneId)] : [zoneId],
+      false,
+    );
+    this.cardOpened = done ? { zoneId, ...done, at: Date.now() } : null;
+  }
+
+  /**
+   * The zone to rename when a double-click's first click opened its card: the
+   * card is put back as it was, that click's undo step with it, and the
+   * double-click is the rename it is everywhere else.
+   */
+  private takeCardOpened(): ZoneConfig | null {
+    const opened = this.cardOpened;
+    this.cardOpened = null;
+    if (!opened || Date.now() - opened.at > 700) return null;
+    const zone = this.page.zones.find((z) => z.id === opened.zoneId);
+    if (!zone) return null;
+    const ids = new Set(opened.ids);
+    this.writeCollapsed(
+      this.page.zones.filter((z) => ids.has(z.id) && z.collapsed !== true),
+      true,
+    );
+    if (this.undoStack[this.undoStack.length - 1] === opened.step)
+      this.undoStack.pop();
+    return zone;
+  }
+
   /**
    * Replace the whole selection. This is the only place the selection stores
    * are written: selecting one family (a block of nodes, anchors and the links
@@ -5303,8 +5670,8 @@ export class Editor {
     const present = (all: readonly { id: string }[]): Set<string> =>
       new Set(all.map((e) => e.id));
     if (this.zoneSel !== null) {
-      if (!page.zones.some((z) => z.id === this.zoneSel))
-        this.setSelection(null);
+      // A collapsed zone is drawn too, as its card.
+      if (!this.shown(this.zoneSel)) this.setSelection(null);
     } else {
       const nodes = present(page.nodes);
       const anchors = present(page.anchors);
@@ -5964,6 +6331,20 @@ export class Editor {
   requestInlineEditAt(clientX: number, clientY: number): string | null {
     if (!this.onInlineEdit) return null;
     const p = clientToUser(this.overlay, clientX, clientY);
+    // A collapsed zone's card is its zone, and drawn over everything. The
+    // first click of a double-click on one opened it: that is taken back, so
+    // the double-click renames the zone and leaves it collapsed.
+    const opened = this.takeCardOpened();
+    const carded =
+      opened ??
+      this.page.zones.find((z) => z.id === this.cardAt(p)?.zoneId) ??
+      null;
+    if (carded) {
+      this.setSelection({ zone: carded.id });
+      this.renderOverlay();
+      this.onInlineEdit(this.zoneEditRequest(carded, opened ? undefined : p));
+      return 'zone';
+    }
     // Labels first. They are drawn on top of everything, and a label usually
     // sits off its wire (nudged beside it, or dragged well away), where no
     // node / link / zone test would find its owner: the double-click would
@@ -6491,6 +6872,31 @@ export class Editor {
       }
     }
 
+    // A zone's chevron and a collapsed zone's card sit on top of whatever is
+    // drawn there (proposal 0018). The chevron collapses its zone at once,
+    // with Alt every zone inside it too. The card IS its zone: dragged it
+    // moves everything inside, released in place it expands (see finishUp).
+    if (this.tool === 'select') {
+      const chevron = this.zoneChevronAt(p);
+      if (chevron) {
+        this.toggleZoneCollapsed(chevron, { inside: e.altKey });
+        this.setSelection({ zone: chevron });
+        this.renderOverlay();
+        return;
+      }
+      const card = this.cardAt(p);
+      if (card) {
+        this.zonePress = card.zoneId;
+        this.cardPress = { inside: e.altKey };
+        this.setSelection(null);
+        this.marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+        this.overlay.setPointerCapture(e.pointerId);
+        this.fireSelect();
+        this.renderOverlay();
+        return;
+      }
+    }
+
     // Ctrl/Cmd+click follows an element's hyperlink (`href`) — the editor's
     // equivalent of the clickable <a> the renderer emits in exports/viewer.
     if (
@@ -6754,6 +7160,17 @@ export class Editor {
         this.renderOverlay();
         return;
       }
+      // A merged line stands for links that are behind a collapsed zone: a
+      // click on it opens the zone it comes from, both when it joins two.
+      // It is not a link of the page, so there is nothing to select.
+      const line = additive ? null : this.mergedLineAt(p);
+      if (line) {
+        this.setSelection(null);
+        this.setZonesCollapsed(line.zoneIds, false);
+        this.fireSelect();
+        this.renderOverlay();
+        return;
+      }
       // No node/anchor/link. Zones are always the bottom layer: a press on a
       // zone's empty space selects the zone when it is released in place (see
       // finishUp) and moves it when it is dragged (see dragZone). With Shift
@@ -6966,6 +7383,15 @@ export class Editor {
           this.overlay.style.cursor = zoneEdgeCursor(edge);
           return;
         }
+        // What a click opens or closes: a chevron, a card, a merged line.
+        if (
+          this.zoneChevronAt(hp) ||
+          this.cardAt(hp) ||
+          (!over && !this.linkAt(hp) && this.mergedLineAt(hp))
+        ) {
+          this.overlay.style.cursor = 'pointer';
+          return;
+        }
         const handle = this.resizeHandleAt(hp);
         const grab = handle ? null : this.connectAffordanceAt(hp);
         this.overlay.style.cursor = handle
@@ -7019,6 +7445,7 @@ export class Editor {
     const from = { x: m.x0, y: m.y0 };
     if (dist(from, { x: m.x1, y: m.y1 }) <= this.dragSlop()) return;
     this.zonePress = null;
+    this.cardPress = null;
     const members = zoneMemberIds(this.page, id);
     this.beginGroupDrag(null, from, { nodes: members, anchors: members });
     if (!this.drag) return;
@@ -7172,6 +7599,7 @@ export class Editor {
     this.zoneResize = null;
     this.marquee = null;
     this.zonePress = null;
+    this.cardPress = null;
     this.wpDrag = null;
     this.labelDrag = null;
     this.dragLink = null;
@@ -7326,7 +7754,10 @@ export class Editor {
           this.nodeAt(pp) ??
           hitTestAnchor(this.hitPage(), pp.x, pp.y, this.anchorHitPad());
         if (target && target !== dl.from) this.createLink(dl.from, target);
-        else if (!target && this.onConnectEmpty) {
+        else if (!target && this.cardAt(pp)) {
+          // A card takes no link: what is inside is connected from the
+          // expanded view.
+        } else if (!target && this.onConnectEmpty) {
           this.onConnectEmpty({
             from: dl.from,
             clientX: at.x,
@@ -7373,11 +7804,17 @@ export class Editor {
     } else if (this.marquee) {
       const { x0, y0, x1, y1 } = this.marquee;
       const zonePress = this.zonePress;
+      const cardPress = this.cardPress;
       this.zonePress = null;
+      this.cardPress = null;
       if (Math.abs(x1 - x0) <= 2 && Math.abs(y1 - y0) <= 2 && zonePress) {
         // A plain click on a zone's empty space selects the zone (a click
-        // needs its release: a press that lost it selects nothing).
-        if (at) this.setSelection({ zone: zonePress });
+        // needs its release: a press that lost it selects nothing). On a
+        // collapsed zone's card it also expands it.
+        if (at) {
+          this.setSelection({ zone: zonePress });
+          if (cardPress) this.openCard(zonePress, cardPress.inside);
+        }
       } else if (Math.abs(x1 - x0) > 2 || Math.abs(y1 - y0) > 2) {
         // The rubber band adds what it holds to the node + anchor selection
         // the press left in place (empty unless the press was additive).

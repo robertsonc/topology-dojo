@@ -72,7 +72,14 @@ import { placeSelectionBar, type EdgeBox } from './ui/selection-bar-place.js';
 import { drawnBounds } from './api/geometry.js';
 import { documentOverlaySVG } from './render/overlays.js';
 import { sheetPaperPt } from './api/sheet.js';
-import { layerPage } from './api/layers.js';
+import { drawnPage, layerPage } from './api/layers.js';
+import {
+  collapsedView,
+  withZoneStates,
+  zoneChevronsSVG,
+  zoneClickStates,
+  type ZoneClick,
+} from './render/collapse.js';
 import { captionSVG } from './editor/caption.js';
 import {
   applyRenderTheme,
@@ -983,6 +990,30 @@ editor.onHiddenTarget = (id, layerId) => {
             ? 'link'
             : 'zone';
         editor.selectElement(kind, id);
+        renderInspector();
+      },
+    },
+  );
+};
+
+// The same for something behind a collapsed zone's card: the card is ringed
+// (the editor does that), and the zone opens only when the reader asks.
+editor.onCollapsedTarget = (id, zoneId) => {
+  const zone = editor.page.zones.find((z) => z.id === zoneId);
+  const name = elementNames(editor.page).of(id) ?? 'This element';
+  showCanvasNote(
+    `${name} is inside the collapsed zone “${zone?.label || zoneId}”.`,
+    {
+      label: 'Expand zone',
+      run: () => {
+        const { nodes, links } = editor.page;
+        const kind = nodes.some((n) => n.id === id)
+          ? 'node'
+          : links.some((l) => l.id === id)
+            ? 'link'
+            : 'zone';
+        editor.revealInZones(kind, id);
+        editor.selectElement(kind, id, { center: true });
         renderInspector();
       },
     },
@@ -2305,10 +2336,16 @@ async function runExport(kind: string): Promise<string | undefined> {
         new Blob([html], { type: 'text/html' }),
       );
     }
-    case 'drawio': {
+    // A collapsed zone is a collapsed draw.io container, or with
+    // "zones expanded" an open one (proposal 0018).
+    case 'drawio':
+    case 'drawio-expanded': {
+      const xml = documentToDrawioXML(doc, {
+        zones: kind === 'drawio-expanded' ? 'expanded' : 'as-drawn',
+      });
       return save(
         `${docBase()}.drawio`,
-        new Blob([documentToDrawioXML(doc)], { type: 'application/xml' }),
+        new Blob([xml], { type: 'application/xml' }),
       );
     }
     case 'vsdx': {
@@ -3349,6 +3386,19 @@ function closeFind(): void {
   findEl?.remove();
   findEl = null;
   findFrom = null;
+  editor.setCardMatches(null);
+}
+/** Flag each card of this page with the matches behind it (proposal 0018):
+ * a collapsed zone does not open for a match, its card says it holds one. */
+function flagFindMatches(query: string): void {
+  const counts = new Map<string, number>();
+  if (query.trim())
+    for (const m of findMatches) {
+      if (m.pageIndex !== current) continue;
+      const zone = editor.collapsedZoneOf(m.kind, m.id);
+      if (zone !== null) counts.set(zone, (counts.get(zone) ?? 0) + 1);
+    }
+  editor.setCardMatches(counts);
 }
 function jumpFind(match: FindMatch): void {
   closeFind();
@@ -3383,6 +3433,7 @@ function runFindQuery(q: string): void {
   findMatches = findInDocument(doc.pages, q, current);
   findSel = 0;
   renderFindResults();
+  flagFindMatches(q);
 }
 function openFind(): void {
   if (findEl) {
@@ -6779,18 +6830,51 @@ function openPresent(): void {
     linked('data-tds-link', page.links);
     linked('data-tds-node', page.nodes);
   };
-  const show = (i: number, fade = false): void => {
-    frame = ((i % doc.pages.length) + doc.pages.length) % doc.pages.length;
+  // Zones the viewer opened or closed on the page being shown (proposal
+  // 0018). It changes what they see and never the document, and it goes
+  // back to what the page says when the page is left.
+  let zoneStates = new Map<string, boolean>();
+  /** The page being shown, with the viewer's zones as they left them. */
+  const shownPage = (): Page => {
     const own = doc.pages[frame]!;
-    const page = { ...own, viewBox: framedAs.get(own.viewBox) ?? own.viewBox };
-    // A page link that was followed goes with its page: the keys stay here.
-    if (stage.contains(document.activeElement)) root.focus();
+    return withZoneStates(
+      { ...own, viewBox: framedAs.get(own.viewBox) ?? own.viewBox },
+      zoneStates,
+    );
+  };
+  /** Make what opens and closes a zone reachable: a frame's chevron, a
+   * card (or its chevron, when the card leads to another page). */
+  const markZoneToggles = (): void => {
+    stage
+      .querySelectorAll<SVGElement>('[data-zone-chevron], .tds-zone-card')
+      .forEach((el) => {
+        const card = el.classList.contains('tds-zone-card');
+        // A card that is a page link keeps that; its chevron expands it.
+        if (card && el.dataset.presentPage !== undefined) return;
+        el.setAttribute('role', 'button');
+        el.setAttribute('tabindex', '0');
+        el.setAttribute('aria-label', card ? 'Expand zone' : 'Collapse zone');
+      });
+  };
+  const draw = (): void => {
+    const page = shownPage();
     stage.innerHTML = pageToSVG(
       page,
       { ...pageOpts(page), calm: editor.calm },
-      pageOverlay(page),
+      pageOverlay(page) +
+        zoneChevronsSVG(collapsedView(drawnPage(page, doc.layers)).page),
     );
     markPageLinks(page);
+    markZoneToggles();
+  };
+  const show = (i: number, fade = false): void => {
+    const to = ((i % doc.pages.length) + doc.pages.length) % doc.pages.length;
+    if (to !== frame) zoneStates = new Map();
+    frame = to;
+    const page = shownPage();
+    // A page link that was followed goes with its page: the keys stay here.
+    if (stage.contains(document.activeElement)) root.focus();
+    draw();
     if (fade && page.transition === 'fade') {
       stage.classList.remove('present-fade');
       void stage.offsetWidth; // restart the animation
@@ -6827,13 +6911,48 @@ function openPresent(): void {
     show(Number(el.dataset.presentPage), true);
     return true;
   };
-  stage.addEventListener('click', (e) => follow(e.target));
+  /** Open or close the zone a click (or Enter) was on; false when none. */
+  const toggleZone = (target: EventTarget | null, inside: boolean): boolean => {
+    const el = target as Element | null;
+    const chevron = el?.closest<SVGElement>('[data-zone-chevron]');
+    const card = el?.closest<SVGElement>('.tds-zone-card');
+    const line =
+      el?.closest<SVGElement>('.tds-line-counter')?.dataset.lineId ??
+      el?.closest<SVGElement>('[data-tds-link^="merged--"]')?.dataset.tdsLink;
+    // A card that leads to another page is a link; its chevron opens it.
+    if (
+      card?.dataset.presentPage !== undefined &&
+      !el?.closest('.tds-zone-toggle')
+    )
+      return false;
+    const click: ZoneClick | null = chevron?.dataset.zoneChevron
+      ? { chevron: chevron.dataset.zoneChevron }
+      : card?.dataset.zoneId
+        ? { card: card.dataset.zoneId }
+        : line
+          ? { line }
+          : null;
+    const states = click ? zoneClickStates(shownPage(), click, inside) : null;
+    if (!states?.size) return false;
+    // The page would turn under the viewer otherwise, as for Space.
+    setPlaying(false);
+    for (const [id, collapsed] of states) zoneStates.set(id, collapsed);
+    if (stage.contains(document.activeElement)) root.focus();
+    draw();
+    return true;
+  };
+  stage.addEventListener('click', (e) => {
+    if (!toggleZone(e.target, e.altKey)) follow(e.target);
+  });
   root.querySelector('#presentPrev')?.addEventListener('click', () => step(-1));
   root.querySelector('#presentNext')?.addEventListener('click', () => step(1));
   playBtn.addEventListener('click', () => setPlaying(!playing));
   root.querySelector('#presentExit')?.addEventListener('click', closePresent);
   root.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && follow(e.target)) {
+    if (
+      e.key === 'Enter' &&
+      (toggleZone(e.target, e.altKey) || follow(e.target))
+    ) {
       e.preventDefault();
     } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
       e.preventDefault();
@@ -7638,6 +7757,24 @@ bind('selection.analyzePath', {
   checked: () => !!pathSession,
 });
 bind('selection.groupIntoZone', { run: () => addAnnotation('zone') });
+// Collapse or expand the selected zone (proposal 0018). "Checked" is "the
+// zone is collapsed": the menus say which of the two a press does.
+bind('zone.toggleCollapsed', {
+  run: () => {
+    const zone = editor.getSelectedZone();
+    if (zone) editor.toggleZoneCollapsed(zone.id);
+  },
+  enabled: () => editor.getSelectedZone() !== null,
+  checked: () => editor.getSelectedZone()?.collapsed === true,
+});
+bind('zone.toggleCollapsedInside', {
+  run: () => {
+    const zone = editor.getSelectedZone();
+    if (zone) editor.toggleZoneCollapsed(zone.id, { inside: true });
+  },
+  enabled: () => editor.getSelectedZone() !== null,
+  checked: () => editor.getSelectedZone()?.collapsed === true,
+});
 bind('selection.addFlow', { run: () => addAnnotation('flowPath') });
 bind('selection.addPolicyMarker', {
   run: () => addAnnotation('policyMarker'),
@@ -7772,6 +7909,14 @@ bind('view.toggleCalm', {
 bind('view.toggleBadges', {
   run: () => applyBadgesVisible(!badgesVisible),
   checked: () => badgesVisible,
+});
+bind('view.collapseAllZones', {
+  run: () => void editor.collapseAllZones(),
+  enabled: () => editor.page.zones.some((z) => z.collapsed !== true),
+});
+bind('view.expandAllZones', {
+  run: () => void editor.expandAllZones(),
+  enabled: () => editor.page.zones.some((z) => z.collapsed === true),
 });
 bind('view.displaySettings', {
   run: toggleDisplayPop,
@@ -8208,6 +8353,7 @@ function openCtxMenu(
       at: editor.clientToPage(clientX, clientY),
       singleNode: !!editor.getSelectedNode(),
       canAnalyzePath: canAnalyzePath(),
+      zone: hit.kind === 'empty' && editor.getSelectedZone() !== null,
     },
   );
   openMenu(entries, {

@@ -13,6 +13,7 @@ import { portPillsSVG } from './port-pills.js';
 import { portTablesSVG } from './port-table.js';
 import { sheetInset } from '../api/sheet.js';
 import { drawnPage } from '../api/layers.js';
+import { collapsedView, zoneCardsSVG } from './collapse.js';
 
 /** The overlay `<g>`s for a page, bottom → top. '' when nothing is on. */
 export function documentOverlaySVG(
@@ -23,11 +24,19 @@ export function documentOverlaySVG(
 ): string {
   // The key and the port tables are about what is drawn: not about elements on
   // a hidden layer.
-  const drawn = drawnPage(page, doc.layers, visibleLayers);
+  // Nor about what a collapsed zone holds (proposal 0018): its card and the
+  // counters of the lines merged into it are drawn here, over the stand-ins.
+  const view = collapsedView(drawnPage(page, doc.layers, visibleLayers));
+  const drawn = view.page;
   return (
     sheetSVG(doc, page) +
     portTablesSVG(doc, drawn) +
-    portPillsSVG(doc, page, visibleLayers) +
+    portPillsSVG(doc, view.cards.length ? drawn : page, visibleLayers) +
+    zoneCardsSVG(view, {
+      styles: doc.linkStyles,
+      customNodes: doc.customNodes,
+      emphasis: page.emphasis,
+    }) +
     legendSVG(doc, drawn, { margin: sheetInset(doc.sheet) })
   );
 }

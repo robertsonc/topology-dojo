@@ -91,6 +91,8 @@ interface Cell {
   /** <object>/<UserObject> data attributes (minus id/label). */
   data: Record<string, string>;
   visible: boolean;
+  /** A folded container (`collapsed="1"`). */
+  collapsed: boolean;
 }
 
 /** Parse a draw.io style string into key=value pairs + bare names. */
@@ -215,6 +217,7 @@ function readCells(root: XmlElement): Cell[] {
       geom: childrenNamed(cellEl, 'mxGeometry')[0],
       data,
       visible: cellEl.attrs.visible !== '0',
+      collapsed: cellEl.attrs.collapsed === '1',
     });
   }
   return cells;
@@ -448,6 +451,9 @@ function convertPage(
           : 'dashed';
       else z.borderStyle = 'solid';
       if (c.style.verticalAlign === 'bottom') z.labelPosition = 'bottom';
+      // A folded container is a collapsed zone. draw.io folds in place, so
+      // its children are where they would be with it open.
+      if (c.collapsed) z.collapsed = true;
       if (layer) z.layer = layer;
       zoneIdOf.set(c.id, id);
       zones.push(z);
